@@ -7,6 +7,19 @@
   box-shadow: var(--shadow-card);
 }
 
+.header-card mat-card-header {
+  padding-bottom: 4px;
+}
+
+.header-card mat-card-title {
+  font-size: 1.05rem;
+  letter-spacing: -0.02em;
+}
+
+.header-card mat-card-subtitle {
+  margin-top: 4px;
+}
+
 .toolbar {
   display: flex;
   align-items: center;

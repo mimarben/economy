@@ -4,15 +4,18 @@
     [mode]="sidenavMode"
     [opened]="sidenavOpened"
     (openedChange)="sidenavOpened = $event"
-    class="sidenav">
-    <app-side-menu></app-side-menu>
+    class="sidenav"
+    [class.sidenav--collapsed]="sidenavMode === 'side' && !sidenavExpanded">
+    <app-side-menu
+      [isExpanded]="sidenavExpanded || sidenavMode === 'over'"
+      (toggleExpand)="toggleSidebar()">
+    </app-side-menu>
   </mat-sidenav>
 
   <mat-sidenav-content class="sidenav-content">
     <div class="layout-wrapper">
       <app-header
-        [title]="pageTitle"
-        (toggleSidenav)="sidenav.toggle()">
+        (toggleSidenav)="toggleNavigation(sidenav)">
       </app-header>
 
       <div class="content-wrapper">
@@ -21,7 +24,6 @@
         </div>
       </div>
 
-      <app-footer></app-footer>
     </div>
   </mat-sidenav-content>
 </mat-sidenav-container>

@@ -27,6 +27,11 @@ class InvestmentBase(BaseModel):
     )
     account_id: int = Field(..., gt=0, json_schema_extra={"ui_type": "select", "relation": "account"})
     category_id: int = Field(..., gt=0, json_schema_extra={"ui_type": "select", "relation": "investment-category"})
+    instrument_id: Optional[int] = Field(
+        None,
+        gt=0,
+        json_schema_extra={"ui_type": "select", "relation": "instrument"},
+    )
 
     @field_validator('isin', mode='before')
     @classmethod
@@ -41,7 +46,6 @@ class InvestmentBase(BaseModel):
 class InvestmentRead(InvestmentBase, AuditFields):
     """Response schema for Investment."""
     id: int
-    instrument_id: Optional[int] = None
 
     class Config:
         from_attributes = True
@@ -76,6 +80,7 @@ class InvestmentUpdate(BaseModel):
     isin: Optional[str] = Field(None, min_length=12, max_length=12, pattern=ISIN_PATTERN)
     account_id: Optional[int] = Field(None, gt=0)
     category_id: Optional[int] = Field(None, gt=0)
+    instrument_id: Optional[int] = Field(None, gt=0)
 
     @field_validator('isin', mode='before')
     @classmethod

@@ -1,9 +1,9 @@
 """Repository for Investment entity following segregated interfaces."""
 from typing import List, Optional
 
-from sqlalchemy import case, func, select
+from sqlalchemy import case, exists, func, select
 
-from models import Investment, InvestmentLog, Account, AccountUser
+from models import Account, AccountUser, Investment, InvestmentLog, InvestmentsCategory
 from repositories.core.base_repository import BaseRepository
 
 
@@ -44,6 +44,81 @@ class InvestmentRepository(BaseRepository[Investment]):
             .where(Investment.deleted_at.is_(None), Investment.isin.is_(None))
         ).one()
         return int(totals[0]), float(totals[1])
+
+    def get_dashboard_positions_for_user(self, user_id: Optional[int]) -> List[tuple]:
+        """One row per portfolio investment, with latest snapshot aggregates.
+
+        This deliberately avoids grouping by ISIN: ISIN identifies a market
+        instrument, not the user's portfolio position. All aggregate values
+        are calculated in SQL to keep the dashboard free of N+1 queries.
+        """
+        latest_quantity = _latest_log_column(InvestmentLog.quantity)
+        latest_value = _latest_log_column(InvestmentLog.current_value)
+        latest_log_date = _latest_log_column(InvestmentLog.date)
+        contribution_sum = (
+            select(func.coalesce(func.sum(InvestmentLog.invested_amount), 0))
+            .where(
+                InvestmentLog.investment_id == Investment.id,
+                InvestmentLog.deleted_at.is_(None),
+                InvestmentLog.invested_amount.isnot(None),
+            )
+            .correlate(Investment)
+            .scalar_subquery()
+        )
+        contribution_count = (
+            select(func.count(InvestmentLog.id))
+            .where(
+                InvestmentLog.investment_id == Investment.id,
+                InvestmentLog.deleted_at.is_(None),
+                InvestmentLog.invested_amount.isnot(None),
+            )
+            .correlate(Investment)
+            .scalar_subquery()
+        )
+        last_contribution_date = (
+            select(func.max(InvestmentLog.date))
+            .where(
+                InvestmentLog.investment_id == Investment.id,
+                InvestmentLog.deleted_at.is_(None),
+                InvestmentLog.invested_amount.isnot(None),
+            )
+            .correlate(Investment)
+            .scalar_subquery()
+        )
+        stmt = (
+            select(
+                Investment.id,
+                Investment.description,
+                Investment.currency,
+                Investment.date,
+                Investment.amount,
+                Investment.instrument_id,
+                Investment.isin,
+                Investment.category_id,
+                InvestmentsCategory.name.label("category_name"),
+                (Investment.amount + contribution_sum).label("total_invested"),
+                (1 + contribution_count).label("contributions"),
+                func.coalesce(last_contribution_date, Investment.date).label(
+                    "last_contribution_date"
+                ),
+                latest_quantity.label("units"),
+                latest_value.label("reported_value"),
+                latest_log_date.label("last_log_date"),
+            )
+            .outerjoin(InvestmentsCategory, InvestmentsCategory.id == Investment.category_id)
+            .where(Investment.deleted_at.is_(None))
+            .order_by(Investment.date.desc(), Investment.id.desc())
+        )
+        if user_id is not None:
+            scoped_account = exists(
+                select(AccountUser.account_id)
+                .where(
+                    AccountUser.account_id == Investment.account_id,
+                    AccountUser.user_id == user_id,
+                )
+            )
+            stmt = stmt.where(scoped_account)
+        return list(self.db.execute(stmt).all())
 
     def get_grouped_by_isin(self) -> List[tuple]:
         """One row per ISIN: (isin, total_amount, contributions, last_date).
@@ -95,7 +170,7 @@ class InvestmentRepository(BaseRepository[Investment]):
 
     def get_unquoted_positions_for_user(self, user_id: Optional[int]) -> List[tuple]:
         """One row per investment without ISIN: (id, description, currency,
-        amount, date, units, reported_value, last_log_date).
+        amount, date, units, reported_value, last_log_date, instrument_id).
 
         These investments cannot have market data (managed portfolios, crypto,
         cash), so the dashboard values them with the hand-recorded valuation
@@ -116,6 +191,7 @@ class InvestmentRepository(BaseRepository[Investment]):
                 latest_quantity.label('units'),
                 latest_value.label('reported_value'),
                 latest_date.label('last_log_date'),
+                Investment.instrument_id,
             )
             .where(Investment.deleted_at.is_(None), Investment.isin.is_(None))
             .order_by(Investment.date.desc(), Investment.id.desc())

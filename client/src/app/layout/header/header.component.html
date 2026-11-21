@@ -3,30 +3,99 @@
           class="menu-button"
           (click)="toggleMenu()"
           aria-label="Toggle menu"
-          matTooltip="Toggle navigation">
+          [matTooltip]="'header.toggle_menu' | translate">
     <mat-icon>menu</mat-icon>
   </button>
-
-  <span class="page-title">
-    {{ title | translate }}
-  </span>
 
   <div class="spacer"></div>
 
   <div class="header-actions">
-    <div class="user-badge">
-      <div class="user-avatar">{{ userInitial }}</div>
-      <span class="user-label">{{ userLabel }}</span>
-    </div>
-
-    <div class="header-divider"></div>
-
+    <!-- Search -->
     <button mat-icon-button
-            class="logout-button"
-            (click)="logout()"
-            aria-label="Logout"
-            matTooltip="Cerrar sesión">
-      <mat-icon>logout</mat-icon>
+            class="hide-small"
+            [matTooltip]="'common.search' | translate"
+            [attr.aria-label]="'common.search' | translate">
+      <mat-icon>search</mat-icon>
     </button>
+
+    <!-- Language -->
+    <button mat-icon-button
+            [matMenuTriggerFor]="langMenu"
+            [matTooltip]="'header.language' | translate"
+            [attr.aria-label]="'header.language' | translate">
+      <mat-icon>translate</mat-icon>
+    </button>
+    <mat-menu #langMenu="matMenu">
+      @for (lang of languages; track lang.value) {
+        <button mat-menu-item (click)="changeLanguage(lang.value)">
+          <span class="menu-row">
+            {{ lang.name }}
+            @if (lang.value === currentLanguage) {
+              <mat-icon class="check-icon">check</mat-icon>
+            }
+          </span>
+        </button>
+      }
+    </mat-menu>
+
+    <!-- Fullscreen -->
+    <button mat-icon-button
+            class="hide-small"
+            (click)="toggleFullscreen()"
+            [matTooltip]="'header.fullscreen' | translate"
+            [attr.aria-label]="'header.fullscreen' | translate">
+      <mat-icon>fullscreen</mat-icon>
+    </button>
+
+    <!-- Notifications -->
+    <button mat-icon-button
+            class="hide-small"
+            [matMenuTriggerFor]="notificationsMenu"
+            [matTooltip]="'header.notifications' | translate"
+            [attr.aria-label]="'header.notifications' | translate">
+      <mat-icon [matBadge]="notifications.length > 0 ? notifications.length : null"
+                matBadgeColor="warn"
+                matBadgeSize="small">notifications</mat-icon>
+    </button>
+    <mat-menu #notificationsMenu="matMenu">
+      @if (notifications.length === 0) {
+        <div class="notifications-empty">{{ 'header.no_notifications' | translate }}</div>
+      } @else {
+        <mat-nav-list>
+          @for (message of notifications; track message) {
+            <mat-list-item>
+              <mat-icon matListItemIcon>info</mat-icon>
+              <span matListItemTitle>{{ message }}</span>
+            </mat-list-item>
+          }
+        </mat-nav-list>
+      }
+    </mat-menu>
+
+    <!-- User -->
+    <button mat-icon-button
+            class="profile-button"
+            [matMenuTriggerFor]="userMenu"
+            [attr.aria-label]="'profile.title' | translate">
+      <span class="user-avatar">{{ userInitial }}</span>
+    </button>
+    <mat-menu #userMenu="matMenu">
+      <div class="user-panel">
+        <span class="user-avatar">{{ userInitial }}</span>
+        <div class="user-info">
+          <span class="user-name">{{ userLabel }}</span>
+          <span class="user-email">{{ userEmail }}</span>
+        </div>
+      </div>
+      <mat-divider />
+      <button mat-menu-item (click)="goToProfile()">
+        <mat-icon>account_circle</mat-icon>
+        <span>{{ 'profile.title' | translate }}</span>
+      </button>
+      <button mat-menu-item (click)="logout()">
+        <mat-icon>exit_to_app</mat-icon>
+        <span>{{ 'header.logout' | translate }}</span>
+      </button>
+    </mat-menu>
   </div>
 </mat-toolbar>

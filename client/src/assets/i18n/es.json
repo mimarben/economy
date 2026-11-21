@@ -2,6 +2,14 @@
   "profile": {
     "title": "Mi perfil"
   },
+  "header": {
+    "toggle_menu": "Mostrar u ocultar menú",
+    "language": "Idioma",
+    "fullscreen": "Pantalla completa",
+    "notifications": "Notificaciones",
+    "no_notifications": "Sin notificaciones",
+    "logout": "Cerrar sesión"
+  },
   "app": {
     "title": "Mi App Bancaria",
     "footer": "© 2025 MiBanco. Todos los derechos reservados."
@@ -12,6 +20,7 @@
     "success": "Éxito",
     "cancel": "Cancelar",
     "save": "Guardar",
+    "create": "Crear",
     "delete": "Eliminar",
     "edit": "Editar",
     "view": "Ver",
@@ -19,6 +28,7 @@
     "actions": "Acciones",
     "add": "Añadir",
     "refresh": "Actualizar",
+    "sync_valuation": "Crear valoración automática sin sobrescribir históricos",
     "duplicate": "Duplicar"
   },
   "table": {
@@ -107,6 +117,18 @@
   "investments_log": {
     "title": "Registro de Inversiones"
   },
+  "instruments": {
+    "title": "Instrumentos",
+    "name": "Nombre",
+    "asset_class": "Tipo de instrumento",
+    "currency": "Divisa"
+  },
+  "instrument_identifiers": {
+    "title": "Identificadores (ISIN)"
+  },
+  "instrument_compositions": {
+    "title": "Composiciones de Cartera"
+  },
   "investments_dashboard": {
     "title": "Panel de Bolsa",
     "subtitle": "Evolución de fondos, ETFs y acciones por ISIN",
@@ -124,6 +146,9 @@
     "col": {
       "fund": "Fondo / ETF",
       "type": "Tipo",
+      "category": "Categoría",
+      "currency": "Divisa",
+      "quote_info": "Cotización",
       "units": "Unidades",
       "contributions": "Aportaciones",
       "contributed": "Aportado",
@@ -134,10 +159,64 @@
       "status": "Estado"
     },
     "reported_value": "Última valoración registrada a mano (sin cotización de mercado)",
+    "search": {
+      "label": "Buscar",
+      "placeholder": "Nombre, ISIN, ticker o componente…"
+    },
+    "filter": {
+      "category": "Categoría",
+      "status": "Estado",
+      "all": "Todas"
+    },
+    "view": {
+      "active": "Vista activa",
+      "historical": "Ver cerradas"
+    },
+    "isin_tooltip": "International Securities Identification Number",
+    "ticker_tooltip": "Símbolo de cotización",
+    "currency_tooltip": "Moneda de cotización",
+    "price_type_tooltip": "Tipo de precio (EOD = fin de día, NAV = valor liquidativo)",
+    "quote_date_tooltip": "Fecha de la última cotización",
+    "quote_source_tooltip": "Fuente de la cotización",
     "status": {
       "ok": "Al día",
       "stale": "Diferido",
-      "unavailable": "Sin datos"
+      "unavailable": "Sin datos",
+      "ACTIVE": "Activa",
+      "CLOSED": "Cerrada"
+    },
+    "composition": {
+      "title": "Composición subyacente",
+      "hint": "Exposición analítica: no suma al valor de la posición",
+      "tooltip": "Ver composición subyacente",
+      "manage": "Gestionar composición",
+      "total": "Ponderación total",
+      "components": "componentes",
+      "instrument": "Instrumento",
+      "weight": "Peso",
+      "valid_from": "Vigente desde",
+      "note": "Información descriptiva",
+      "add_existing": "Añadir instrumento existente",
+      "create_instrument": "Crear instrumento nuevo",
+      "allow_incomplete": "Guardar como borrador incompleto",
+      "duplicate": "Un instrumento no puede repetirse en la misma composición.",
+      "over_100": "La suma no puede superar el 100 %.",
+      "incomplete_hint": "La composición no suma 100 %. Puedes guardarla como borrador.",
+      "sort": {
+        "weight": "Ordenar por peso",
+        "name": "Ordenar por nombre",
+        "return": "Ordenar por rentabilidad"
+      },
+      "col": {
+        "name": "Componente",
+        "isin": "ISIN",
+        "asset_class": "Clase",
+        "weight": "Peso",
+        "currency": "Divisa",
+        "price": "Precio",
+        "return": "Variación",
+        "status": "Estado"
+      }
     },
     "empty": "Añade el ISIN a tus inversiones para ver su evolución en bolsa aquí.",
     "unquoted": {

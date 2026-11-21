@@ -16,6 +16,9 @@ import { AccountBase as Account } from '@finance_models/AccountBase';
 import { InvestmentCategoryBase as InvestmentCategory } from '@investments_models/InvestmentCategoryBase';
 import { MetaService } from '@core_services/meta.service';
 import { UtilsService } from '@app/utils/utils.service';
+import { InvestmentCompositionEditorComponent } from './investment-composition-editor/investment-composition-editor.component';
+import { InstrumentService } from '@investments_services/instrument.service';
+import { Instrument } from '@investments_models/Instrument';
 
 @Component({
   selector: 'app-investments',
@@ -43,6 +46,7 @@ export class InvestmentsComponent implements OnInit {
     private dialog: MatDialog,
     private toastService: ToastService,
     private formFactory: FormFactoryService,
+    private instrumentService: InstrumentService,
   ) {}
 
   ngOnInit(): void {
@@ -56,8 +60,9 @@ export class InvestmentsComponent implements OnInit {
       meta: this.metaService.getMeta('investment'),
       accounts: this.accountService.getAll(),
       categories: this.investmentCategoryService.getAll(),
+      instruments: this.instrumentService.getAll(),
     }).subscribe({
-      next: ({ investments, meta, accounts, categories }) => {
+      next: ({ investments, meta, accounts, categories, instruments }) => {
         this.investments = (investments.response as Investment[]).sort(
           (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
         );
@@ -72,6 +77,10 @@ export class InvestmentsComponent implements OnInit {
         const relationOptions = {
           account: accounts.response.map((a: Account) => ({ value: a.id as number, label: a.name })),
           'investment-category': categories.response.map((c: InvestmentCategory) => ({ value: c.id as number, label: c.name })),
+          instrument: instruments.response.map((instrument: Instrument) => ({
+            value: instrument.id as number,
+            label: instrument.name,
+          })),
         };
 
         this.formFields = this.formFactory.enrichMetadataFields(meta.fields, relationOptions);
@@ -99,6 +108,18 @@ export class InvestmentsComponent implements OnInit {
 
   addInvestment(): void {
     this.openDialog();
+  }
+
+  manageComposition(investment: Investment): void {
+    if (!investment.id) return;
+    this.dialog.open(InvestmentCompositionEditorComponent, {
+      data: {
+        investmentId: investment.id,
+        investmentName: investment.description,
+      },
+      width: 'min(900px, 95vw)',
+      maxHeight: '90vh',
+    });
   }
 
   duplicateInvestment(investment: Investment): void {

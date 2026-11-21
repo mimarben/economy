@@ -326,6 +326,60 @@ msgstr "Registros de inversión recuperados correctamente."
 msgid "INVESTMENT_LOG_NOT_FOUND"
 msgstr "No se encontró el registro de inversión."
 
+msgid "INSTRUMENT_COMPOSITION_CREATED"
+msgstr "Composición creada correctamente."
+
+msgid "INSTRUMENT_COMPOSITION_DELETED"
+msgstr "Composición eliminada correctamente."
+
+msgid "INSTRUMENT_COMPOSITION_FOUND"
+msgstr "Se encontró la composición."
+
+msgid "INSTRUMENT_COMPOSITION_LIST"
+msgstr "Composiciones recuperadas correctamente."
+
+msgid "INSTRUMENT_COMPOSITION_NOT_FOUND"
+msgstr "No se encontró la composición."
+
+msgid "INSTRUMENT_COMPOSITION_UPDATED"
+msgstr "Composición actualizada correctamente."
+
+msgid "INSTRUMENT_CREATED"
+msgstr "Instrumento creado correctamente."
+
+msgid "INSTRUMENT_DELETED"
+msgstr "Instrumento eliminado correctamente."
+
+msgid "INSTRUMENT_FOUND"
+msgstr "Se encontró el instrumento."
+
+msgid "INSTRUMENT_IDENTIFIER_CREATED"
+msgstr "Identificador creado correctamente."
+
+msgid "INSTRUMENT_IDENTIFIER_DELETED"
+msgstr "Identificador eliminado correctamente."
+
+msgid "INSTRUMENT_IDENTIFIER_FOUND"
+msgstr "Se encontró el identificador."
+
+msgid "INSTRUMENT_IDENTIFIER_LIST"
+msgstr "Identificadores recuperados correctamente."
+
+msgid "INSTRUMENT_IDENTIFIER_NOT_FOUND"
+msgstr "No se encontró el identificador."
+
+msgid "INSTRUMENT_IDENTIFIER_UPDATED"
+msgstr "Identificador actualizado correctamente."
+
+msgid "INSTRUMENT_LIST"
+msgstr "Instrumentos recuperados correctamente."
+
+msgid "INSTRUMENT_NOT_FOUND"
+msgstr "No se encontró el instrumento."
+
+msgid "INSTRUMENT_UPDATED"
+msgstr "Instrumento actualizado correctamente."
+
 msgid "INVESTMENT_LOG_UPDATED"
 msgstr "Registro de inversión actualizado correctamente."
 

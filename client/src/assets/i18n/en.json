@@ -2,6 +2,14 @@
   "profile": {
     "title": "My Profile"
   },
+  "header": {
+    "toggle_menu": "Show or hide menu",
+    "language": "Language",
+    "fullscreen": "Fullscreen",
+    "notifications": "Notifications",
+    "no_notifications": "No notifications",
+    "logout": "Log out"
+  },
   "app": {
     "title": "My Banking App",
     "footer": "© 2025 MyBank. All rights reserved."
@@ -12,6 +20,7 @@
     "success": "Success",
     "cancel": "Cancel",
     "save": "Save",
+    "create": "Create",
     "delete": "Delete",
     "edit": "Edit",
     "view": "View",
@@ -19,6 +28,7 @@
     "actions": "Actions",
     "add": "Add",
     "refresh": "Refresh",
+    "sync_valuation": "Create automatic valuation without overwriting history",
     "duplicate": "Duplicate"
   },
   "table": {
@@ -107,6 +117,18 @@
   "investments_log": {
     "title": "Investments Log"
   },
+  "instruments": {
+    "title": "Instruments",
+    "name": "Name",
+    "asset_class": "Instrument type",
+    "currency": "Currency"
+  },
+  "instrument_identifiers": {
+    "title": "Identifiers (ISIN)"
+  },
+  "instrument_compositions": {
+    "title": "Portfolio Compositions"
+  },
   "investments_dashboard": {
     "title": "Market Dashboard",
     "subtitle": "Performance of your funds, ETFs and stocks by ISIN",
@@ -124,6 +146,9 @@
     "col": {
       "fund": "Fund / ETF",
       "type": "Type",
+      "category": "Category",
+      "currency": "Currency",
+      "quote_info": "Quote",
       "units": "Units",
       "contributions": "Contributions",
       "contributed": "Contributed",
@@ -134,10 +159,64 @@
       "status": "Status"
     },
     "reported_value": "Last hand-recorded valuation (no market quote)",
+    "search": {
+      "label": "Search",
+      "placeholder": "Name, ISIN, ticker or component…"
+    },
+    "filter": {
+      "category": "Category",
+      "status": "Status",
+      "all": "All"
+    },
+    "view": {
+      "active": "Active view",
+      "historical": "Show closed"
+    },
+    "isin_tooltip": "International Securities Identification Number",
+    "ticker_tooltip": "Exchange ticker symbol",
+    "currency_tooltip": "Quote currency",
+    "price_type_tooltip": "Price type (EOD = end of day, NAV = net asset value)",
+    "quote_date_tooltip": "Last quote date",
+    "quote_source_tooltip": "Quote source",
     "status": {
       "ok": "Up to date",
       "stale": "Delayed",
-      "unavailable": "No data"
+      "unavailable": "No data",
+      "ACTIVE": "Active",
+      "CLOSED": "Closed"
+    },
+    "composition": {
+      "title": "Underlying composition",
+      "hint": "Analytical exposure: does not add up to the position value",
+      "tooltip": "Show underlying composition",
+      "manage": "Manage composition",
+      "total": "Total weight",
+      "components": "components",
+      "instrument": "Instrument",
+      "weight": "Weight",
+      "valid_from": "Valid from",
+      "note": "Description",
+      "add_existing": "Add existing instrument",
+      "create_instrument": "Create new instrument",
+      "allow_incomplete": "Save as an incomplete draft",
+      "duplicate": "An instrument cannot be repeated in the same composition.",
+      "over_100": "The total cannot exceed 100%.",
+      "incomplete_hint": "The composition does not total 100%. You can save it as a draft.",
+      "sort": {
+        "weight": "Sort by weight",
+        "name": "Sort by name",
+        "return": "Sort by return"
+      },
+      "col": {
+        "name": "Component",
+        "isin": "ISIN",
+        "asset_class": "Class",
+        "weight": "Weight",
+        "currency": "Currency",
+        "price": "Price",
+        "return": "Change",
+        "status": "Status"
+      }
     },
     "empty": "Add the ISIN to your investments to see their market performance here.",
     "unquoted": {

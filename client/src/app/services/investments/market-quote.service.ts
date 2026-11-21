@@ -9,7 +9,13 @@ import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '@env/environment';
 import { ApiResponse } from '@app/models/core/APIResponse';
-import { InvestmentsDashboard, MarketQuote, SearchRequest, SearchResponse } from '@investments_models/MarketQuotes';
+import {
+  InvestmentsDashboard,
+  MarketHistoryPoint,
+  MarketQuote,
+  SearchRequest,
+  SearchResponse
+} from '@investments_models/MarketQuotes';
 
 @Injectable({
   providedIn: 'root'
@@ -44,7 +50,7 @@ export class MarketQuoteService {
    */
   searchInstruments(query: string, limit: number = 20): Observable<ApiResponse<SearchResponse>> {
     const params = new HttpParams()
-      .set('query', query)
+      .set('q', query)
       .set('limit', limit.toString());
     return this.http.get<ApiResponse<SearchResponse>>(
       `${environment.apiUrl}/market/search`,
@@ -58,6 +64,34 @@ export class MarketQuoteService {
   getInstrumentDetail(isin: string): Observable<ApiResponse<MarketQuote>> {
     return this.http.get<ApiResponse<MarketQuote>>(
       `${environment.apiUrl}/market/search/${encodeURIComponent(isin)}`
+    );
+  }
+
+  syncInstrument(instrumentId: number): Observable<ApiResponse<MarketQuote>> {
+    return this.http.post<ApiResponse<MarketQuote>>(
+      `${environment.apiUrl}/market/instruments/${instrumentId}/sync`,
+      {}
+    );
+  }
+
+  syncInvestmentValuation(investmentId: number): Observable<ApiResponse<unknown>> {
+    return this.http.post<ApiResponse<unknown>>(
+      `${environment.apiUrl}/investments/${investmentId}/sync-valuation`,
+      {}
+    );
+  }
+
+  getInstrumentHistory(
+    instrumentId: number,
+    start: string,
+    end: string,
+    refresh = false
+  ): Observable<ApiResponse<MarketHistoryPoint[]>> {
+    let params = new HttpParams().set('start', start).set('end', end);
+    if (refresh) params = params.set('refresh', 'true');
+    return this.http.get<ApiResponse<MarketHistoryPoint[]>>(
+      `${environment.apiUrl}/market/instruments/${instrumentId}/history`,
+      { params }
     );
   }
 }

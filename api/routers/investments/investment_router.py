@@ -68,6 +68,8 @@ def update(id: int, payload: InvestmentUpdate, db: Session = Depends(get_db)):
         if not result:
             return Response.error(_("INVESTMENT_NOT_FOUND"), _("NONE"), 404, name)
         return Response.ok_data(result.model_dump(), _("INVESTMENT_UPDATED"), 200, name)
+    except ValueError as e:
+        return Response.error(_("VALIDATION_ERROR"), str(e), 400, name)
     except Exception as e:
         return Response.error(_("DATABASE_ERROR"), str(e), 500, name)
 

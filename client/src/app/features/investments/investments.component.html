@@ -6,8 +6,10 @@
   [errorMessage]="errorMessage"
   [showDeleteAction]="true"
   [showDuplicateAction]="true"
+  [showCompositionAction]="true"
   (edit)="editInvestment($event)"
   (add)="addInvestment()"
   (delete)="deleteInvestment($event)"
   (duplicate)="duplicateInvestment($event)"
+  (composition)="manageComposition($event)"
 ></app-generic-table>

@@ -11,7 +11,7 @@ from schemas.core.audit_schema import AuditFields
 class MarketQuoteBase(BaseModel):
     """Base schema for MarketQuote aligned with ORM model."""
 
-    isin: str = Field(..., min_length=12, max_length=12)
+    isin: Optional[str] = Field(None, min_length=12, max_length=12)
     symbol: Optional[str] = Field(None, max_length=32)
     name: Optional[str] = Field(None, max_length=255)
     instrument_type: Optional[str] = Field(None, max_length=32)
@@ -34,7 +34,8 @@ class MarketQuoteRead(MarketQuoteBase, AuditFields):
 class MarketQuoteOut(BaseModel):
     """Quote as served to clients: cached data plus computed day change."""
 
-    isin: str
+    instrument_id: Optional[int] = None
+    isin: Optional[str] = None
     symbol: Optional[str] = None
     name: Optional[str] = None
     instrument_type: Optional[str] = None
@@ -48,80 +49,99 @@ class MarketQuoteOut(BaseModel):
     status: str = Field("ok", description="ok | stale | unavailable")
 
 
-class DashboardEntry(BaseModel):
-    """One ISIN in the user's portfolio: contributions joined with its quote."""
+class CompositionItem(BaseModel):
+    """One component instrument of an investment's composition.
 
-    isin: str
-    name: Optional[str] = None
-    symbol: Optional[str] = None
-    instrument_type: Optional[str] = None
+    Analytical exposure only: a composition NEVER sums to the parent value.
+    Components without identifiers are kept (pending identification).
+    """
+
+    instrument_id: int
+    name: str
+    isin: Optional[str] = None
+    asset_class: Optional[str] = None
     currency: Optional[str] = None
-    total_contributed: Decimal
-    contributions: int
+    weight: float = Field(..., description="Weight as percentage (current version)")
+    note: Optional[str] = None
+    # Market state of the component (best effort, from the quote cache)
+    last_price: Optional[Decimal] = None
+    change_pct: Optional[Decimal] = None
+    quote_status: str = "unavailable"
+    fetched_at: Optional[datetime] = None
+
+
+class DashboardEntry(BaseModel):
+    """One investment (product) of the portfolio: contribution history joined
+    with its latest valuation and, when available, its market quote."""
+
+    investment_id: int
+    name: str = Field(..., description="Investment description")
+    category_name: Optional[str] = None
+    category_id: Optional[int] = None
+    currency: Optional[str] = None
+    # Contributions
+    total_invested: Decimal = Field(default=Decimal("0"), description="amount + logged contributions")
+    total_contributed: Optional[Decimal] = Field(
+        None, description="Backward-compatible alias for total_invested"
+    )
+    contributions: int = 0
     last_contribution_date: Optional[DateType] = None
-    # Position (from the latest investment log of each contribution)
+    # Position (latest log snapshot)
     units: Optional[Decimal] = Field(None, description="Units held, None when never logged")
-    units_partial: bool = Field(False, description="True when some contributions have no log")
     reported_value: Optional[Decimal] = Field(None, description="Last hand-recorded valuation")
-    # Market data
+    last_log_date: Optional[DateType] = None
+    # Valuation: reported value wins; otherwise units x last_price
+    current_value: Optional[Decimal] = None
+    market_value: Optional[Decimal] = None
+    value: Optional[Decimal] = None
+    valuation_source: Optional[str] = Field(None, description="manual | market | none")
+    unrealized_pl: Optional[Decimal] = None
+    unrealized_pl_pct: Optional[Decimal] = None
+    # Market data (best effort)
+    instrument_id: Optional[int] = None
+    isin: Optional[str] = None
+    asset_class: Optional[str] = Field(
+        None, description="ETF|FUND|STOCK|CRYPTO|BOND|MANAGED_PORTFOLIO|OTHER"
+    )
     last_price: Optional[Decimal] = None
     previous_close: Optional[Decimal] = None
     change_abs: Optional[Decimal] = None
     change_pct: Optional[Decimal] = None
-    # Valuation
-    market_value: Optional[Decimal] = Field(None, description="units x last_price")
-    unrealized_pl: Optional[Decimal] = Field(None, description="market_value - total_contributed")
-    unrealized_pl_pct: Optional[Decimal] = None
-    source: Optional[str] = None
+    quote_source: Optional[str] = None
     fetched_at: Optional[datetime] = None
-    quote_status: str = "ok"
-
-
-class UnquotedEntry(BaseModel):
-    """One investment without ISIN (managed portfolio, crypto, cash).
-
-    It cannot have a market quote, so it is valued with the hand-recorded
-    valuation (current_value) of its latest investment log.
-    """
-
-    investment_id: int
-    name: str = Field(..., description="Investment description")
-    currency: Optional[str] = None
-    total_contributed: Decimal
-    last_contribution_date: Optional[DateType] = None
-    # Position (from the latest investment log)
-    units: Optional[Decimal] = Field(None, description="Units held, None when never logged")
-    reported_value: Optional[Decimal] = Field(None, description="Last hand-recorded valuation")
-    # Valuation (manual)
-    value: Optional[Decimal] = Field(None, description="reported_value (manual valuation)")
-    unrealized_pl: Optional[Decimal] = Field(None, description="reported_value - total_contributed")
-    unrealized_pl_pct: Optional[Decimal] = None
+    quote_status: str = "unavailable"
+    # Composition
+    has_composition: bool = False
+    composition: List[CompositionItem] = Field(
+        default=[], description="Current composition version, weight-ordered"
+    )
+    position_status: Optional[str] = Field(None, description="ACTIVE | CLOSED (units <= 0)")
     last_log_date: Optional[DateType] = None
 
 
 class DashboardResponse(BaseModel):
-    """Aggregated portfolio view grouped by ISIN."""
+    """Portfolio view: one entry per investment (product)."""
 
-    entries: List[DashboardEntry] = []
-    unquoted_entries: List[UnquotedEntry] = Field(
-        default=[], description="Investments without ISIN, valued manually"
+    entries: List[DashboardEntry] = Field(default_factory=list)
+    unquoted_entries: List[DashboardEntry] = Field(
+        default_factory=list, description="Backward-compatible empty list"
     )
-    without_isin_count: int = 0
-    without_isin_amount: Decimal = Field(default=Decimal("0"))
-    total_contributed: Decimal = Field(default=Decimal("0"))
+    total_invested: Decimal = Field(default=Decimal("0"))
+    total_contributed: Decimal = Field(
+        default=Decimal("0"), description="Backward-compatible alias for total_invested"
+    )
     total_market_value: Optional[Decimal] = Field(
-        None, description="Sum of market_value of entries that have one"
+        None, description="Sum of current_value of entries that have one"
     )
     total_unrealized_pl: Optional[Decimal] = Field(
         None, description="Sum of unrealized_pl of entries that have one"
     )
-    total_reported_value: Optional[Decimal] = Field(
-        None, description="Sum of reported values of unquoted entries"
-    )
-    total_reported_pl: Optional[Decimal] = Field(
-        None, description="Sum of unrealized_pl of unquoted entries (manual valuation)"
-    )
+    total_reported_value: Optional[Decimal] = None
+    total_reported_pl: Optional[Decimal] = None
     generated_at: datetime
+    totals_by_currency: dict[str, dict[str, Decimal]] = Field(default_factory=dict)
+    without_isin_count: int = 0
+    without_isin_amount: Decimal = Decimal("0")
 
 
 class InstrumentSearchResult(BaseModel):
@@ -135,3 +155,8 @@ class InstrumentSearchResult(BaseModel):
     exchange: Optional[str] = None
     country: Optional[str] = None
     provider: str
+
+
+class InstrumentSearchResponse(BaseModel):
+    results: List[InstrumentSearchResult]
+    total: int

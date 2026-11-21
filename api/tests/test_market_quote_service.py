@@ -192,15 +192,13 @@ class TestDashboard:
 
         dashboard = service.get_dashboard()
 
-        assert len(dashboard.entries) == 2
-        first = dashboard.entries[0]  # ordered by total contributed DESC
-        assert first.isin == ISIN_A
-        assert first.total_contributed == Decimal("1500.00")
-        assert first.contributions == 2
-        assert first.last_contribution_date == date(2026, 11, 10)
-        assert first.change_pct == Decimal("2.38")  # (21.5-21.0)/21.0*100
+        assert len(dashboard.entries) == 4
+        same_isin = [entry for entry in dashboard.entries if entry.isin == ISIN_A]
+        assert len(same_isin) == 2
+        assert sum(entry.total_contributed for entry in same_isin) == Decimal("1500.00")
+        assert same_isin[0].change_pct == Decimal("2.38")
 
-        second = dashboard.entries[1]
+        second = next(entry for entry in dashboard.entries if entry.isin == ISIN_B)
         assert second.isin == ISIN_B
         assert second.total_contributed == Decimal("250.00")
         assert second.change_abs == Decimal("0.0000")
@@ -252,11 +250,12 @@ class TestDashboardPositions:
         entry = dashboard.entries[0]
         assert entry.units == Decimal("12"), "latest log snapshot must win"
         assert entry.market_value == Decimal("1320.00")  # 12 x 110
-        assert entry.unrealized_pl == Decimal("320.00")  # 1320 - 1000
-        assert entry.unrealized_pl_pct == Decimal("32.00")
+        assert entry.valuation_source == "manual"
+        assert entry.unrealized_pl == Decimal("200.00")
+        assert entry.unrealized_pl_pct == Decimal("20.00")
         assert entry.reported_value == Decimal("1200.00")
-        assert dashboard.total_market_value == Decimal("1320.00")
-        assert dashboard.total_unrealized_pl == Decimal("320.00")
+        assert dashboard.total_market_value == Decimal("1200.00")
+        assert dashboard.total_unrealized_pl == Decimal("200.00")
 
     def test_partial_units_flagged(self, db_session):
         logged = _investment(db_session, ISIN_A, "1000.00", date(2026, 11, 1))
@@ -266,10 +265,9 @@ class TestDashboardPositions:
 
         dashboard = service.get_dashboard()
 
-        entry = dashboard.entries[0]
-        assert entry.contributions == 2
+        entry = next(item for item in dashboard.entries if item.investment_id == logged.id)
+        assert entry.contributions == 1
         assert entry.units == Decimal("5")
-        assert entry.units_partial is True, "one contribution without log must be flagged"
         assert entry.market_value == Decimal("550.00")
 
     def test_never_logged_is_unknown_not_zero(self, db_session):
@@ -322,8 +320,8 @@ class TestDashboardPositions:
 
         dashboard = service.get_dashboard()
 
-        entry = dashboard.entries[0]
-        assert entry.units == Decimal("10")
-        assert entry.market_value == Decimal("1100.00")
-        assert entry.unrealized_pl == Decimal("100.00")  # 1100 - 1000
-        assert entry.units_partial is False
+        entries = {entry.investment_id: entry for entry in dashboard.entries}
+        assert entries[first.id].units == Decimal("6")
+        assert entries[second.id].units == Decimal("4")
+        assert entries[first.id].market_value == Decimal("660.00")
+        assert entries[second.id].market_value == Decimal("440.00")

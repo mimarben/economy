@@ -13,6 +13,9 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatDialog } from '@angular/material/dialog';
+import { BaseChartDirective } from 'ng2-charts';
+import { ChartConfiguration } from 'chart.js';
 import { ApiResponse } from '@app/models/core/APIResponse';
 import {
   DashboardEntry,
@@ -21,9 +24,12 @@ import {
   PositionStatus,
   InstrumentSearchResult,
   SearchResponse,
-  UnquotedEntry
+  UnquotedEntry,
+  CompositionItem,
+  MarketHistoryPoint
 } from '@investments_models/MarketQuotes';
 import { MarketQuoteService } from '@investments_services/market-quote.service';
+import { InvestmentCompositionEditorComponent } from '../investment-composition-editor/investment-composition-editor.component';
 
 // Colores por categoría definidos una vez como tokens y reutilizados en tabla, filtros, badges y gráficos
 export const CATEGORY_COLORS: Record<AssetClass, { background: string; color: string; border: string }> = {
@@ -54,7 +60,8 @@ export const ALL_ASSET_CLASSES: AssetClass[] = ['ETF', 'FUND', 'STOCK', 'CRYPTO'
     MatChipsModule,
     MatTooltipModule,
     MatIconModule,
-    MatButtonModule
+    MatButtonModule,
+    BaseChartDirective
   ],
   templateUrl: './investments-dashboard.component.html',
   styleUrl: './investments-dashboard.component.css'
@@ -62,9 +69,10 @@ export const ALL_ASSET_CLASSES: AssetClass[] = ['ETF', 'FUND', 'STOCK', 'CRYPTO'
 export class InvestmentsDashboardComponent implements OnInit {
   private marketQuoteService = inject(MarketQuoteService);
   private snackBar = inject<MatSnackBar | null>(MatSnackBar);
+  private dialog = inject(MatDialog);
 
   readonly displayedColumns = [
-    'category', 'name', 'units', 'price', 'currency', 'market_value', 
+    'expand', 'category', 'name', 'units', 'price', 'currency', 'market_value',
     'cost', 'pl', 'quote_info', 'status'
   ];
 
@@ -74,10 +82,11 @@ export class InvestmentsDashboardComponent implements OnInit {
   isLoading = signal(false);
   isRefreshing = signal(false);
   errorMessage = signal('');
+  historyCharts = signal<Record<number, ChartConfiguration<'line'>>>({});
 
   // Filtros y búsqueda
   searchQuery = signal('');
-  selectedCategory = signal<AssetClass | 'ALL' | null>('ALL');
+  selectedCategory = signal<string | 'ALL' | null>('ALL');
   selectedStatus = signal<PositionStatus | 'ALL' | null>('ALL');
   showClosedPositions = signal(false);
 
@@ -87,10 +96,45 @@ export class InvestmentsDashboardComponent implements OnInit {
   entries = computed<DashboardEntry[]>(() => this.dashboard()?.entries ?? []);
 
   // Posiciones sin ISIN (carteras gestionadas, cripto): valoración manual
-  unquotedEntries = computed<UnquotedEntry[]>(() => this.dashboard()?.unquoted_entries ?? []);
+  unquotedEntries = computed<UnquotedEntry[]>(() => []);
   hasUnquoted = computed(() => this.unquotedEntries().length > 0);
 
-  readonly unquotedColumns = ['name', 'units', 'value', 'cost', 'pl', 'currency', 'updated'];
+  readonly unquotedColumns = ['expand', 'name', 'units', 'value', 'cost', 'pl', 'currency', 'updated'];
+
+  // Filas de detalle expandibles (composición subyacente, si existe)
+  private expandedKeys = signal<Set<string>>(new Set());
+
+  hasComposition(entry: DashboardEntry | UnquotedEntry): boolean {
+    return (entry.composition?.length ?? 0) > 0;
+  }
+
+  entryKey(entry: DashboardEntry | UnquotedEntry): string {
+    return `inv-${entry.investment_id}`;
+  }
+
+  isExpanded(key: string): boolean {
+    return this.expandedKeys().has(key);
+  }
+
+  toggleExpand(key: string): void {
+    const current = new Set(this.expandedKeys());
+    if (current.has(key)) {
+      current.delete(key);
+    } else {
+      current.add(key);
+    }
+    this.expandedKeys.set(current);
+  }
+
+  /** Fila de detalle visible solo cuando la entrada está expandida. */
+  isDetailRow = (row: DashboardEntry | UnquotedEntry): boolean =>
+    this.hasComposition(row) && this.isExpanded(this.entryKey(row));
+
+  /** Clase de activo válida para el badge de un componente de composición. */
+  compositionCategory(item: CompositionItem): AssetClass | null {
+    const value = item.asset_class as AssetClass | undefined;
+    return value && ALL_ASSET_CLASSES.includes(value) ? value : null;
+  }
 
   /** Valor total = valor de mercado (donde hay cotización) + valoración manual del resto. */
   totalValuedValue = computed<number | null>(() => {
@@ -113,6 +157,13 @@ export class InvestmentsDashboardComponent implements OnInit {
   });
 
   totalPositions = computed(() => this.entries().length + this.unquotedEntries().length);
+  categoryOptions = computed(() =>
+    [...new Set(this.entries().map(entry => entry.category_name).filter(Boolean) as string[])]
+      .sort((a, b) => a.localeCompare(b))
+  );
+  currencyTotals = computed(() =>
+    Object.entries(this.dashboard()?.totals_by_currency ?? {})
+  );
 
   // DataSource para la tabla con paginación y ordenación
   dataSource = signal<MatTableDataSource<DashboardEntry>>(new MatTableDataSource<DashboardEntry>([]));
@@ -128,17 +179,21 @@ export class InvestmentsDashboardComponent implements OnInit {
         const name = (entry.name || '').toLowerCase();
         const isin = (entry.isin || '').toLowerCase();
         const symbol = (entry.symbol || '').toLowerCase();
-        const category = (entry.category || '').toLowerCase();
+        const category = (entry.category_name || '').toLowerCase();
         const assetClass = (entry.asset_class || '').toLowerCase();
-        return name.includes(query) || isin.includes(query) || symbol.includes(query) || 
-               category.includes(query) || assetClass.includes(query);
+        const compositionMatch = (entry.composition ?? []).some(item =>
+          (item.name || '').toLowerCase().includes(query) ||
+          (item.isin || '').toLowerCase().includes(query)
+        );
+        return name.includes(query) || isin.includes(query) || symbol.includes(query) ||
+               category.includes(query) || assetClass.includes(query) || compositionMatch;
       });
     }
 
     // Aplicar filtro por categoría
     const category = this.selectedCategory();
     if (category && category !== 'ALL') {
-      filtered = filtered.filter(entry => entry.category === category || entry.asset_class === category);
+      filtered = filtered.filter(entry => entry.category_name === category);
     }
 
     // Aplicar filtro por estado
@@ -197,6 +252,16 @@ export class InvestmentsDashboardComponent implements OnInit {
     this.load(true);
   }
 
+  syncValuation(entry: DashboardEntry): void {
+    this.marketQuoteService.syncInvestmentValuation(entry.investment_id).subscribe({
+      next: () => {
+        this.showSnackbar('Valoración actualizada sin modificar históricos anteriores');
+        this.load();
+      },
+      error: error => this.showSnackbar(error.error?.detail ?? 'No se pudo sincronizar la valoración'),
+    });
+  }
+
   // Método para mostrar un mensaje en el snack bar
   showSnackbar(message: string, action: string = 'Cerrar'): void {
     this.snackBar?.open(message, action, {
@@ -207,12 +272,12 @@ export class InvestmentsDashboardComponent implements OnInit {
   }
 
   displayName(entry: DashboardEntry): string {
-    return entry.name || entry.symbol || entry.isin;
+    return entry.name || entry.symbol || entry.isin || '—';
   }
 
   // Obtener categoría real (prioridad a asset_class si no hay category)
   getCategory(entry: DashboardEntry): AssetClass | null {
-    return entry.category || entry.asset_class || null;
+    return entry.asset_class || null;
   }
 
   // Obtener color por categoría
@@ -344,9 +409,97 @@ export class InvestmentsDashboardComponent implements OnInit {
   }
 
   // Navegar al detalle del instrumento
-  navigateToInstrumentDetail(isin: string): void {
-    // Implementación pendiente: navegar a una vista de detalle
-    this.showSnackbar(`Ver detalle de ${isin}`);
+  navigateToInstrumentDetail(entry: DashboardEntry): void {
+    if (!entry.instrument_id) {
+      this.showSnackbar(entry.isin ? `Sin instrumento enlazado: ${entry.isin}` : 'Sin información de mercado');
+      return;
+    }
+    this.marketQuoteService.getInstrumentHistory(
+      entry.instrument_id,
+      new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+      new Date().toISOString().slice(0, 10),
+      true
+    ).subscribe({
+      next: response => {
+        this.setHistoryChart(entry.instrument_id!, response.response, entry.name);
+        this.showSnackbar(`${response.response.length} cotizaciones históricas`);
+      },
+      error: () => this.showSnackbar('No se pudo cargar la evolución'),
+    });
+  }
+
+  loadComponentHistory(item: CompositionItem): void {
+    this.marketQuoteService.getInstrumentHistory(
+      item.instrument_id,
+      new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+      new Date().toISOString().slice(0, 10),
+      true
+    ).subscribe({
+      next: response => this.setHistoryChart(item.instrument_id, response.response, item.name),
+      error: () => this.showSnackbar('No se pudo cargar la evolución'),
+    });
+  }
+
+  historyChart(instrumentId: number | null | undefined): ChartConfiguration<'line'> | null {
+    return instrumentId ? this.historyCharts()[instrumentId] ?? null : null;
+  }
+
+  manageComposition(entry: DashboardEntry): void {
+    this.dialog.open(InvestmentCompositionEditorComponent, {
+      data: {
+        investmentId: entry.investment_id,
+        investmentName: entry.name,
+      },
+      width: 'min(900px, 95vw)',
+      maxHeight: '90vh',
+    }).afterClosed().subscribe(changed => {
+      if (changed) this.load();
+    });
+  }
+
+  compositionGradient(items: CompositionItem[] = []): string {
+    const palette = ['#3f51b5', '#7e57c2', '#00897b', '#43a047', '#fb8c00', '#e53935', '#546e7a'];
+    let cursor = 0;
+    const stops = items.map((item, index) => {
+      const start = cursor;
+      cursor += Number(item.weight) || 0;
+      return `${palette[index % palette.length]} ${start}% ${cursor}%`;
+    });
+    return `conic-gradient(${stops.join(', ')})`;
+  }
+
+  sortComposition(items: CompositionItem[], field: 'name' | 'weight' | 'change_pct'): CompositionItem[] {
+    return [...(items ?? [])].sort((a, b) => {
+      if (field === 'name') return a.name.localeCompare(b.name);
+      return (Number(b[field]) || 0) - (Number(a[field]) || 0);
+    });
+  }
+
+  private setHistoryChart(
+    instrumentId: number,
+    points: MarketHistoryPoint[],
+    label: string
+  ): void {
+    const chart: ChartConfiguration<'line'> = {
+      type: 'line',
+      data: {
+        labels: points.map(point => point.quoted_at.slice(0, 10)),
+        datasets: [{
+          label,
+          data: points.map(point => Number(point.price)),
+          borderColor: '#3f51b5',
+          backgroundColor: 'rgba(63, 81, 181, 0.12)',
+          fill: true,
+          tension: 0.25,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+      },
+    };
+    this.historyCharts.update(charts => ({ ...charts, [instrumentId]: chart }));
   }
 
   // Toggle para mostrar posiciones cerradas
@@ -355,7 +508,7 @@ export class InvestmentsDashboardComponent implements OnInit {
   }
 
   // Manejar cambio de categoría
-  onCategoryChange(value: AssetClass | 'ALL' | null): void {
+  onCategoryChange(value: string | 'ALL' | null): void {
     this.selectedCategory.set(value);
   }
 

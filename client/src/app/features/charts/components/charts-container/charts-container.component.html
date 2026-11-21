@@ -69,61 +69,61 @@
 
   <ng-container *ngIf="summary && !loading">
     <!-- Row 1: Income vs Expenses overview -->
-    <mat-grid-list cols="2" rowHeight="420px" gutterSize="16px">
-      <mat-grid-tile>
+    <div class="chart-grid chart-grid--two">
+      <div class="chart-tile">
         <app-income-vs-expense-chart
           [summary]="summary"
           class="chart-component">
         </app-income-vs-expense-chart>
-      </mat-grid-tile>
+      </div>
 
-      <mat-grid-tile>
+      <div class="chart-tile">
         <app-comparison-chart
           [summary]="summary"
           class="chart-component">
         </app-comparison-chart>
-      </mat-grid-tile>
-    </mat-grid-list>
+      </div>
+    </div>
 
     <!-- Row 2: By Category -->
-    <mat-grid-list cols="3" rowHeight="460px" gutterSize="16px">
-      <mat-grid-tile>
+    <div class="chart-grid chart-grid--three">
+      <div class="chart-tile">
         <app-expense-chart
           [summary]="summary"
           class="chart-component">
         </app-expense-chart>
-      </mat-grid-tile>
+      </div>
 
-      <mat-grid-tile>
+      <div class="chart-tile">
         <app-income-chart
           [summary]="summary"
           class="chart-component">
         </app-income-chart>
-      </mat-grid-tile>
+      </div>
 
-      <mat-grid-tile>
+      <div class="chart-tile">
         <app-investment-chart
           [summary]="summary"
           class="chart-component">
         </app-investment-chart>
-      </mat-grid-tile>
-    </mat-grid-list>
+      </div>
+    </div>
 
     <!-- Row 3: By Source and By User -->
-    <mat-grid-list cols="2" rowHeight="460px" gutterSize="16px">
-      <mat-grid-tile>
+    <div class="chart-grid chart-grid--two">
+      <div class="chart-tile">
         <app-expense-by-source-chart
           [summary]="summary"
           class="chart-component">
         </app-expense-by-source-chart>
-      </mat-grid-tile>
+      </div>
 
-      <mat-grid-tile>
+      <div class="chart-tile">
         <app-expense-by-user-chart
           [summary]="summary"
           class="chart-component">
         </app-expense-by-user-chart>
-      </mat-grid-tile>
-    </mat-grid-list>
+      </div>
+    </div>
   </ng-container>
 </div>

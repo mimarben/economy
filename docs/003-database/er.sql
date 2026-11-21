@@ -254,25 +254,13 @@ CREATE TABLE IF NOT EXISTS investments (
 
 CREATE INDEX ix_investments_isin ON investments (isin);
 
-ALTER TABLE investments ADD COLUMN instrument_id INTEGER;
-ALTER TABLE investments ADD COLUMN source_id INTEGER;
-ALTER TABLE investments ADD CONSTRAINT fk_investments_instrument FOREIGN KEY (instrument_id) REFERENCES instruments (id);
-ALTER TABLE investments ADD CONSTRAINT fk_investments_source FOREIGN KEY (source_id) REFERENCES sources (id);
-
-ALTER TABLE investments_logs ADD COLUMN fees NUMERIC(18, 10);
-ALTER TABLE investments_logs ADD COLUMN external_ref VARCHAR(255);
-
-ALTER TABLE market_quotes ADD COLUMN instrument_id INTEGER;
-ALTER TABLE market_quotes ADD COLUMN quoted_at TIMESTAMP;
-ALTER TABLE market_quotes ADD COLUMN price_type VARCHAR(16);
-ALTER TABLE market_quotes ADD CONSTRAINT fk_market_quotes_instrument FOREIGN KEY (instrument_id) REFERENCES instruments (id);
-
 CREATE TABLE IF NOT EXISTS instruments (
     id SERIAL NOT NULL,
     name VARCHAR(255) NOT NULL,
     description TEXT,
+    issuer VARCHAR(255),
     asset_class VARCHAR(32) NOT NULL,
-    category_id INTEGER NOT NULL,
+    category_id INTEGER,
     instrument_type VARCHAR(32),
     currency VARCHAR(8) NOT NULL,
     is_active BOOLEAN NOT NULL DEFAULT true,
@@ -286,6 +274,11 @@ CREATE TABLE IF NOT EXISTS instruments (
 CREATE INDEX ix_instruments_name ON instruments (name);
 CREATE INDEX ix_instruments_instrument_type ON instruments (instrument_type);
 
+ALTER TABLE investments ADD COLUMN instrument_id INTEGER;
+ALTER TABLE investments ADD COLUMN source_id INTEGER;
+ALTER TABLE investments ADD CONSTRAINT fk_investments_instrument FOREIGN KEY (instrument_id) REFERENCES instruments (id);
+ALTER TABLE investments ADD CONSTRAINT fk_investments_source FOREIGN KEY (source_id) REFERENCES sources (id);
+
 CREATE TABLE IF NOT EXISTS instrument_identifiers (
     id SERIAL NOT NULL,
     instrument_id INTEGER NOT NULL,
@@ -298,27 +291,40 @@ CREATE TABLE IF NOT EXISTS instrument_identifiers (
     updated_at TIMESTAMP NOT NULL DEFAULT now(),
     deleted_at TIMESTAMP,
     PRIMARY KEY (id),
-    CONSTRAINT fk_instrument_identifiers_instrument_id FOREIGN KEY (instrument_id) REFERENCES instruments (id) ON DELETE CASCADE,
-    CONSTRAINT uq_instrument_identifier_namespace UNIQUE (identifier_type, value, COALESCE(NULLIF(exchange, ''), ''), COALESCE(NULLIF(provider, ''), ''))
+    CONSTRAINT fk_instrument_identifiers_instrument_id FOREIGN KEY (instrument_id) REFERENCES instruments (id) ON DELETE CASCADE
 );
 
-CREATE TABLE IF NOT EXISTS instrument_compositions (
+CREATE UNIQUE INDEX uq_instrument_identifier_namespace
+ON instrument_identifiers (
+    identifier_type,
+    value,
+    COALESCE(exchange, ''),
+    COALESCE(provider, '')
+)
+WHERE deleted_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS investment_compositions (
     id SERIAL NOT NULL,
-    parent_instrument_id INTEGER NOT NULL,
-    child_instrument_id INTEGER NOT NULL,
-    quantity NUMERIC(18, 10) NOT NULL,
-    weight NUMERIC(18, 10),
+    parent_investment_id INTEGER NOT NULL,
+    component_instrument_id INTEGER NOT NULL,
+    weight NUMERIC(7, 4) NOT NULL,
+    valid_from DATE NOT NULL,
+    valid_to DATE,
+    note VARCHAR(255),
+    source VARCHAR(64),
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     updated_at TIMESTAMP NOT NULL DEFAULT now(),
     deleted_at TIMESTAMP,
     PRIMARY KEY (id),
-    CONSTRAINT fk_instrument_compositions_parent FOREIGN KEY (parent_instrument_id) REFERENCES instruments (id) ON DELETE CASCADE,
-    CONSTRAINT fk_instrument_compositions_child FOREIGN KEY (child_instrument_id) REFERENCES instruments (id) ON DELETE CASCADE,
-    CONSTRAINT uq_instrument_composition_unique UNIQUE (parent_instrument_id, child_instrument_id)
+    CONSTRAINT fk_investment_compositions_parent FOREIGN KEY (parent_investment_id) REFERENCES investments (id) ON DELETE CASCADE,
+    CONSTRAINT fk_investment_compositions_component FOREIGN KEY (component_instrument_id) REFERENCES instruments (id) ON DELETE CASCADE,
+    CONSTRAINT uq_investment_composition_version UNIQUE (parent_investment_id, component_instrument_id, valid_from),
+    CONSTRAINT ck_investment_composition_weight CHECK (weight > 0 AND weight <= 100),
+    CONSTRAINT ck_investment_composition_validity CHECK (valid_to IS NULL OR valid_to >= valid_from)
 );
 
-CREATE INDEX ix_instrument_compositions_parent ON instrument_compositions (parent_instrument_id);
-CREATE INDEX ix_instrument_compositions_child ON instrument_compositions (child_instrument_id);
+CREATE INDEX ix_investment_compositions_parent_current
+ON investment_compositions (parent_investment_id, valid_from, valid_to);
 
 CREATE TABLE IF NOT EXISTS fx_rates (
     id SERIAL NOT NULL,
@@ -339,6 +345,7 @@ CREATE TABLE IF NOT EXISTS market_quote_history (
     id SERIAL NOT NULL,
     instrument_id INTEGER NOT NULL,
     price NUMERIC(18, 10) NOT NULL,
+    currency VARCHAR(8),
     quoted_at TIMESTAMP NOT NULL,
     price_type VARCHAR(16),
     source VARCHAR(32),
@@ -360,6 +367,11 @@ CREATE TABLE IF NOT EXISTS investments_logs (
     quantity NUMERIC(12, 6),
     action VARCHAR(8) NOT NULL,
     note VARCHAR,
+    fees NUMERIC(18, 10),
+    external_ref VARCHAR(255),
+    invested_amount NUMERIC(12, 2),
+    origin VARCHAR(16) NOT NULL DEFAULT 'manual',
+    currency VARCHAR(8),
     investment_id INTEGER NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     updated_at TIMESTAMP NOT NULL DEFAULT now(),
@@ -374,7 +386,7 @@ CREATE TABLE IF NOT EXISTS investments_logs (
 
 CREATE TABLE IF NOT EXISTS market_quotes (
     id SERIAL NOT NULL,
-    isin VARCHAR(12) NOT NULL,
+    isin VARCHAR(12),
     symbol VARCHAR(32),
     name VARCHAR(255),
     instrument_type VARCHAR(32),
@@ -383,14 +395,23 @@ CREATE TABLE IF NOT EXISTS market_quotes (
     previous_close NUMERIC(18, 6),
     source VARCHAR(20),
     fetched_at TIMESTAMP NOT NULL,
+    quoted_at TIMESTAMP,
+    price_type VARCHAR(16),
+    instrument_id INTEGER,
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     updated_at TIMESTAMP NOT NULL DEFAULT now(),
     deleted_at TIMESTAMP,
     PRIMARY KEY (id),
-    CONSTRAINT uq_market_quotes_isin UNIQUE (isin)
+    CONSTRAINT fk_market_quotes_instrument FOREIGN KEY (instrument_id) REFERENCES instruments (id)
 );
 
-CREATE INDEX ix_market_quotes_isin ON market_quotes (isin);
+CREATE UNIQUE INDEX ix_market_quotes_isin
+ON market_quotes (isin)
+WHERE instrument_id IS NULL AND isin IS NOT NULL;
+
+CREATE UNIQUE INDEX uq_market_quotes_instrument
+ON market_quotes (instrument_id)
+WHERE instrument_id IS NOT NULL;
 
 -- ======================
 -- HOUSEHOLD MEMBERSHIP

@@ -6,7 +6,13 @@ from .market_quote_schema import MarketQuoteBase, MarketQuoteRead, MarketQuoteOu
 # New schemas for Increment 2
 from .instrument_schema import InstrumentBase, InstrumentRead, InstrumentCreate, InstrumentUpdate
 from .instrument_identifier_schema import InstrumentIdentifierBase, InstrumentIdentifierRead, InstrumentIdentifierCreate, InstrumentIdentifierUpdate
-from .instrument_composition_schema import InstrumentCompositionBase, InstrumentCompositionRead, InstrumentCompositionCreate, InstrumentCompositionUpdate
+from .investment_composition_schema import (
+    InvestmentCompositionBase,
+    InvestmentCompositionRead,
+    InvestmentCompositionCreate,
+    InvestmentCompositionUpdate,
+    CompositionUpsertRequest,
+)
 
 __all__ = [
     # Existing
@@ -17,5 +23,6 @@ __all__ = [
     # New for Increment 2
     'InstrumentBase', 'InstrumentRead', 'InstrumentCreate', 'InstrumentUpdate',
     'InstrumentIdentifierBase', 'InstrumentIdentifierRead', 'InstrumentIdentifierCreate', 'InstrumentIdentifierUpdate',
-    'InstrumentCompositionBase', 'InstrumentCompositionRead', 'InstrumentCompositionCreate', 'InstrumentCompositionUpdate',
+    'InvestmentCompositionBase', 'InvestmentCompositionRead', 'InvestmentCompositionCreate',
+    'InvestmentCompositionUpdate', 'CompositionUpsertRequest',
 ]

@@ -18,10 +18,11 @@
   --color-accent-strong: #3546a7;
 
   /* Superficies */
-  --bg-page: #f4f5fa;
+  --bg-page: #f5f6fb;
   --bg-surface: #ffffff;
   --bg-surface-hover: #f7f8fc;
-  --bg-surface-muted: #f8f9fd;
+  --bg-surface-muted: #f5f6fa;
+  --bg-toolbar: var(--bg-page);
 
   /* Texto */
   --text-primary: #25283a;
@@ -54,8 +55,9 @@
   --app-surface-active: var(--bg-surface-muted);
   --border-color: #e4e7ef;
   --text-tertiary: var(--text-light);
-  --sidebar-bg: #ffffff;
-  --sidebar-width: 248px;
+  --sidebar-bg: var(--bg-page);
+  --sidebar-width: 15rem;
+  --sidebar-collapsed-width: 4rem;
 
   /* Radios */
   --radius-card: 12px;
@@ -75,6 +77,7 @@
   --shadow-card: 0 2px 6px rgba(37, 40, 58, 0.045);
   --shadow-raised: 0 8px 20px rgba(37, 40, 58, 0.12);
   --shadow-header: 0 1px 0 #e7e9f1;
+  --shadow-popover: 0 12px 32px rgba(37, 40, 58, 0.14);
 
   /* Tipografía */
   --font-sans: 'Inter', 'Helvetica Neue', Arial, sans-serif;
@@ -129,6 +132,10 @@ body {
 
 app-layout {
   display: block;
+}
+
+app-layout .content {
+  color: var(--text-primary);
 }
 
 // ============================================================================
@@ -380,6 +387,10 @@ mat-icon {
 
 // Cabecera de página
 .page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-md);
   margin-bottom: var(--space-lg);
 
   h1,
@@ -388,10 +399,60 @@ mat-icon {
     margin: 0 0 4px;
     font-weight: 600;
     color: var(--text-primary);
+    letter-spacing: -0.025em;
   }
 
   .page-subtitle {
     font-size: 0.85rem;
     color: var(--text-secondary);
+  }
+}
+
+.mat-mdc-dialog-container .mat-mdc-dialog-surface {
+  border: 1px solid var(--app-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-popover);
+}
+
+.mat-mdc-menu-panel {
+  border: 1px solid var(--app-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-popover);
+}
+
+@media (max-width: 640px) {
+  .page-header {
+    flex-direction: column;
+  }
+}
+
+app-layout .mat-mdc-card {
+  overflow: hidden;
+  transition: box-shadow 160ms ease, border-color 160ms ease;
+}
+
+app-layout .mat-mdc-card-header {
+  padding: 20px 20px 0;
+}
+
+app-layout .mat-mdc-card-content {
+  padding: 16px 20px 20px;
+}
+
+app-layout .mat-mdc-card-actions {
+  padding: 0 20px 20px;
+}
+
+app-layout .mat-mdc-form-field {
+  max-width: 100%;
+}
+
+app-layout .mat-mdc-paginator {
+  color: var(--text-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  app-layout .mat-mdc-card {
+    transition: none;
   }
 }

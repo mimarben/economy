@@ -18,6 +18,7 @@ export interface InvestmentBase {
   date: Date;
   currency: CurrencyEnum;
   isin?: string | null;
+  instrument_id?: number | null;
   account_id: AccountId;
   category_id: CategoryId;
 }

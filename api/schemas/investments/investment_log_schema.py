@@ -4,6 +4,7 @@ from datetime import date as DateType, datetime
 from decimal import Decimal
 from pydantic import BaseModel, Field, field_validator
 from models.core.enums import ActionEnum
+from models.investments.investment_log_model import LogOriginEnum
 from schemas.core.audit_schema import AuditFields
 
 
@@ -16,6 +17,13 @@ class InvestmentLogBase(BaseModel):
     quantity: Optional[Decimal] = Field(None)
     action: ActionEnum = Field(...)
     note: Optional[str] = Field(None)
+    invested_amount: Optional[Decimal] = Field(
+        None, gt=0, description="Money contributed (buy/deposit actions)"
+    )
+    origin: LogOriginEnum = Field(
+        LogOriginEnum.MANUAL, description="manual | provider"
+    )
+    currency: Optional[str] = Field(None, min_length=3, max_length=8)
     investment_id: int = Field(..., gt=0, json_schema_extra={"ui_type": "select", "relation": "investment"})
 
 
@@ -52,6 +60,9 @@ class InvestmentLogUpdate(BaseModel):
     quantity: Optional[Decimal] = Field(None)
     action: Optional[ActionEnum] = Field(None)
     note: Optional[str] = Field(None)
+    invested_amount: Optional[Decimal] = Field(None, gt=0)
+    origin: Optional[LogOriginEnum] = Field(None)
+    currency: Optional[str] = Field(None, min_length=3, max_length=8)
     investment_id: Optional[int] = Field(None, gt=0)
 
 

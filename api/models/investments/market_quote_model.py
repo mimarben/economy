@@ -18,8 +18,8 @@ class MarketQuote(TimestampMixin, Base):
 
     __tablename__ = 'market_quotes'
     __table_args__ = (
-        # Keep the original ISIN uniqueness for backward compatibility
-        UniqueConstraint('isin', name='uq_market_quotes_isin'),
+        # One cached quote per instrument (instruments without ISIN included)
+        UniqueConstraint('instrument_id', name='uq_market_quotes_instrument'),
     )
 
     id = Column(Integer, primary_key=True, nullable=False, autoincrement=True)

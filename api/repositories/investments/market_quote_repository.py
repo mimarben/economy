@@ -1,40 +1,52 @@
-"""Repository for MarketQuote entity (quote cache)."""
+"""Repository for the market-quote cache and append-only history."""
 from datetime import datetime
 from typing import Iterable, List, Optional
 
 from sqlalchemy import select
 
+from models import MarketQuote, MarketQuoteHistory
 from repositories.core.base_repository import BaseRepository
-from models import MarketQuote, MarketQuoteHistory, Instrument
-from models.investments import InstrumentIdentifier, IdentifierTypeEnum
 
 
 class MarketQuoteRepository(BaseRepository[MarketQuote]):
-    """Repository for MarketQuote with cache-oriented queries."""
-
     def __init__(self, db):
         super().__init__(db, MarketQuote)
 
-    def get_by_isin(self, isin: str) -> Optional[MarketQuote]:
-        stmt = self._base_query().where(MarketQuote.isin == isin)
-        return self.db.execute(stmt).scalars().one_or_none()
+    def get_by_isin(self, isin: str | None) -> Optional[MarketQuote]:
+        if not isin:
+            return None
+        return self.db.execute(
+            self._base_query().where(MarketQuote.isin == isin)
+        ).scalars().one_or_none()
 
     def get_by_isins(self, isins: Iterable[str]) -> List[MarketQuote]:
-        isin_list = list(isins)
-        if not isin_list:
+        values = list(isins)
+        if not values:
             return []
-        stmt = self._base_query().where(MarketQuote.isin.in_(isin_list))
-        return self.db.execute(stmt).scalars().all()
+        return list(self.db.execute(
+            self._base_query().where(MarketQuote.isin.in_(values))
+        ).scalars())
+
+    def get_by_instrument_id(self, instrument_id: int) -> Optional[MarketQuote]:
+        return self.db.execute(
+            self._base_query().where(MarketQuote.instrument_id == instrument_id)
+        ).scalars().one_or_none()
 
     def upsert(self, quote: MarketQuote) -> MarketQuote:
-        """Insert or update the cached row for quote.isin (flush only).
+        """Insert or update by instrument, falling back to legacy ISIN rows."""
+        existing = (
+            self.get_by_instrument_id(quote.instrument_id)
+            if quote.instrument_id is not None
+            else self.get_by_isin(quote.isin)
+        )
+        if existing is None and quote.instrument_id is not None and quote.isin:
+            existing = self.get_by_isin(quote.isin)
 
-        Also appends to market_quote_history for historical tracking.
-        """
-        existing = self.get_by_isin(quote.isin)
         if existing is None:
             existing = self.create(quote)
         else:
+            existing.instrument_id = quote.instrument_id
+            existing.isin = quote.isin
             existing.symbol = quote.symbol
             existing.name = quote.name
             existing.instrument_type = quote.instrument_type
@@ -47,95 +59,48 @@ class MarketQuoteRepository(BaseRepository[MarketQuote]):
             existing.price_type = quote.price_type
             self.db.flush()
 
-        # Always append to history (append-only, no upsert)
-        self._append_history(existing)
-
+        if existing.last_price is not None:
+            self._append_history(existing)
         return existing
 
     def _append_history(self, quote: MarketQuote) -> None:
-        """Append quote to history table (append-only)."""
-        # Check if we already have a history entry for this instrument + quoted_at + source
-        # to avoid duplicates when providers return the same quote multiple times
-        if quote.instrument_id is None:
-            # Try to find or create instrument for ISIN
-            instrument = self._get_or_create_instrument(quote)
-            if instrument:
-                quote.instrument_id = instrument.id
-
         if quote.instrument_id is None:
             return
-
-        # Check for duplicate history entry
-        stmt = select(MarketQuoteHistory).where(
-            MarketQuoteHistory.instrument_id == quote.instrument_id,
-            MarketQuoteHistory.price == quote.last_price,
-            MarketQuoteHistory.quoted_at == quote.quoted_at,
-            MarketQuoteHistory.source == quote.source,
-        )
-        existing = self.db.execute(stmt).scalars().one_or_none()
-        if existing:
+        quoted_at = quote.quoted_at or datetime.utcnow()
+        duplicate = self.db.execute(
+            select(MarketQuoteHistory).where(
+                MarketQuoteHistory.instrument_id == quote.instrument_id,
+                MarketQuoteHistory.quoted_at == quoted_at,
+                MarketQuoteHistory.source == quote.source,
+                MarketQuoteHistory.price_type == quote.price_type,
+                MarketQuoteHistory.currency == quote.currency,
+            )
+        ).scalars().one_or_none()
+        if duplicate is not None:
             return
-
-        history = MarketQuoteHistory(
+        self.db.add(MarketQuoteHistory(
             instrument_id=quote.instrument_id,
             price=quote.last_price,
-            quoted_at=quote.quoted_at or datetime.utcnow(),
+            quoted_at=quoted_at,
             price_type=quote.price_type,
             source=quote.source,
-        )
-        self.db.add(history)
+            currency=quote.currency,
+        ))
         self.db.flush()
 
-    def _get_or_create_instrument(self, quote: MarketQuote) -> Optional[Instrument]:
-        """Get or create instrument from ISIN for legacy quotes."""
-        # Try to find instrument by ISIN identifier
-        stmt = select(Instrument).join(InstrumentIdentifier).where(
-            InstrumentIdentifier.identifier_type == IdentifierTypeEnum.ISIN,
-            InstrumentIdentifier.value == quote.isin,
-        )
-        instrument = self.db.execute(stmt).scalars().one_or_none()
-        if instrument:
-            return instrument
-
-        # Create new instrument if not found (for backward compatibility)
-        instrument = Instrument(
-            name=quote.name or quote.isin,
-            asset_class=self._infer_asset_class(quote.instrument_type),
-            category_id=1,  # Default to "OTHER" category - should be seeded
-            currency=quote.currency or "EUR",
-            instrument_type=quote.instrument_type,
-        )
-        self.db.add(instrument)
-        self.db.flush()
-
-        # Add ISIN identifier
-        identifier = InstrumentIdentifier(
-            instrument_id=instrument.id,
-            identifier_type=IdentifierTypeEnum.ISIN,
-            value=quote.isin,
-            is_primary=True,
-        )
-        self.db.add(identifier)
-        self.db.flush()
-
-        return instrument
-
-    def _infer_asset_class(self, instrument_type: Optional[str]) -> str:
-        """Infer asset class from instrument type string."""
+    @staticmethod
+    def infer_asset_class(instrument_type: Optional[str]) -> str:
         if not instrument_type:
             return "OTHER"
-
-        type_lower = instrument_type.lower()
-        if "etf" in type_lower:
+        normalized = instrument_type.lower()
+        if "etf" in normalized:
             return "ETF"
-        elif "fund" in type_lower or "mutual" in type_lower:
+        if "fund" in normalized or "mutual" in normalized:
             return "FUND"
-        elif "stock" in type_lower or "equity" in type_lower:
+        if "stock" in normalized or "equity" in normalized:
             return "STOCK"
-        elif "crypto" in type_lower or type_lower in ("btc", "eth"):
+        if "crypto" in normalized:
             return "CRYPTO"
-        elif "bond" in type_lower:
+        if "bond" in normalized:
             return "BOND"
-        elif "index" in type_lower:
-            return "OTHER"
         return "OTHER"

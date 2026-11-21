@@ -1,13 +1,13 @@
 .charts-container {
-  padding: 24px;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: var(--space-lg);
 }
 
 .filter-card {
-  border-radius: 16px;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
 }
 
 .filter-form {
@@ -39,10 +39,10 @@
 
 .error-message {
   padding: 16px;
-  background-color: #ffebee;
-  border-left: 4px solid #f44336;
-  border-radius: 4px;
-  color: #c62828;
+  background-color: var(--color-danger-bg);
+  border-left: 4px solid var(--color-danger);
+  border-radius: var(--radius-sm);
+  color: var(--color-danger);
   font-weight: 500;
 }
 
@@ -51,17 +51,40 @@
   justify-content: center;
   align-items: center;
   min-height: 300px;
-  color: rgba(0, 0, 0, 0.6);
+  color: var(--text-secondary);
   font-size: 16px;
 }
 
-mat-grid-list {
-  @media (max-width: 1200px) {
-    // Switch to single column on tablets
-  }
+.chart-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-md);
+}
+
+.chart-grid--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.chart-tile {
+  display: flex;
+  min-width: 0;
+  min-height: 380px;
 }
 
 .chart-component {
   width: 100%;
   height: 100%;
+}
+
+@media (max-width: 1200px) {
+  .chart-grid--three {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .chart-grid,
+  .chart-grid--three {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

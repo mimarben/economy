@@ -40,9 +40,9 @@
   padding: 22px;
   justify-content: space-between;
   border: 0;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-card);
   color: #fff;
-  box-shadow: var(--shadow-raised);
+  box-shadow: 0 2px 8px rgba(37, 40, 58, 0.1);
 }
 
 .stat-card::after {
@@ -52,35 +52,35 @@
   width: 142px;
   height: 142px;
   border-radius: 50%;
-  background: rgb(255 255 255 / 12%);
+  background: rgb(255 255 255 / 10%);
   content: '';
   pointer-events: none;
 }
 
 .dashboard .kpi-grid .stat-card:nth-child(1) {
-  background: linear-gradient(135deg, #397fe8, #2863c9);
+  background: #147fe2;
 }
 
 .dashboard .kpi-grid .stat-card:nth-child(2) {
-  background: linear-gradient(135deg, #7866df, #574bc1);
+  background: #5b5eea;
 }
 
 .dashboard .kpi-grid .stat-card:nth-child(3).stat-success {
-  background: linear-gradient(135deg, #21a66b, #167d4f);
+  background: #128d35;
 }
 
 .dashboard .kpi-grid .stat-card:nth-child(3).stat-danger {
-  background: linear-gradient(135deg, #df6872, #bd414c);
+  background: #c74755;
 }
 
 .dashboard .kpi-grid .stat-card:nth-child(4) {
-  background: linear-gradient(135deg, #17a6a2, #087f85);
+  background: #078b8b;
 }
 
 .dashboard .kpi-grid .stat-card .stat-card__label {
   position: relative;
   z-index: 1;
-  color: rgb(255 255 255 / 82%);
+  color: rgb(255 255 255 / 88%);
   font-size: 0.85rem;
 }
 
@@ -102,6 +102,7 @@
 .chart-panel {
   min-height: 380px;
   display: flex;
+  min-width: 0;
 }
 
 .chart-panel > * {

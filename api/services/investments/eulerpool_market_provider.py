@@ -1,56 +1,77 @@
 """Eulerpool market data provider.
 
-Fetches quotes and performs instrument search via the Eulerpool API.
-Uses only standard library (urllib) to keep dependencies minimal.
+Endpoint shapes verified against the official docs (2026-11-21):
+- Base URL from EULERPOOL_API_URL (default https://api.eulerpool.com), version 1.
+- Auth: `Authorization: Bearer <key>` header (or ?token=; we use the header so
+  the key never lands in URLs or logs).
+- Identifiers go in the PATH: /api/1/equity/profile/{identifier},
+  /api/1/etf/quotes/{identifier}, ... where identifier may be an ISIN,
+  ticker, CUSIP, SEDOL or WKN.
+- Profiles (/equity/profile, /etf/profile) carry NO price: prices come from
+  the quotes endpoints (/equity/quotes, /etf/quotes, /crypto/quotes return a
+  time series with startdate/enddate in ms since epoch) or the latest-quote
+  endpoints (/market/quotes/latest by tickers, /market/quotes/bulk by ISINs).
+
+Quote series parsing is tolerant because the exact item shape may vary per
+endpoint; if Phase-0 live probes pin the exact JSON, narrow the parsers then.
 """
 import json
 import logging
 import time
+from dataclasses import dataclass
+from datetime import date as DateType, datetime, timedelta, timezone
 from decimal import Decimal
-from typing import Any, Optional
+from typing import Any, List, Optional, Sequence
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urlparse, parse_qs
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 
 from config import Config
 
 from services.investments.market_provider import (
+    HistoryPoint,
+    InstrumentSearchResult,
     MarketDataProvider,
     ProviderQuote,
     SearchProvider,
-    InstrumentSearchResult,
 )
 from services.logs.logger_service import setup_logger
 
 logger = setup_logger("eulerpool_market_provider")
 
-# Base URL and endpoints
 _BASE_URL = "https://api.eulerpool.com"
 _API_VERSION = "1"
-_EQUITY_PROFILE_ENDPOINT = "/api/{version}/equity/profile"
-_EQUITY_SEARCH_ENDPOINT = "/api/{version}/equity/search"
-_ETF_PROFILE_ENDPOINT = "/api/{version}/etf/profile"
-_MARKET_QUOTES_LATEST_ENDPOINT = "/api/{version}/market/quotes/latest"
+_EQUITY_PROFILE_ENDPOINT = "/api/{version}/equity/profile/{identifier}"
+_EQUITY_QUOTES_ENDPOINT = "/api/{version}/equity/quotes/{identifier}"
+_ETF_QUOTES_ENDPOINT = "/api/{version}/etf/quotes/{identifier}"
+_ETF_PROFILE_ENDPOINT = "/api/{version}/etf/profile/{identifier}"
+_CRYPTO_QUOTES_ENDPOINT = "/api/{version}/crypto/quotes/{identifier}"
+_CRYPTO_PROFILE_ENDPOINT = "/api/{version}/crypto/profile/{identifier}"
+_FUND_PROFILE_ENDPOINT = "/api/{version}/mutual-fund/profile/{identifier}"
+_SEARCH_ENDPOINT = "/api/{version}/equity/search"
 
-# Eulerpool allows both API key as query param or Bearer token
-# We use query param to avoid logging the key in headers
-_API_KEY_PARAM = "token"
+# Throttle: Eulerpool free tier allows ~3.8 req/s (100k/month).
+_MIN_REQUEST_INTERVAL_SECONDS = 0.3
+
+
+@dataclass(frozen=True)
+class _Profile:
+    """Normalized profile fields."""
+    isin: Optional[str]
+    ticker: Optional[str]
+    name: Optional[str]
+    currency: Optional[str]
+    instrument_type: Optional[str]
+    last_price: Optional[Decimal] = None
 
 
 class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
-    """Fetches quotes and performs search via Eulerpool API.
-
-    Primary provider with Yahoo Finance as fallback.
-    Uses API key stored in config, never logged or printed.
-    """
+    """Primary market data provider (Yahoo Finance stays as fallback)."""
 
     def __init__(self):
         self._api_url = Config.EULERPOOL_API_URL.rstrip("/")
         self._api_key = Config.EULERPOOL_API_KEY
         self._last_request_at = 0.0
-        # Throttle: Eulerpool free tier allows ~3.8 req/s (100k/month)
-        # Use 0.3s minimum to stay well under limits
-        self._min_request_interval_seconds = 0.3
 
     @property
     def source_name(self) -> str:
@@ -60,215 +81,397 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
     # MarketDataProvider
     # ======================
 
-    def fetch_quote(self, isin: str, known_symbol: Optional[str] = None) -> Optional[ProviderQuote]:
-        """Fetch quote for ISIN using Eulerpool API.
+    def fetch_quote(
+        self,
+        isin: str,
+        known_symbol: Optional[str] = None,
+        asset_class: Optional[str] = None,
+    ) -> Optional[ProviderQuote]:
+        """Fetch the latest documented price for one instrument identifier."""
+        endpoints = self._quote_endpoints(asset_class)
+        if not endpoints:
+            logger.info(
+                "Eulerpool has no documented price endpoint for asset class %s",
+                asset_class,
+            )
+        for endpoint in endpoints:
+            window_start = _to_epoch_ms(datetime.now(timezone.utc) - timedelta(days=10))
+            window_end = _to_epoch_ms(datetime.now(timezone.utc))
+            url = self._append_params(
+                self._build_url(endpoint, identifier=isin.upper()),
+                {"startdate": str(window_start), "enddate": str(window_end)},
+            )
+            payload = self._get_json(url)
+            points = parse_quote_series(payload)
+            if len(points) >= 1:
+                last = points[-1]
+                previous = points[-2].price if len(points) >= 2 else None
+                profile = self._resolve_profile(isin, asset_class)
+                return ProviderQuote(
+                    isin=isin,
+                    symbol=profile.ticker if profile else known_symbol,
+                    name=profile.name if profile else None,
+                    instrument_type=profile.instrument_type if profile else None,
+                    currency=profile.currency if profile else None,
+                    last_price=last.price,
+                    previous_close=previous,
+                    quoted_at=last.quoted_at,
+                    source=self.source_name,
+                )
+            inline_quote = parse_inline_quote(payload)
+            if inline_quote is not None:
+                return inline_quote
 
-        Tries equity profile first (covers stocks, crypto), then ETF profile.
-        Returns None if not found or on error.
-        """
-        # Fast path: if we have a symbol from a previous fetch, try bulk quotes
-        if known_symbol:
-            quote = self._try_bulk_quote(isin, known_symbol)
-            if quote is not None:
-                return quote
-            logger.info("Cached symbol %s stale for %s, re-resolving", known_symbol, isin)
+        profile = self._resolve_profile(isin, asset_class)
+        if profile is not None:
+            profile_quote = self._quote_from_profile(profile)
+            if profile_quote is not None:
+                return profile_quote
+        logger.info("Eulerpool could not resolve identifier %s", _mask_isin(isin))
+        return None
 
-        # Try equity endpoint (covers stocks, crypto, and some funds)
-        quote = self._fetch_equity_quote(isin)
-        if quote is not None:
-            return quote
-
-        # Try ETF endpoint (for UCITS funds)
-        quote = self._fetch_etf_quote(isin)
-        if quote is not None:
-            return quote
-
-        logger.warning("Eulerpool could not resolve ISIN %s", _mask_isin(isin))
+    def fetch_history(
+        self,
+        identifier: str,
+        start: DateType,
+        end: DateType,
+        asset_class: Optional[str] = None,
+    ) -> Optional[List[HistoryPoint]]:
+        """Historical quote series for an identifier (ISIN or ticker)."""
+        endpoints = self._quote_endpoints(asset_class)
+        if not endpoints:
+            return None
+        params = {
+            "startdate": str(_to_epoch_ms(datetime.combine(start, datetime.min.time(), tzinfo=timezone.utc))),
+            "enddate": str(_to_epoch_ms(datetime.combine(end, datetime.max.time(), tzinfo=timezone.utc))),
+        }
+        for endpoint in endpoints:
+            payload = self._get_json(
+                self._append_params(
+                    self._build_url(endpoint, identifier=identifier), params
+                )
+            )
+            points = parse_quote_series(payload)
+            if points:
+                return points
         return None
 
     # ======================
     # SearchProvider
     # ======================
 
-    def search_instruments(self, query: str, limit: int = 10) -> list[InstrumentSearchResult]:
-        """Search instruments by name, ticker, or ISIN.
-
-        Uses equity/search endpoint which covers stocks, ETFs, crypto, bonds, funds.
-        Returns normalized results without exposing raw JSON to models.
-        """
+    def search_instruments(self, query: str, limit: int = 10) -> List[InstrumentSearchResult]:
         if not query or not query.strip():
             return []
-
-        url = self._build_url(_EQUITY_SEARCH_ENDPOINT, {"q": query[:100], "limit": str(limit)})
+        url = self._append_params(
+            self._build_url(_SEARCH_ENDPOINT),
+            {"q": query.strip()[:100], "limit": str(limit)},
+        )
         payload = self._get_json(url)
-
-        if not payload or not isinstance(payload, dict):
+        items: Sequence[Any]
+        if isinstance(payload, dict):
+            items = payload.get("results") or payload.get("data") or []
+        elif isinstance(payload, list):
+            items = payload
+        else:
             return []
-
-        results = payload.get("results", [])
-        if not results:
-            return []
-
-        return [self._normalize_search_result(item) for item in results if self._is_valid_search_result(item)]
+        if isinstance(items, dict):
+            items = [items]
+        results = []
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            identifier = item.get("isin") or item.get("ticker") or item.get("symbol")
+            if not identifier:
+                continue
+            results.append(InstrumentSearchResult(
+                isin=item.get("isin") or "",
+                symbol=item.get("ticker") or item.get("symbol"),
+                name=item.get("name"),
+                instrument_type=normalize_instrument_type(item.get("type") or item.get("quoteType")),
+                currency=item.get("currency"),
+                exchange=item.get("exchange") or item.get("exchangeName"),
+                country=item.get("country"),
+                provider=self.source_name,
+            ))
+        return results[:limit]
 
     # ======================
     # INTERNALS
     # ======================
 
-    def _fetch_equity_quote(self, isin: str) -> Optional[ProviderQuote]:
-        """Fetch quote via equity/profile endpoint (covers stocks, crypto, some funds)."""
-        url = self._build_url(_EQUITY_PROFILE_ENDPOINT, {"identifier": isin})
-        payload = self._get_json(url)
-
-        if not payload or not isinstance(payload, dict):
+    def _resolve_profile(
+        self, identifier: str, asset_class: Optional[str]
+    ) -> Optional[_Profile]:
+        """Best-effort profile lookup for display metadata."""
+        endpoint = self._profile_endpoint(asset_class)
+        if endpoint is None:
             return None
-
-        return self._build_quote_from_profile(isin, payload, "equity")
-
-    def _fetch_etf_quote(self, isin: str) -> Optional[ProviderQuote]:
-        """Fetch quote via etf/profile endpoint (UCITS funds)."""
-        url = self._build_url(_ETF_PROFILE_ENDPOINT, {"identifier": isin})
-        payload = self._get_json(url)
-
-        if not payload or not isinstance(payload, dict):
+        payload = self._get_json(
+            self._build_url(endpoint, identifier=identifier.upper())
+        )
+        if not isinstance(payload, dict):
             return None
-
-        return self._build_quote_from_profile(isin, payload, "etf")
-
-    def _try_bulk_quote(self, isin: str, symbol: str) -> Optional[ProviderQuote]:
-        """Try bulk quotes endpoint with known symbol (faster for dashboard refresh)."""
-        url = self._build_url(_MARKET_QUOTES_LATEST_ENDPOINT, {"symbols": symbol})
-        payload = self._get_json(url)
-
-        if not payload or not isinstance(payload, dict):
+        name = payload.get("name")
+        if not name:
             return None
-
-        quotes = payload.get("quotes", [])
-        if not quotes:
-            return None
-
-        # Bulk endpoint returns symbol, need to map back to ISIN
-        for q in quotes:
-            if q.get("symbol") == symbol:
-                return ProviderQuote(
-                    isin=isin,
-                    symbol=symbol,
-                    name=q.get("name"),
-                    instrument_type=q.get("type"),
-                    currency=q.get("currency"),
-                    last_price=_to_decimal(q.get("price")),
-                    previous_close=_to_decimal(q.get("previousClose")),
-                    source=self.source_name,
-                )
-        return None
-
-    def _build_quote_from_profile(
-        self, isin: str, profile: dict[str, Any], provider_type: str
-    ) -> Optional[ProviderQuote]:
-        """Build ProviderQuote from equity/etf profile response."""
-        last_price = _to_decimal(profile.get("latestQuotes") or profile.get("price"))
-        previous_close = _to_decimal(profile.get("previousClose"))
-
-        if last_price is None and previous_close is None:
-            return None
-
-        # Get the timestamp of the quote for quoted_at
-        quoted_at = None
-        if profile.get("timestamp"):
-            try:
-                # Eulerpool returns Unix timestamp in milliseconds
-                ts = int(profile["timestamp"])
-                from datetime import datetime
-                quoted_at = datetime.utcfromtimestamp(ts / 1000)
-            except (ValueError, TypeError, OSError):
-                pass
-
-        return ProviderQuote(
-            isin=isin,
-            symbol=profile.get("ticker") or profile.get("symbol"),
-            name=profile.get("name"),
-            instrument_type=self._normalize_instrument_type(profile.get("type") or profile.get("quoteType"), provider_type),
-            currency=profile.get("currency"),
-            last_price=last_price,
-            previous_close=previous_close,
-            source=self.source_name,
+        return _Profile(
+            isin=payload.get("isin"),
+            ticker=(
+                payload.get("ticker")
+                or payload.get("symbol")
+                or payload.get("identifier")
+            ),
+            name=name,
+            currency=payload.get("currency"),
+            instrument_type=normalize_instrument_type(
+                payload.get("type") or payload.get("quoteType") or asset_class
+            ),
+            last_price=_to_decimal(
+                payload.get("latestQuotes")
+                or payload.get("nav")
+                or payload.get("currentQuote")
+            ),
         )
 
-    def _normalize_instrument_type(self, raw_type: Optional[str], provider_type: str) -> Optional[str]:
-        """Normalize instrument type from Eulerpool to standard values."""
-        if not raw_type:
-            return None
+    @staticmethod
+    def _quote_endpoints(asset_class: Optional[str]) -> tuple[str, ...]:
+        normalized = (asset_class or "").upper()
+        if normalized == "ETF":
+            return (_ETF_QUOTES_ENDPOINT,)
+        if normalized in {"STOCK", "EQUITY"}:
+            return (_EQUITY_QUOTES_ENDPOINT,)
+        if normalized == "CRYPTO":
+            return (_CRYPTO_QUOTES_ENDPOINT,)
+        if normalized in {"BOND"}:
+            return ()
+        if normalized in {"FUND", "MUTUALFUND"}:
+            return ()
+        if not normalized:
+            return (
+                _EQUITY_QUOTES_ENDPOINT,
+                _ETF_QUOTES_ENDPOINT,
+                _CRYPTO_QUOTES_ENDPOINT,
+            )
+        return ()
 
-        raw = raw_type.upper()
-        type_map = {
-            "EQUITY": "STOCK",
-            "ETF": "ETF",
-            "MUTUALFUND": "FUND",
-            "CRYPTOCURRENCY": "CRYPTO",
-            "BOND": "BOND",
-            "INDEX": "OTHER",
+    @staticmethod
+    def _profile_endpoint(asset_class: Optional[str]) -> Optional[str]:
+        endpoints = {
+            "ETF": _ETF_PROFILE_ENDPOINT,
+            "STOCK": _EQUITY_PROFILE_ENDPOINT,
+            "EQUITY": _EQUITY_PROFILE_ENDPOINT,
+            "CRYPTO": _CRYPTO_PROFILE_ENDPOINT,
+            "FUND": _FUND_PROFILE_ENDPOINT,
+            "MUTUALFUND": _FUND_PROFILE_ENDPOINT,
         }
-        return type_map.get(raw, raw)
+        return endpoints.get((asset_class or "").upper())
 
-    def _normalize_search_result(self, item: dict[str, Any]) -> InstrumentSearchResult:
-        """Normalize raw Eulerpool search result to InstrumentSearchResult."""
-        return InstrumentSearchResult(
-            isin=item.get("isin", ""),
-            symbol=item.get("ticker") or item.get("symbol"),
-            name=item.get("name"),
-            instrument_type=self._normalize_instrument_type(item.get("type"), "search"),
-            currency=item.get("currency"),
-            exchange=item.get("exchange") or item.get("exchangeName"),
-            country=item.get("country"),
-            provider="eulerpool",
+    @staticmethod
+    def _quote_from_profile(profile: _Profile) -> Optional[ProviderQuote]:
+        if profile.last_price is None:
+            return None
+        return ProviderQuote(
+            isin=profile.isin or profile.ticker or "",
+            symbol=profile.ticker,
+            name=profile.name,
+            instrument_type=profile.instrument_type,
+            currency=profile.currency,
+            last_price=profile.last_price,
+            previous_close=None,
+            quoted_at=datetime.utcnow(),
+            source="eulerpool",
         )
 
-    def _is_valid_search_result(self, item: dict[str, Any]) -> bool:
-        """Check if search result has minimum required data."""
-        return bool(item.get("isin") or item.get("ticker") or item.get("symbol"))
+    def _build_url(self, endpoint_template: str, identifier: Optional[str] = None) -> str:
+        endpoint = endpoint_template.format(
+            version=_API_VERSION,
+            identifier=identifier or "",
+        )
+        return f"{self._api_url}{endpoint}"
 
-    def _build_url(self, endpoint_template: str, params: dict[str, Any]) -> str:
-        """Build full URL with API key and additional params."""
-        endpoint = endpoint_template.format(version=_API_VERSION)
-        all_params = {**params, _API_KEY_PARAM: self._api_key}
-        query = urlencode(all_params)
-        return f"{self._api_url}{endpoint}?{query}"
-
-    def _get_json(self, url: str) -> Optional[dict[str, Any]]:
-        """GET a JSON document; returns None on any transport/parse error.
-
-        Logs the URL without the API key.
-        """
+    def _get_json(self, url: str, params: Optional[dict[str, Any]] = None) -> Optional[Any]:
+        """GET a JSON document; returns None on any transport/parse error."""
+        if params:
+            url = f"{url}?{urlencode(params)}"
         timeout = getattr(Config, "MARKET_DATA_TIMEOUT_SECONDS", 10)
-        masked_url = _mask_api_key(url)
-
         try:
             return self._open_json(url, timeout)
         except HTTPError as error:
-            logger.warning("Eulerpool HTTP error for %s: status=%d", masked_url, error.code)
+            if error.code == 404:
+                logger.info("Eulerpool 404 for %s", _mask_url(url))
+            else:
+                logger.warning("Eulerpool HTTP error for %s: status=%d", _mask_url(url), error.code)
             return None
         except (URLError, TimeoutError, json.JSONDecodeError, ValueError) as error:
-            logger.warning("Eulerpool request failed for %s: %s", masked_url, error)
+            logger.warning("Eulerpool request failed for %s: %s", _mask_url(url), error)
             return None
 
-    def _open_json(self, url: str, timeout: float) -> dict[str, Any]:
+    @staticmethod
+    def _append_params(url: str, params: dict[str, Any]) -> str:
+        return f"{url}?{urlencode(params)}"
+
+    def _open_json(self, url: str, timeout: Optional[float] = None) -> Any:
         """Single throttled GET that raises transport errors to the caller."""
         self._throttle()
-        request = Request(url, headers={"User-Agent": "EconomyApp/1.0"})
+        request = Request(
+            url,
+            headers={
+                "User-Agent": "EconomyApp/1.0",
+                "Accept": "application/json",
+                "Authorization": f"Bearer {self._api_key}",
+            },
+        )
+        timeout = timeout or getattr(Config, "MARKET_DATA_TIMEOUT_SECONDS", 10)
         with urlopen(request, timeout=timeout) as response:
             return json.loads(response.read().decode("utf-8"))
 
+    @staticmethod
+    def _normalize_instrument_type(raw_type: Optional[str], _source: str) -> Optional[str]:
+        return normalize_instrument_type(raw_type)
+
     def _throttle(self) -> None:
-        """Sleep to keep requests spaced out (rate limit protection)."""
         now = time.monotonic()
-        wait = self._last_request_at + self._min_request_interval_seconds - now
+        wait = self._last_request_at + _MIN_REQUEST_INTERVAL_SECONDS - now
         if wait > 0:
             time.sleep(wait)
         self._last_request_at = time.monotonic()
 
 
+# ======================
+# Parsing helpers (module-level so tests can exercise them directly)
+# ======================
+
+def normalize_instrument_type(raw_type: Optional[str]) -> Optional[str]:
+    if not raw_type:
+        return None
+    raw = raw_type.upper()
+    type_map = {
+        "EQUITY": "STOCK",
+        "ETF": "ETF",
+        "MUTUALFUND": "FUND",
+        "MUTUAL_FUND": "FUND",
+        "FUND": "FUND",
+        "CRYPTOCURRENCY": "CRYPTO",
+        "CRYPTO": "CRYPTO",
+        "BOND": "BOND",
+        "INDEX": "OTHER",
+    }
+    return type_map.get(raw, raw)
+
+
+def parse_inline_quote(payload: Any) -> Optional[ProviderQuote]:
+    """Parse profile-like legacy responses that already include a quote."""
+    if not isinstance(payload, dict):
+        return None
+    price = _to_decimal(
+        payload.get("latestQuotes")
+        or payload.get("currentQuote")
+        or payload.get("lastQuote")
+        or payload.get("price")
+        or payload.get("nav")
+    )
+    if price is None:
+        return None
+    return ProviderQuote(
+        isin=payload.get("isin"),
+        symbol=payload.get("ticker") or payload.get("symbol"),
+        name=payload.get("name"),
+        instrument_type=normalize_instrument_type(
+            payload.get("type") or payload.get("quoteType")
+        ),
+        currency=payload.get("currency"),
+        last_price=price,
+        previous_close=_to_decimal(
+            payload.get("previousClose") or payload.get("previousDayQuote")
+        ),
+        quoted_at=_parse_timestamp(payload.get("timestamp") or payload.get("updated_at")),
+        source="eulerpool",
+    )
+
+
+def parse_quote_series(payload: Any) -> List[HistoryPoint]:
+    """Tolerant parser for Eulerpool quote series.
+
+    Accepted shapes (narrows once live probes pin the exact JSON):
+    - list of [ts_ms, close] pairs (or [ts, open, high, low, close, volume])
+    - list of dicts with any of: date/ts/timestamp/time + close/price/nav/adjClose
+    - {"quotes": [...]} / {"data": [...]} wrappers
+    """
+    if isinstance(payload, dict):
+        for key in ("quotes", "data", "results", "items"):
+            if isinstance(payload.get(key), list):
+                payload = payload[key]
+                break
+        else:
+            return []
+    if not isinstance(payload, list):
+        return []
+
+    points: List[HistoryPoint] = []
+    for item in payload:
+        point = _parse_point(item)
+        if point is not None:
+            points.append(point)
+    points.sort(key=lambda p: p.quoted_at)
+    return points
+
+
+def _parse_point(item: Any) -> Optional[HistoryPoint]:
+    if isinstance(item, (list, tuple)):
+        if len(item) < 2:
+            return None
+        quoted_at = _parse_timestamp(item[0])
+        price = _to_decimal(item[1] if len(item) == 2 else item[-2])
+        if quoted_at is None or price is None:
+            return None
+        return HistoryPoint(quoted_at=quoted_at, price=price, price_type="EOD")
+    if isinstance(item, dict):
+        quoted_at = None
+        for key in ("date", "ts", "timestamp", "time", "quotedAt"):
+            quoted_at = _parse_timestamp(item.get(key))
+            if quoted_at is not None:
+                break
+        price = None
+        for key in ("close", "price", "nav", "adjClose", "adj_close", "last"):
+            price = _to_decimal(item.get(key))
+            if price is not None:
+                break
+        if quoted_at is None or price is None:
+            return None
+        return HistoryPoint(quoted_at=quoted_at, price=price, price_type="EOD")
+    return None
+
+
+def _parse_timestamp(raw: Any) -> Optional[datetime]:
+    if raw is None:
+        return None
+    try:
+        if isinstance(raw, (int, float)):
+            value = float(raw)
+            # ms vs seconds heuristic
+            if value > 1e12:
+                value /= 1000.0
+            return datetime.fromtimestamp(value, tz=timezone.utc).replace(tzinfo=None)
+        if isinstance(raw, str):
+            text = raw.strip()
+            if text.isdigit():
+                return _parse_timestamp(int(text))
+            for fmt in ("%Y-%m-%dT%H:%M:%S%z", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"):
+                try:
+                    return datetime.strptime(text[:26], fmt).replace(tzinfo=None)
+                except ValueError:
+                    continue
+    except (ValueError, OSError, OverflowError):
+        return None
+    return None
+
+
+def _to_epoch_ms(moment: datetime) -> int:
+    return int(moment.timestamp() * 1000)
+
+
 def _to_decimal(value: Any) -> Optional[Decimal]:
-    """Best-effort conversion; Eulerpool returns ints/floats or nothing."""
     if value is None:
         return None
     try:
@@ -278,35 +481,20 @@ def _to_decimal(value: Any) -> Optional[Decimal]:
 
 
 def _mask_isin(isin: str) -> str:
-    """Mask ISIN for logging (show first 4 and last 4 chars)."""
     if not isin or len(isin) < 8:
         return "****"
     return f"{isin[:4]}****{isin[-4:]}"
 
 
+def _mask_url(url: str) -> str:
+    return _mask_api_key(url)
+
+
 def _mask_api_key(url: str) -> str:
-    """Remove API key from URL for safe logging.
-
-    Handles both ?token=KEY and ?KEY as query param formats.
-    """
-    if not url:
-        return url
-
-    parsed = urlparse(url)
-    if not parsed.query:
-        return url
-
-    # Parse query params
-    params = parse_qs(parsed.query)
-
-    # Remove key-like parameters
-    key_params = ["token", "api_key", "apikey", "key", "auth", "auth_token"]
-    for param in key_params:
-        if param in params:
-            params[param] = ["****"]
-
-    # Rebuild query string
-    new_query = urlencode(params, doseq=True)
-    new_url = parsed._replace(query=new_query).geturl()
-
-    return new_url
+    parsed = urlsplit(url)
+    params = [
+        (name, "****" if name.lower() == "token" else value)
+        for name, value in parse_qsl(parsed.query, keep_blank_values=True)
+    ]
+    query = urlencode(params)
+    return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, query, parsed.fragment))

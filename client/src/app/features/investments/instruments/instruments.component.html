@@ -1,0 +1,10 @@
+<app-generic-table
+  [filter]="filterValue"
+  [data]="instruments"
+  [columns]="columns"
+  [isLoading]="isLoading"
+  [errorMessage]="errorMessage"
+  (edit)="editInstrument($event)"
+  (delete)="deleteInstrument($event)"
+  (add)="addInstrument()"
+></app-generic-table>

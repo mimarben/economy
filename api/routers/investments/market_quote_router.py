@@ -1,5 +1,6 @@
 """Router for market quotes and the investments dashboard."""
 import re
+from datetime import date
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Query
@@ -69,6 +70,81 @@ def get_dashboard(
         return Response.error(_("MARKET_DATA_ERROR"), str(e), 500, name)
 
 
+@router.post("/market/instruments/{instrument_id:int}/sync")
+def sync_instrument(instrument_id: int, db: Session = Depends(get_db)):
+    try:
+        result = _get_service(db).sync_instrument(instrument_id)
+        return Response.ok_data(result.model_dump(), _("MARKET_SYNC_COMPLETED"), 200, name)
+    except ValueError as error:
+        return Response.error(_("VALIDATION_ERROR"), str(error), 400, name)
+
+
+@router.post("/market/sync")
+def sync_all(
+    refresh: bool = Query(False),
+    db: Session = Depends(get_db),
+):
+    try:
+        results = _get_service(db).sync_all(force_refresh=refresh)
+        return Response.ok_data(
+            [result.model_dump() for result in results],
+            _("MARKET_SYNC_COMPLETED"),
+            200,
+            name,
+        )
+    except Exception as error:
+        return Response.error(_("MARKET_DATA_ERROR"), str(error), 500, name)
+
+
+@router.get("/market/instruments/{instrument_id:int}/history")
+def get_history(
+    instrument_id: int,
+    start: date = Query(...),
+    end: date = Query(...),
+    refresh: bool = Query(False),
+    db: Session = Depends(get_db),
+):
+    try:
+        service = _get_service(db)
+        if refresh:
+            service.sync_history(instrument_id, start, end)
+        result = service.history(instrument_id, start, end)
+        return Response.ok_data([
+            {
+                "instrument_id": point.instrument_id,
+                "price": point.price,
+                "currency": point.currency,
+                "quoted_at": point.quoted_at,
+                "price_type": point.price_type,
+                "source": point.source,
+            }
+            for point in result
+        ], _("MARKET_HISTORY_LIST"), 200, name)
+    except ValueError as error:
+        return Response.error(_("VALIDATION_ERROR"), str(error), 400, name)
+
+
+@router.post("/investments/{investment_id:int}/sync-valuation")
+def sync_investment_valuation(investment_id: int, db: Session = Depends(get_db)):
+    try:
+        log = _get_service(db).sync_investment_log(investment_id)
+        return Response.ok_data(
+            {
+                "id": log.id,
+                "investment_id": log.investment_id,
+                "date": log.date,
+                "current_value": log.current_value,
+                "currency": log.currency,
+                "origin": log.origin,
+            },
+            _("INVESTMENT_VALUATION_SYNCED"),
+            200,
+            name,
+        )
+    except ValueError as error:
+        return Response.error(_("VALIDATION_ERROR"), str(error), 400, name)
+
+
 @router.get("/market/search")
 def search_instruments(
     q: str = Query(..., min_length=1, description="Search query (name, ticker, or ISIN)"),
@@ -85,8 +161,9 @@ def search_instruments(
         results = provider.search_instruments(q, limit=limit)
 
         from schemas.investments.market_quote_schema import InstrumentSearchResult
-        return Response.ok_data(
-            [r.model_dump() for r in results], _("MARKET_SEARCH_RESULTS"), 200, name
-        )
+        return Response.ok_data({
+            "results": [r.model_dump() for r in results],
+            "total": len(results),
+        }, _("MARKET_SEARCH_RESULTS"), 200, name)
     except Exception as e:
         return Response.error(_("MARKET_DATA_ERROR"), str(e), 500, name)

@@ -1,7 +1,7 @@
 .dashboard {
   width: 100%;
-  max-width: 1280px;
-  margin: 0 auto;
+  max-width: none;
+  margin: 0;
 }
 
 .page-header {
@@ -14,12 +14,13 @@
 
 .page-header h1 {
   margin: 0;
+  color: var(--text-primary);
   font-size: 1.5rem;
   font-weight: 600;
 }
 
 .page-subtitle {
-  color: rgba(0, 0, 0, 0.55);
+  color: var(--text-secondary);
   font-size: 0.9rem;
 }
 
@@ -40,7 +41,50 @@
 .stat-card {
   min-height: 118px;
   justify-content: space-between;
-  box-shadow: var(--shadow-card);
+  border: 0;
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(37, 40, 58, 0.1);
+}
+
+.kpi-grid .stat-card:nth-child(1) {
+  background: #147fe2;
+}
+
+.kpi-grid .stat-card:nth-child(2) {
+  background: #5b5eea;
+}
+
+.kpi-grid .stat-card:nth-child(3) {
+  background: #7057d9;
+}
+
+.kpi-grid .stat-card:nth-child(3).stat-success {
+  background: #128d35;
+}
+
+.kpi-grid .stat-card:nth-child(3).stat-danger {
+  background: #c74755;
+}
+
+.kpi-grid .stat-card:nth-child(4) {
+  background: #078b8b;
+}
+
+.kpi-grid .stat-card:nth-child(5) {
+  background: #b7791f;
+}
+
+.kpi-grid .stat-card:nth-child(6) {
+  background: #4957a8;
+}
+
+.kpi-grid .stat-card__label,
+.kpi-grid .stat-card__value {
+  color: #fff;
+}
+
+.kpi-grid .stat-card__hint {
+  color: rgb(255 255 255 / 82%);
 }
 
 .stat-card__value--small {
@@ -49,7 +93,6 @@
 
 .stat-card__hint {
   font-size: 0.8rem;
-  color: rgba(0, 0, 0, 0.5);
 }
 
 /* Posiciones sin ISIN (valoración manual) */
@@ -212,8 +255,8 @@ table {
 }
 
 .status-badge.status-ACTIVE {
-  background: rgba(76, 175, 80, 0.14);
-  color: #2e7d32;
+  background: var(--color-success-bg);
+  color: var(--color-success);
 }
 
 .status-badge.status-CLOSED {
@@ -227,18 +270,18 @@ table {
 }
 
 /* Status chips for quote_status */
-.status-ok { 
-  background: rgba(76, 175, 80, 0.14); 
-  color: #2e7d32; 
+.status-ok {
+  background: var(--color-success-bg);
+  color: var(--color-success);
   display: inline-flex;
   padding: 0.15rem 0.55rem;
   border-radius: 999px;
   font-size: 0.72rem;
 }
 
-.status-stale { 
-  background: rgba(255, 152, 0, 0.16); 
-  color: #ef6c00; 
+.status-stale {
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
   display: inline-flex;
   padding: 0.15rem 0.55rem;
   border-radius: 999px;
@@ -313,9 +356,9 @@ table {
   height: 1.15rem;
 }
 
-.change-up { color: #2e7d32; }
-.change-down { color: #c62828; }
-.change-flat { color: rgba(0, 0, 0, 0.5); }
+.change-up { color: var(--color-success); }
+.change-down { color: var(--color-danger); }
+.change-flat { color: var(--text-secondary); }
 
 /* Empty state */
 .empty-state {
@@ -346,18 +389,111 @@ table {
     flex-direction: column;
     align-items: stretch;
   }
-  
+
   .table-toolbar mat-form-field {
     width: 100%;
   }
-  
+
   .header-actions {
     flex-direction: column;
     width: 100%;
   }
-  
+
   .page-header {
     flex-direction: column;
     align-items: flex-start;
+  }
+}
+
+/* ===== Composición expandible (detalle por fila) ===== */
+.cell-expand{width:48px;padding-right:0}
+.rotate-180{transform:rotate(180deg);transition:transform .2s ease}
+tr.detail-row:hover{background:inherit}
+.detail-cell{padding:0!important;border-bottom:1px solid rgba(0,0,0,.06)}
+.composition-panel{padding:12px 16px 16px 48px;background:#fafbfd}
+.composition-header{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.composition-header mat-icon{font-size:18px;width:18px;height:18px;color:#5c6bc0}
+.composition-title{font-size:.85rem;font-weight:600;color:#37474f}
+.composition-hint{font-size:.75rem;color:#90a4ae;font-style:italic}
+.composition-table{width:100%;max-width:900px;border-collapse:collapse;background:#fff;border:1px solid rgba(0,0,0,.08);border-radius:6px;overflow:hidden}
+.composition-table th{text-align:left;font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.03em;color:#78909c;padding:8px 12px;background:#f5f7fa;border-bottom:1px solid rgba(0,0,0,.06)}
+.composition-table td{font-size:.82rem;padding:8px 12px;color:#455a64;border-bottom:1px solid rgba(0,0,0,.04)}
+.composition-table tbody tr:last-child td{border-bottom:none}
+.composition-table tbody tr:hover{background:#f5f7ff}
+.composition-isin{font-family:'Roboto Mono',monospace;font-size:.78rem!important;color:#78909c!important}
+.currency-total-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: .75rem;
+  margin: -.25rem 0 1rem;
+}
+
+.currency-total-card {
+  display: flex;
+  flex-direction: column;
+  padding: .9rem 1rem;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: .75rem;
+  background: var(--mat-sys-surface);
+}
+
+.currency-total-card small {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.history-chart {
+  height: 220px;
+  margin: .75rem 0;
+}
+
+.composition-visual {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin: .75rem 0 1rem;
+}
+
+.composition-donut {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.composition-donut::after {
+  content: '';
+  position: absolute;
+  inset: 22px;
+  border-radius: 50%;
+  background: white;
+}
+
+.composition-total {
+  display: flex;
+  flex-direction: column;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.composition-total strong {
+  color: var(--mat-sys-on-surface);
+  font-size: 1.5rem;
+}
+
+.composition-sort {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 760px) {
+  .composition-visual {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .composition-sort {
+    width: 100%;
+    margin-left: 0;
   }
 }

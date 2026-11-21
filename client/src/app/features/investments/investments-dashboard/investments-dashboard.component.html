@@ -35,7 +35,11 @@
       <div class="stat-card stat-accent">
         <span class="stat-card__label">{{ 'investments_dashboard.kpi.total_contributed' | translate }}</span>
         <span class="stat-card__value">
-          {{ data.total_contributed | number:'1.2-2' }} {{ data.entries[0]?.currency || 'EUR' }}
+          @if (currencyTotals().length <= 1) {
+            {{ data.total_contributed | number:'1.2-2' }} {{ data.entries[0]?.currency || 'EUR' }}
+          } @else {
+            —
+          }
         </span>
       </div>
       <div class="stat-card stat-accent">
@@ -69,10 +73,10 @@
         <span class="stat-card__label">{{ 'investments_dashboard.kpi.positions' | translate }}</span>
         <span class="stat-card__value">{{ totalPositions() }}</span>
       </div>
-      <div class="stat-card" [class.stat-warning]="data.without_isin_count > 0">
+      <div class="stat-card" [class.stat-warning]="(data.without_isin_count ?? 0) > 0">
         <span class="stat-card__label">{{ 'investments_dashboard.kpi.without_isin' | translate }}</span>
         <span class="stat-card__value">{{ data.without_isin_count }}</span>
-        @if (data.without_isin_count > 0) {
+        @if ((data.without_isin_count ?? 0) > 0) {
           <span class="stat-card__hint">{{ data.without_isin_amount | number:'1.2-2' }} {{ data.entries[0]?.currency || 'EUR' }}</span>
         }
       </div>
@@ -81,6 +85,19 @@
         <span class="stat-card__value stat-card__value--small">{{ data.generated_at | date:'dd/MM/yy HH:mm' }}</span>
       </div>
     </div>
+
+    @if (currencyTotals().length > 1) {
+      <div class="currency-total-grid">
+        @for (item of currencyTotals(); track item[0]) {
+          <div class="currency-total-card">
+            <strong>{{ item[0] }}</strong>
+            <span>{{ formatCurrency(item[1].current_value, item[0]) }}</span>
+            <small>{{ 'investments_dashboard.kpi.total_contributed' | translate }}:
+              {{ formatCurrency(item[1].total_invested, item[0]) }}</small>
+          </div>
+        }
+      </div>
+    }
 
     <!-- Toolbar de filtros y búsqueda -->
     <div class="table-toolbar">
@@ -98,12 +115,9 @@
         <mat-label>{{ 'investments_dashboard.filter.category' | translate }}</mat-label>
         <mat-select [value]="selectedCategory()" (selectionChange)="onCategoryChange($event.value)">
           <mat-option value="ALL">{{ 'investments_dashboard.filter.all' | translate }}</mat-option>
-          @for (category of ALL_ASSET_CLASSES; track category) {
+          @for (category of categoryOptions(); track category) {
             <mat-option [value]="category">
-              <span class="category-badge" [style.background]="getCategoryColor(category).background" 
-                    [style.color]="getCategoryColor(category).color">
-                {{ getCategoryLabel(category) }}
-              </span>
+              {{ category }}
             </mat-option>
           }
         </mat-select>
@@ -129,19 +143,29 @@
       <div class="table-container">
         <table mat-table [dataSource]="dataSource()" matSort matSortActive="name" matSortDirection="asc">
 
+          <!-- Columna Expandir (composición subyacente, si existe) -->
+          <ng-container matColumnDef="expand">
+            <th mat-header-cell *matHeaderCellDef class="cell-expand"></th>
+            <td mat-cell *matCellDef="let entry" class="cell-expand">
+              @if (hasComposition(entry)) {
+                <button mat-icon-button
+                        (click)="toggleExpand(entryKey(entry))"
+                        [attr.aria-expanded]="isExpanded(entryKey(entry))"
+                        [matTooltip]="'investments_dashboard.composition.tooltip' | translate">
+                  <mat-icon [class.rotate-180]="isExpanded(entryKey(entry))">expand_more</mat-icon>
+                </button>
+              }
+            </td>
+          </ng-container>
+
           <!-- Columna Categoría con badge coloreado -->
           <ng-container matColumnDef="category">
             <th mat-header-cell *matHeaderCellDef mat-sort-header>
               {{ 'investments_dashboard.col.category' | translate }}
             </th>
             <td mat-cell *matCellDef="let entry">
-              @if (getCategory(entry)) {
-                <span class="category-badge" 
-                      [style.background]="getCategoryColor(getCategory(entry)).background"
-                      [style.color]="getCategoryColor(getCategory(entry)).color"
-                      [style.border]="getCategoryColor(getCategory(entry)).border">
-                  {{ getCategoryLabel(getCategory(entry)) }}
-                </span>
+              @if (entry.category_name) {
+                <span class="category-badge category-badge-default">{{ entry.category_name }}</span>
               } @else {
                 <span class="category-badge category-badge-default">—</span>
               }
@@ -154,7 +178,7 @@
               {{ 'investments_dashboard.col.fund' | translate }}
             </th>
             <td mat-cell *matCellDef="let entry" class="cell-name">
-              <button mat-button color="primary" (click)="navigateToInstrumentDetail(entry.isin)" class="name-link">
+              <button mat-button color="primary" (click)="navigateToInstrumentDetail(entry)" class="name-link">
                 <span class="entry-name" [matTooltip]="entry.symbol || entry.isin">{{ displayName(entry) }}</span>
               </button>
               @if (entry.isin) {
@@ -291,6 +315,13 @@
                     {{ entry.last_quote_source }}
                   </span>
                 }
+                @if (entry.instrument_id && entry.units !== null && entry.units !== undefined && entry.quote_status !== 'unavailable') {
+                  <button mat-icon-button
+                          (click)="syncValuation(entry)"
+                          [matTooltip]="'investments_dashboard.sync_valuation' | translate">
+                    <mat-icon>sync_alt</mat-icon>
+                  </button>
+                }
               </div>
             </td>
           </ng-container>
@@ -311,8 +342,100 @@
             </td>
           </ng-container>
 
+          <!-- Fila de detalle: composición subyacente (exposición analítica) -->
+          <ng-container matColumnDef="detailRow">
+            <td mat-cell *matCellDef="let entry" [attr.colspan]="displayedColumns.length" class="detail-cell">
+              <div class="composition-panel">
+                <div class="composition-header">
+                  <mat-icon inline>layers</mat-icon>
+                  <span class="composition-title">{{ 'investments_dashboard.composition.title' | translate }}</span>
+                  <span class="composition-hint">{{ 'investments_dashboard.composition.hint' | translate }}</span>
+                  <button mat-stroked-button (click)="manageComposition(entry)">
+                    <mat-icon>edit</mat-icon>
+                    {{ 'investments_dashboard.composition.manage' | translate }}
+                  </button>
+                </div>
+                @if (historyChart(entry.instrument_id); as chart) {
+                  <div class="history-chart">
+                    <canvas baseChart [data]="chart.data" [options]="chart.options" type="line"></canvas>
+                  </div>
+                }
+                <div class="composition-visual">
+                  <div class="composition-donut" [style.background]="compositionGradient(entry.composition)"></div>
+                  <div class="composition-total">
+                    <strong>{{ entry.composition.length }}</strong>
+                    <span>{{ 'investments_dashboard.composition.components' | translate }}</span>
+                  </div>
+                  <div class="composition-sort">
+                    <button mat-button (click)="entry.composition = sortComposition(entry.composition, 'weight')">
+                      {{ 'investments_dashboard.composition.sort.weight' | translate }}
+                    </button>
+                    <button mat-button (click)="entry.composition = sortComposition(entry.composition, 'name')">
+                      {{ 'investments_dashboard.composition.sort.name' | translate }}
+                    </button>
+                    <button mat-button (click)="entry.composition = sortComposition(entry.composition, 'change_pct')">
+                      {{ 'investments_dashboard.composition.sort.return' | translate }}
+                    </button>
+                  </div>
+                </div>
+                <table class="composition-table">
+                  <thead>
+                    <tr>
+                      <th>{{ 'investments_dashboard.composition.col.name' | translate }}</th>
+                      <th>{{ 'investments_dashboard.composition.col.isin' | translate }}</th>
+                      <th>{{ 'investments_dashboard.composition.col.asset_class' | translate }}</th>
+                      <th class="cell-numeric">{{ 'investments_dashboard.composition.col.weight' | translate }}</th>
+                      <th>{{ 'investments_dashboard.composition.col.currency' | translate }}</th>
+                      <th class="cell-numeric">{{ 'investments_dashboard.composition.col.price' | translate }}</th>
+                      <th class="cell-numeric">{{ 'investments_dashboard.composition.col.return' | translate }}</th>
+                      <th>{{ 'investments_dashboard.composition.col.status' | translate }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (item of entry.composition; track item.instrument_id) {
+                      <tr>
+                        <td>
+                          <button mat-button color="primary" (click)="loadComponentHistory(item)">
+                            {{ item.name }}
+                          </button>
+                        </td>
+                        <td class="composition-isin">{{ item.isin || '—' }}</td>
+                        <td>
+                          <span class="category-badge"
+                                [style.background]="getCategoryColor(compositionCategory(item)).background"
+                                [style.color]="getCategoryColor(compositionCategory(item)).color">
+                            {{ getCategoryLabel(compositionCategory(item)) }}
+                          </span>
+                        </td>
+                        <td class="cell-numeric">{{ formatPercentage(item.weight ?? null) }}</td>
+                        <td class="cell-numeric">{{ item.currency || '—' }}</td>
+                        <td class="cell-numeric">{{ formatCurrency(item.last_price, item.currency) }}</td>
+                        <td class="cell-numeric">{{ formatPercentage(item.change_pct) }}</td>
+                        <td>
+                          <span class="quote-status" [class]="item.quote_status">
+                            {{ 'investments_dashboard.status.' + (item.quote_status || 'unavailable') | translate }}
+                          </span>
+                        </td>
+                      </tr>
+                      @if (historyChart(item.instrument_id); as chart) {
+                        <tr>
+                          <td colspan="8">
+                            <div class="history-chart">
+                              <canvas baseChart [data]="chart.data" [options]="chart.options" type="line"></canvas>
+                            </div>
+                          </td>
+                        </tr>
+                      }
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </td>
+          </ng-container>
+
           <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
           <tr mat-row *matRowDef="let row; columns: displayedColumns;"></tr>
+          <tr mat-row *matRowDef="let row; columns: ['detailRow']; when: isDetailRow" class="detail-row"></tr>
         </table>
 
         <!-- Paginador -->
@@ -335,6 +458,20 @@
           <span class="page-subtitle">{{ 'investments_dashboard.unquoted.subtitle' | translate }}</span>
         </div>
         <table mat-table [dataSource]="unquotedEntries()">
+
+          <ng-container matColumnDef="expand">
+            <th mat-header-cell *matHeaderCellDef class="cell-expand"></th>
+            <td mat-cell *matCellDef="let entry" class="cell-expand">
+              @if (hasComposition(entry)) {
+                <button mat-icon-button
+                        (click)="toggleExpand(entryKey(entry))"
+                        [attr.aria-expanded]="isExpanded(entryKey(entry))"
+                        [matTooltip]="'investments_dashboard.composition.tooltip' | translate">
+                  <mat-icon [class.rotate-180]="isExpanded(entryKey(entry))">expand_more</mat-icon>
+                </button>
+              }
+            </td>
+          </ng-container>
 
           <ng-container matColumnDef="name">
             <th mat-header-cell *matHeaderCellDef>{{ 'investments_dashboard.unquoted.col.name' | translate }}</th>
@@ -411,8 +548,50 @@
             </td>
           </ng-container>
 
+          <!-- Fila de detalle: composición subyacente (exposición analítica) -->
+          <ng-container matColumnDef="detailRow">
+            <td mat-cell *matCellDef="let entry" [attr.colspan]="unquotedColumns.length" class="detail-cell">
+              <div class="composition-panel">
+                <div class="composition-header">
+                  <mat-icon inline>layers</mat-icon>
+                  <span class="composition-title">{{ 'investments_dashboard.composition.title' | translate }}</span>
+                  <span class="composition-hint">{{ 'investments_dashboard.composition.hint' | translate }}</span>
+                </div>
+                <table class="composition-table">
+                  <thead>
+                    <tr>
+                      <th>{{ 'investments_dashboard.composition.col.name' | translate }}</th>
+                      <th>{{ 'investments_dashboard.composition.col.isin' | translate }}</th>
+                      <th>{{ 'investments_dashboard.composition.col.asset_class' | translate }}</th>
+                      <th class="cell-numeric">{{ 'investments_dashboard.composition.col.weight' | translate }}</th>
+                      <th>{{ 'investments_dashboard.composition.col.currency' | translate }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (item of entry.composition; track item.instrument_id) {
+                      <tr>
+                        <td>{{ item.name }}</td>
+                        <td class="composition-isin">{{ item.isin || '—' }}</td>
+                        <td>
+                          <span class="category-badge"
+                                [style.background]="getCategoryColor(compositionCategory(item)).background"
+                                [style.color]="getCategoryColor(compositionCategory(item)).color">
+                            {{ getCategoryLabel(compositionCategory(item)) }}
+                          </span>
+                        </td>
+                        <td class="cell-numeric">{{ formatPercentage(item.weight ?? null) }}</td>
+                        <td class="cell-numeric">{{ item.currency || '—' }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </td>
+          </ng-container>
+
           <tr mat-header-row *matHeaderRowDef="unquotedColumns"></tr>
           <tr mat-row *matRowDef="let row; columns: unquotedColumns;"></tr>
+          <tr mat-row *matRowDef="let row; columns: ['detailRow']; when: isDetailRow" class="detail-row"></tr>
         </table>
       </div>
     }

@@ -326,6 +326,60 @@ msgstr "Investment logs retrieved successfully."
 msgid "INVESTMENT_LOG_NOT_FOUND"
 msgstr "Investment log not found."
 
+msgid "INSTRUMENT_COMPOSITION_CREATED"
+msgstr "Composition created successfully."
+
+msgid "INSTRUMENT_COMPOSITION_DELETED"
+msgstr "Composition deleted successfully."
+
+msgid "INSTRUMENT_COMPOSITION_FOUND"
+msgstr "Composition found."
+
+msgid "INSTRUMENT_COMPOSITION_LIST"
+msgstr "Compositions retrieved successfully."
+
+msgid "INSTRUMENT_COMPOSITION_NOT_FOUND"
+msgstr "Composition not found."
+
+msgid "INSTRUMENT_COMPOSITION_UPDATED"
+msgstr "Composition updated successfully."
+
+msgid "INSTRUMENT_CREATED"
+msgstr "Instrument created successfully."
+
+msgid "INSTRUMENT_DELETED"
+msgstr "Instrument deleted successfully."
+
+msgid "INSTRUMENT_FOUND"
+msgstr "Instrument found."
+
+msgid "INSTRUMENT_IDENTIFIER_CREATED"
+msgstr "Identifier created successfully."
+
+msgid "INSTRUMENT_IDENTIFIER_DELETED"
+msgstr "Identifier deleted successfully."
+
+msgid "INSTRUMENT_IDENTIFIER_FOUND"
+msgstr "Identifier found."
+
+msgid "INSTRUMENT_IDENTIFIER_LIST"
+msgstr "Identifiers retrieved successfully."
+
+msgid "INSTRUMENT_IDENTIFIER_NOT_FOUND"
+msgstr "Identifier not found."
+
+msgid "INSTRUMENT_IDENTIFIER_UPDATED"
+msgstr "Identifier updated successfully."
+
+msgid "INSTRUMENT_LIST"
+msgstr "Instruments retrieved successfully."
+
+msgid "INSTRUMENT_NOT_FOUND"
+msgstr "Instrument not found."
+
+msgid "INSTRUMENT_UPDATED"
+msgstr "Instrument updated successfully."
+
 msgid "INVESTMENT_LOG_UPDATED"
 msgstr "Investment log updated successfully."
 

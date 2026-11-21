@@ -1,0 +1,13 @@
+<app-generic-table
+  [filter]="filterValue"
+  [data]="compositions"
+  [columns]="columns"
+  [isLoading]="isLoading"
+  [errorMessage]="errorMessage"
+  [showCompositionAction]="true"
+  (edit)="editComposition($event)"
+  (delete)="deleteComposition($event)"
+  (composition)="editComposition($event)"
+  (add)="addComposition()"
+  (refresh)="load()"
+></app-generic-table>

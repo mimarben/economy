@@ -12,12 +12,12 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import select
 
-from models import Investment, Instrument, InstrumentIdentifier, InstrumentComposition
+from models import Investment, Instrument, InstrumentIdentifier, InvestmentComposition
 from schemas.investments.instrument_schema import InstrumentCreate, InstrumentUpdate
 from schemas.investments.instrument_identifier_schema import InstrumentIdentifierCreate
-from schemas.investments.instrument_composition_schema import InstrumentCompositionCreate
+from schemas.investments.investment_composition_schema import CompositionUpsertRequest
 from services.investments.instrument_service import InstrumentService
-from services.investments.instrument_composition_service import InstrumentCompositionService
+from services.investments.investment_composition_service import InvestmentCompositionService
 from services.investments.investment_service import InvestmentService
 from schemas.investments.investment_schema import InvestmentCreate as InvestmentCreateSchema
 
@@ -274,11 +274,11 @@ class TestAttachInvestment:
 
 
 class TestInstrumentComposition:
-    """Test InstrumentComposition CRUD (informational only)."""
+    """Investment composition is informational and anchored to a position."""
 
     def test_create_composition(self, db_session):
         """Create a composition (parent-child relationship)."""
-        service = InstrumentCompositionService(db_session)
+        service = InvestmentCompositionService(db_session)
         
         # Create parent instrument (fund)
         instrument_service = InstrumentService(db_session)
@@ -299,27 +299,34 @@ class TestInstrumentComposition:
         )
         child = instrument_service.create(child_data)
         
-        # Create composition
-        comp_data = InstrumentCompositionCreate(
-            parent_instrument_id=parent.id,
-            child_instrument_id=child.id,
-            quantity=10.5,
-            weight=0.25,
-            source="myinvestor",
-            deleted_at=None,
+        investment = Investment(
+            description="Managed portfolio",
+            date=date(2026, 11, 20),
+            currency="EUR",
+            amount=Decimal("1000"),
+            dedup_hash="hash-managed-portfolio",
+            account_id=1,
+            category_id=1,
+            instrument_id=parent.id,
         )
-        result = service.create(comp_data)
-        
-        assert result.parent_instrument_id == parent.id
-        assert result.child_instrument_id == child.id
-        assert result.quantity == 10.5
-        assert result.weight == 0.25
+        db_session.add(investment)
+        db_session.commit()
+        result = service.upsert_composition(
+            investment.id,
+            CompositionUpsertRequest(
+                items=[{"component_instrument_id": child.id, "weight": 100}],
+                valid_from=date(2026, 11, 20),
+            ),
+        )
+
+        assert result.components == 1
+        assert result.total_weight == Decimal("100")
 
     def test_composition_does_not_affect_totals(self, db_session):
         """Compositions are informational only and should not affect investment totals."""
         investment_service = InvestmentService(db_session)
         instrument_service = InstrumentService(db_session)
-        composition_service = InstrumentCompositionService(db_session)
+        composition_service = InvestmentCompositionService(db_session)
         
         # Create investment
         inv_data = InvestmentCreateSchema(
@@ -352,13 +359,11 @@ class TestInstrumentComposition:
         )
         child = instrument_service.create(child_data)
         
-        comp_data = InstrumentCompositionCreate(
-            parent_instrument_id=instrument.id,
-            child_instrument_id=child.id,
-            quantity=5.0,
-            weight=0.1,
+        comp_data = CompositionUpsertRequest(
+            items=[{"component_instrument_id": child.id, "weight": 100}],
+            valid_from=date(2026, 11, 20),
         )
-        composition_service.create(comp_data)
+        composition_service.upsert_composition(investment.id, comp_data)
         
         # Verify investment total unchanged
         stmt = select(Investment).where(Investment.id == investment.id)
@@ -367,7 +372,7 @@ class TestInstrumentComposition:
 
     def test_get_composition_by_parent(self, db_session):
         """Get all compositions for a parent instrument."""
-        composition_service = InstrumentCompositionService(db_session)
+        composition_service = InvestmentCompositionService(db_session)
         instrument_service = InstrumentService(db_session)
         
         # Create parent
@@ -378,6 +383,18 @@ class TestInstrumentComposition:
             currency="EUR",
         )
         parent = instrument_service.create(parent_data)
+        investment = Investment(
+            description="Parent Fund Position",
+            date=date(2026, 11, 20),
+            currency="EUR",
+            amount=Decimal("1000"),
+            dedup_hash="hash-parent-fund-position",
+            account_id=1,
+            category_id=1,
+            instrument_id=parent.id,
+        )
+        db_session.add(investment)
+        db_session.commit()
         
         # Create multiple children
         children = []
@@ -391,14 +408,23 @@ class TestInstrumentComposition:
             child = instrument_service.create(child_data)
             children.append(child)
             
-            comp_data = InstrumentCompositionCreate(
-                parent_instrument_id=parent.id,
-                child_instrument_id=child.id,
-                quantity=float(i + 1),
-                weight=0.1 * (i + 1),
-            )
-            composition_service.create(comp_data)
+        composition_service.upsert_composition(
+            investment.id,
+            CompositionUpsertRequest(
+                items=[
+                    {
+                        "component_instrument_id": child.id,
+                        "weight": Decimal("33.3333"),
+                    }
+                    for child in children[:2]
+                ] + [{
+                    "component_instrument_id": children[2].id,
+                    "weight": Decimal("33.3334"),
+                }],
+                valid_from=date(2026, 11, 20),
+            ),
+        )
         
         # Get compositions by parent
-        compositions = composition_service.get_by_parent(parent.id)
+        compositions = composition_service.get_current(investment.id)
         assert len(compositions) == 3

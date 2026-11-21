@@ -33,6 +33,8 @@ def create(payload: InstrumentCreate, db: Session = Depends(get_db)):
         service = _get_service(db)
         result = service.create(data)
         return Response.ok_data(result.model_dump(), _("INSTRUMENT_CREATED"), 201, name)
+    except ValueError as error:
+        return Response.error(_("VALIDATION_ERROR"), str(error), 400, name)
     except Exception as e:
         return Response.error(_("DATABASE_ERROR"), str(e), 500, name)
 
@@ -103,6 +105,8 @@ def update(id: int, payload: InstrumentUpdate, db: Session = Depends(get_db)):
         if not result:
             return Response.error(_("INSTRUMENT_NOT_FOUND"), _("NONE"), 404, name)
         return Response.ok_data(result.model_dump(), _("INSTRUMENT_UPDATED"), 200, name)
+    except ValueError as error:
+        return Response.error(_("VALIDATION_ERROR"), str(error), 400, name)
     except Exception as e:
         return Response.error(_("DATABASE_ERROR"), str(e), 500, name)
 

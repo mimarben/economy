@@ -14,11 +14,39 @@ export type AssetClass = 'ETF' | 'FUND' | 'STOCK' | 'CRYPTO' | 'BOND' | 'MANAGED
 /** Estado de la posición: ACTIVE o CLOSED */
 export type PositionStatus = 'ACTIVE' | 'CLOSED';
 
+/**
+ * Componente de un instrumento (p.ej. un fondo dentro de una cartera gestionada).
+ * Exposición analítica: nunca suma al valor del padre.
+ */
+export interface CompositionItem {
+  instrument_id: number;
+  name: string;
+  isin?: string | null;
+  asset_class?: AssetClass | string | null;
+  currency?: string | null;
+  weight?: number | null;
+  quantity?: number | null;
+  note?: string | null;
+  last_price?: number | null;
+  change_pct?: number | null;
+  quote_status?: QuoteStatus;
+  fetched_at?: string | null;
+}
+
 /** Tipo de precio para frescura de cotización */
 export type PriceType = 'EOD' | 'DELAYED' | 'REAL_TIME' | 'NAV';
 
+export interface MarketHistoryPoint {
+  instrument_id: number;
+  price: number;
+  currency?: string | null;
+  quoted_at: string;
+  price_type?: PriceType | null;
+  source?: string | null;
+}
+
 export interface MarketQuote {
-  isin: string;
+  isin?: string | null;
   symbol?: string | null;
   name?: string | null;
   instrument_type?: string | null;
@@ -33,16 +61,25 @@ export interface MarketQuote {
 }
 
 export interface DashboardEntry extends Omit<MarketQuote, 'status'> {
-  isin: string;
-  category?: AssetClass | null;  // NUEVO: categoría del instrumento
-  asset_class?: AssetClass | null;  // NUEVO: clase de activo (sinónimo de category)
-  total_contributed: number;
+  investment_id: number;
+  isin?: string | null;
+  name: string;
+  category_id?: number | null;
+  category_name?: string | null;
+  asset_class?: AssetClass | null;
+  instrument_id?: number | null;
+  /** Exposición subyacente (solo análisis, nunca suma valor). */
+  composition?: CompositionItem[];
+  total_invested: number;
+  total_contributed?: number;
+  current_value?: number | null;
+  valuation_source?: 'manual' | 'market' | 'none';
   contributions: number;
   last_contribution_date?: string | null;
   /** Units held from the latest investment log; null = never logged. */
   units?: number | null;
   /** True when some contributions of this ISIN have no log. */
-  units_partial: boolean;
+  units_partial?: boolean;
   /** Last hand-recorded valuation (sum of latest log current_value). */
   reported_value?: number | null;
   /** units x last_price, when both are known. */
@@ -51,10 +88,11 @@ export interface DashboardEntry extends Omit<MarketQuote, 'status'> {
   unrealized_pl?: number | null;
   unrealized_pl_pct?: number | null;
   quote_status: QuoteStatus;
-  position_status?: PositionStatus;  // NUEVO: estado de la posición (ACTIVE/CLOSED)
-  last_log_date?: string | null;  // NUEVO: fecha/hora del último log/valoración
-  price_type?: PriceType | null;  // NUEVO: tipo de precio (EOD, DELAYED, REAL_TIME, NAV)
-  last_quote_source?: string | null;  // NUEVO: fuente de la última cotización
+  position_status?: PositionStatus;
+  last_log_date?: string | null;
+  price_type?: PriceType | null;
+  last_quote_source?: string | null;
+  has_composition?: boolean;
 }
 
 /** Inversión sin ISIN (cartera gestionada, cripto, efectivo): valorada a mano. */
@@ -74,14 +112,17 @@ export interface UnquotedEntry {
   unrealized_pl?: number | null;
   unrealized_pl_pct?: number | null;
   last_log_date?: string | null;
+  /** Instrumento enlazado y su exposición subyacente, si existe. */
+  instrument_id?: number | null;
+  composition?: CompositionItem[];
 }
 
 export interface InvestmentsDashboard {
   entries: DashboardEntry[];
   /** Investments without ISIN, valued manually (managed portfolios, crypto). */
   unquoted_entries?: UnquotedEntry[];
-  without_isin_count: number;
-  without_isin_amount: number;
+  without_isin_count?: number;
+  without_isin_amount?: number;
   total_contributed: number;
   /** Sums over entries that have a value; null when none do. */
   total_market_value?: number | null;
@@ -90,6 +131,12 @@ export interface InvestmentsDashboard {
   total_reported_value?: number | null;
   /** Sum of unrealized_pl of unquoted entries (manual valuation). */
   total_reported_pl?: number | null;
+  totals_by_currency?: Record<string, {
+    total_invested: number;
+    current_value: number;
+    unrealized_pl: number;
+    valued_count: number;
+  }>;
   generated_at: string;
 }
 

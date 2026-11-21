@@ -41,6 +41,7 @@ export class GenericTableComponent<T> implements OnChanges {
   @Input() noDataMessage = '';
   @Input() showDeleteAction = false;
   @Input() showDuplicateAction = false;
+  @Input() showCompositionAction = false;
   @Input() showRefreshAction = true;
   @Input() scrollable = false;
   @Input() scrollHeight = '480px';
@@ -50,6 +51,7 @@ export class GenericTableComponent<T> implements OnChanges {
   @Output() add = new EventEmitter<void>();
   @Output() delete = new EventEmitter<T>();
   @Output() duplicate = new EventEmitter<T>();
+  @Output() composition = new EventEmitter<T>();
   @Output() refresh = new EventEmitter<void>();
 
   dataSource = new MatTableDataSource<T>([]);
@@ -89,6 +91,10 @@ export class GenericTableComponent<T> implements OnChanges {
 
   onDuplicate(row: T): void {
     this.duplicate.emit(row);
+  }
+
+  onComposition(row: T): void {
+    this.composition.emit(row);
   }
 
   onAdd(): void {

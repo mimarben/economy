@@ -11,6 +11,10 @@ class IdentifierTypeEnum(str, enum.Enum):
     ISIN = "ISIN"
     TICKER = "TICKER"
     SYMBOL = "SYMBOL"
+    WKN = "WKN"
+    CUSIP = "CUSIP"
+    SEDOL = "SEDOL"
+    EULERPOOL_ID = "EULERPOOL_ID"
     PROVIDER = "PROVIDER"
     INTERNAL = "INTERNAL"
 

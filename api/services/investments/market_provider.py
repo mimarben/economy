@@ -1,28 +1,39 @@
 """Market data provider contract.
 
-Providers fetch quotes (last price, previous close, ...) for an ISIN from an
-external service. They are tried in order by MarketQuoteService until one
-returns a quote, so a second free API can be added later by implementing
-this interface and appending it to the providers list in the service.
+Providers fetch quotes (last price, previous close, ...) and historical
+series for a security from an external service. They are tried in order by
+MarketQuoteService until one returns data, so a second free API can be added
+later by implementing this interface and appending it to the providers list.
 """
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from datetime import date as DateType, datetime
 from decimal import Decimal
-from typing import Optional, List
+from typing import List, Optional
 
 
 @dataclass(frozen=True)
 class ProviderQuote:
     """Quote returned by a provider for one ISIN."""
 
-    isin: str
+    isin: Optional[str]
     symbol: Optional[str]
     name: Optional[str]
     instrument_type: Optional[str]
     currency: Optional[str]
     last_price: Optional[Decimal]
     previous_close: Optional[Decimal]
-    source: str
+    quoted_at: Optional[datetime] = None  # when the quote itself was valid (EOD/NAV time)
+    source: str = ""
+
+
+@dataclass(frozen=True)
+class HistoryPoint:
+    """One point of a historical quote series."""
+
+    quoted_at: datetime
+    price: Decimal
+    price_type: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -51,7 +62,7 @@ class SearchProvider(ABC):
 
 
 class MarketDataProvider(ABC):
-    """Interface for market data sources (Yahoo Finance, Stooq, ...)."""
+    """Interface for market data sources (Eulerpool, Yahoo Finance, ...)."""
 
     @property
     @abstractmethod
@@ -59,7 +70,12 @@ class MarketDataProvider(ABC):
         """Short identifier stored in market_quotes.source."""
 
     @abstractmethod
-    def fetch_quote(self, isin: str, known_symbol: Optional[str] = None) -> Optional[ProviderQuote]:
+    def fetch_quote(
+        self,
+        isin: str,
+        known_symbol: Optional[str] = None,
+        asset_class: Optional[str] = None,
+    ) -> Optional[ProviderQuote]:
         """Fetch the current quote for an ISIN.
 
         `known_symbol` is the provider symbol cached from a previous
@@ -70,3 +86,17 @@ class MarketDataProvider(ABC):
         request fails — never raises, so one bad ISIN does not break the
         whole dashboard refresh.
         """
+
+    def fetch_history(
+        self,
+        identifier: str,
+        start: DateType,
+        end: DateType,
+        asset_class: Optional[str] = None,
+    ) -> Optional[List[HistoryPoint]]:
+        """Fetch the historical quote series for an identifier.
+
+        Optional capability: providers without history support keep this
+        default and the orchestrator skips them for history requests.
+        """
+        return None

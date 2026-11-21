@@ -35,3 +35,4 @@ class Investment(TimestampMixin, Base):
     instrument = relationship('Instrument', back_populates='investments')
     source = relationship('Source', back_populates='investments')
     investment_logs = relationship('InvestmentLog', back_populates='investment')
+    compositions = relationship('InvestmentComposition', back_populates='parent_investment', cascade='all, delete-orphan')

@@ -155,11 +155,13 @@ class TestFetchQuote:
         isin = "IE00B4L5Y983"
         symbol = "SWDA"
 
+        calls = []
+        provider._get_json = lambda url: calls.append(url) or {}
+
         quote = provider.fetch_quote(isin, known_symbol=symbol)
 
-        # With mocked _get_json, this will try bulk quote and fail gracefully
-        # The important thing is it doesn't fail on missing symbol resolution
-        assert quote is None  # Expected with mock
+        assert quote is None
+        assert calls, "provider must attempt a quote using the cached resolution"
 
     def test_fallback_to_etf_after_equity(self):
         """Try equity first, then ETF if equity fails."""

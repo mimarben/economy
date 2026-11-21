@@ -26,7 +26,20 @@ from .expenses import Expense, ExpensesCategory
 from .savings import Saving, SavingLog
 
 # Investments
-from .investments import Investment, InvestmentLog, InvestmentsCategory, MarketQuote, MarketQuoteHistory, Instrument, InstrumentIdentifier, InstrumentComposition, FXRate
+from .investments import (
+    AssetClassEnum,
+    FXRate,
+    IdentifierTypeEnum,
+    Instrument,
+    InstrumentIdentifier,
+    Investment,
+    InvestmentComposition,
+    InvestmentLog,
+    InvestmentsCategory,
+    LogOriginEnum,
+    MarketQuote,
+    MarketQuoteHistory,
+)
 
 # Households
 from .households import Household, HouseholdMember
@@ -65,8 +78,10 @@ __all__ = [
     'MarketQuote',
     'MarketQuoteHistory',
     'Instrument',
+    'AssetClassEnum',
     'InstrumentIdentifier',
-    'InstrumentComposition',
+    'IdentifierTypeEnum',
+    'InvestmentComposition',
     'FXRate',
     'Household',
     'HouseholdMember',
