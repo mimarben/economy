@@ -62,7 +62,7 @@ services:
   postgres:
     image: postgres:18
     container_name: economy_db
-    restart: always
+    restart: "no"
 
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
