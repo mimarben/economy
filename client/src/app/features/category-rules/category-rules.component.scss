@@ -12,12 +12,12 @@
   }
 
   mat-card-title {
-    font-size: 24px;
+    font-size: 1.5rem;
     font-weight: 500;
   }
 
   mat-card-subtitle {
-    font-size: 14px;
+    font-size: 0.875rem;
     color: rgba(0, 0, 0, 0.6);
   }
 
@@ -100,7 +100,7 @@
       background-color: #ffcdd2;
       color: #b71c1c;
       border-radius: 16px;
-      font-size: 12px;
+      font-size: 0.75rem;
       font-weight: 600;
     }
 
@@ -110,7 +110,7 @@
       background-color: #c8e6c9;
       color: #1b5e20;
       border-radius: 16px;
-      font-size: 12px;
+      font-size: 0.75rem;
       font-weight: 600;
     }
 
@@ -120,7 +120,7 @@
       background-color: #bbdefb;
       color: #0d47a1;
       border-radius: 16px;
-      font-size: 12px;
+      font-size: 0.75rem;
       font-weight: 600;
     }
 
@@ -130,7 +130,7 @@
       padding: 4px 8px;
       border-radius: 4px;
       font-family: 'Courier New', monospace;
-      font-size: 12px;
+      font-size: 0.75rem;
       color: #333;
       max-width: 300px;
       display: inline-block;
@@ -150,7 +150,7 @@
       color: #1976d2;
       border-radius: 50%;
       font-weight: 600;
-      font-size: 12px;
+      font-size: 0.75rem;
     }
 
     /* Active/Inactive Icons */
@@ -177,7 +177,7 @@
     color: rgba(0, 0, 0, 0.4);
 
     mat-icon {
-      font-size: 48px;
+      font-size: 3rem;
       width: 48px;
       height: 48px;
       margin-bottom: 16px;
@@ -186,7 +186,7 @@
 
     p {
       margin: 0;
-      font-size: 16px;
+      font-size: 1rem;
     }
   }
 }
@@ -208,7 +208,7 @@
 
     .table-container {
       .category-rules-table {
-        font-size: 13px;
+        font-size: 0.8125rem;
 
         th,
         td {

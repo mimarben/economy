@@ -1,6 +1,8 @@
 .app-layout-container {
   height: 100vh;
   height: 100dvh;
+  /* Fallback: solo se resuelve si LegacyVhService fija --vh (navegadores sin dvh) */
+  height: calc(100dvh - var(--vh, 0px));
   width: 100%;
   margin: 0;
   padding: 0;

@@ -3,6 +3,9 @@
   justify-content: center;
   align-items: center;
   min-height: 100vh;
+  min-height: 100dvh;
+  /* Fallback: solo se resuelve si LegacyVhService fija --vh (navegadores sin dvh) */
+  min-height: calc(100dvh - var(--vh, 0px));
   padding: 32px;
   background:
     radial-gradient(circle at 12% 18%, rgba(79, 95, 219, 0.12), transparent 22%),
@@ -283,6 +286,8 @@
 
   .login-card {
     min-height: 100vh;
+    min-height: 100dvh;
+    min-height: calc(100dvh - var(--vh, 0px));
     border: 0;
     border-radius: 0;
   }

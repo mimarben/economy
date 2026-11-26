@@ -46,6 +46,7 @@
             color="warn"
             type="button"
             (click)="removeColumnsMappingLine(i)"
+            [attr.aria-label]="'common.delete' | translate"
             [disabled]="columnsRows.length === 1">
             <mat-icon>delete</mat-icon>
           </button>

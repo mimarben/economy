@@ -131,6 +131,7 @@
   },
   "investments_dashboard": {
     "title": "Market Dashboard",
+    "history_chart_label": "Price history for {name}",
     "subtitle": "Performance of your funds, ETFs and stocks by ISIN",
     "refresh": "Refresh",
     "kpi": {

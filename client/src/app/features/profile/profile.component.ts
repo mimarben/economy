@@ -1,6 +1,7 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, afterNextRender, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AbstractControl, FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { TranslateModule } from '@ngx-translate/core';
 import { MATERIAL_IMPORTS } from '@app/utils/material.imports';
 
 import { AuthService } from '@auth_services/auth.service';
@@ -13,11 +14,11 @@ import { environment } from '@env/environment';
 @Component({
   selector: 'app-profile',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, ...MATERIAL_IMPORTS],
+  imports: [CommonModule, ReactiveFormsModule, TranslateModule, ...MATERIAL_IMPORTS],
   templateUrl: './profile.component.html',
   styleUrl: './profile.component.scss'
 })
-export class ProfileComponent implements OnInit {
+export class ProfileComponent {
   private readonly fb = inject(FormBuilder);
   private readonly auth = inject(AuthService);
   private readonly userService = inject(UserService);
@@ -49,7 +50,11 @@ export class ProfileComponent implements OnInit {
     { validators: [this.passwordsMatch] }
   );
 
-  ngOnInit(): void {
+  constructor() {
+    afterNextRender(() => this.load());
+  }
+
+  private load(): void {
     const userId = this.auth.getUserId();
     if (!userId) {
       this.loadingProfile.set(false);

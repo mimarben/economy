@@ -357,7 +357,9 @@
                 </div>
                 @if (historyChart(entry.instrument_id); as chart) {
                   <div class="history-chart">
-                    <canvas baseChart [data]="chart.data" [options]="chart.options" type="line"></canvas>
+                    <canvas baseChart role="img"
+                                  [attr.aria-label]="'investments_dashboard.history_chart_label' | translate: { name: entry.name }"
+                                  [data]="chart.data" [options]="chart.options" type="line"></canvas>
                   </div>
                 }
                 <div class="composition-visual">
@@ -421,7 +423,9 @@
                         <tr>
                           <td colspan="8">
                             <div class="history-chart">
-                              <canvas baseChart [data]="chart.data" [options]="chart.options" type="line"></canvas>
+                              <canvas baseChart role="img"
+                                      [attr.aria-label]="'investments_dashboard.history_chart_label' | translate: { name: item.name }"
+                                      [data]="chart.data" [options]="chart.options" type="line"></canvas>
                             </div>
                           </td>
                         </tr>

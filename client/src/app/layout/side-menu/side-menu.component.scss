@@ -38,7 +38,7 @@ $divider: var(--app-border);
     align-items: center;
     justify-content: center;
     color: $item-active;
-    font-size: 22px;
+    font-size: 1.375rem;
     width: 34px;
     height: 34px;
     margin-right: 12px;
@@ -158,7 +158,7 @@ mat-accordion .mat-expansion-panel {
   }
 
   mat-icon {
-    font-size: 20px !important;
+    font-size: 1.25rem !important;
     width: 20px !important;
     height: 20px !important;
     color: var(--text-light);
@@ -211,7 +211,7 @@ mat-accordion .mat-expansion-panel {
     letter-spacing: 0.1px;
 
     mat-icon {
-      font-size: 20px;
+      font-size: 1.25rem;
       width: 20px;
       height: 20px;
       margin-right: 14px;
@@ -226,7 +226,7 @@ mat-accordion .mat-expansion-panel {
 // ============================================================================
 .chevron {
   color: var(--text-light);
-  font-size: 18px !important;
+  font-size: 1.125rem !important;
   width: 18px !important;
   height: 18px !important;
   margin-left: auto;

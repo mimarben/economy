@@ -23,17 +23,17 @@ export class AppTranslateService {
     this.translate.setDefaultLang(this.defaultLanguage);
 
     const savedLang = localStorage.getItem('preferredLanguage');
+    const browserLang = this.translate.getBrowserLang();
 
-    if (savedLang && this.availableLanguages.includes(savedLang)) {
-      this.translate.use(savedLang);
-    } else {
-      const browserLang = this.translate.getBrowserLang();
-      if (browserLang && this.availableLanguages.includes(browserLang)) {
-        this.translate.use(browserLang);
-      } else {
-        this.translate.use(this.defaultLanguage);
-      }
-    }
+    const lang =
+      savedLang && this.availableLanguages.includes(savedLang)
+        ? savedLang
+        : browserLang && this.availableLanguages.includes(browserLang)
+          ? browserLang
+          : this.defaultLanguage;
+
+    this.translate.use(lang);
+    this.applyDocumentLanguage(lang);
   }
 
   /**
@@ -43,11 +43,20 @@ export class AppTranslateService {
   setLanguage(lang: string): void {
     if (this.availableLanguages.includes(lang)) {
       this.translate.use(lang);
+      this.applyDocumentLanguage(lang);
       // Persist preference in localStorage
       localStorage.setItem('preferredLanguage', lang);
     } else {
       console.warn(`Language "${lang}" is not available`);
     }
+  }
+
+  /**
+   * Keep the document's language in sync with the active UI language.
+   * Screen readers use <html lang> to choose pronunciation (WCAG 3.1.1).
+   */
+  private applyDocumentLanguage(lang: string): void {
+    document.documentElement.lang = lang;
   }
 
   /**

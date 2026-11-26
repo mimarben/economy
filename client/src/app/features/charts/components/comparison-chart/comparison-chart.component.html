@@ -1,14 +1,14 @@
 <mat-card class="chart-card">
   <mat-card-header>
-    <mat-card-title>Income vs Expense Over Time</mat-card-title>
+    <mat-card-title id="chart-title">Income vs Expense Over Time</mat-card-title>
     <div class="header-actions">
-      <button mat-icon-button (click)="export()" matTooltip="Export to Excel">
+      <button mat-icon-button (click)="export()" aria-label="Export to Excel" matTooltip="Export to Excel">
         <mat-icon>download</mat-icon>
       </button>
     </div>
   </mat-card-header>
   <mat-card-content class="chart-content">
-    <canvas baseChart
+    <canvas role="img" aria-labelledby="chart-title" baseChart
       [type]="chartConfig.type"
       [data]="chartConfig.data"
       [options]="chartConfig.options"></canvas>

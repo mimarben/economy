@@ -131,6 +131,7 @@
   },
   "investments_dashboard": {
     "title": "Panel de Bolsa",
+    "history_chart_label": "Historial de precios de {name}",
     "subtitle": "Evolución de fondos, ETFs y acciones por ISIN",
     "refresh": "Actualizar",
     "kpi": {

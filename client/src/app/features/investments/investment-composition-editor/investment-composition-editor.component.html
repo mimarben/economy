@@ -46,7 +46,8 @@
             <input matInput [ngModel]="row.note" (ngModelChange)="updateNote(index, $event)">
           </mat-form-field>
 
-          <button mat-icon-button color="warn" (click)="removeRow(index)">
+          <button mat-icon-button color="warn" (click)="removeRow(index)"
+                  [attr.aria-label]="'common.delete' | translate">
             <mat-icon>delete</mat-icon>
           </button>
         </div>

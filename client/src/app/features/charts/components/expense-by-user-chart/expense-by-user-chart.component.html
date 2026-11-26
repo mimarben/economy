@@ -1,8 +1,8 @@
 <mat-card class="chart-card">
   <mat-card-header>
-    <mat-card-title>Expenses by User</mat-card-title>
+    <mat-card-title id="chart-title">Expenses by User</mat-card-title>
     <div class="header-actions">
-      <button mat-icon-button (click)="export()" matTooltip="Export to Excel">
+      <button mat-icon-button (click)="export()" aria-label="Export to Excel" matTooltip="Export to Excel">
         <mat-icon>download</mat-icon>
       </button>
     </div>
@@ -11,7 +11,7 @@
     <div *ngIf="summary.totals_by_user.length === 0" class="empty-state">
       No user expense data available for this period.
     </div>
-    <canvas *ngIf="summary.totals_by_user.length > 0"
+    <canvas role="img" aria-labelledby="chart-title" *ngIf="summary.totals_by_user.length > 0"
       baseChart
       [type]="chartConfig.type"
       [data]="chartConfig.data"

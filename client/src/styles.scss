@@ -3,9 +3,10 @@
 
 
 // ============================================================================
-// FUENTE — Inter (texto) + Roboto Mono (cifras) vía Google Fonts
+// FUENTE — Inter (texto) + Roboto Mono (cifras).
+// Las hojas de Google Fonts se cargan en index.html con preconnect; un
+// @import aquí crearía una cadena de peticiones que bloquea el CSSOM.
 // ============================================================================
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Roboto+Mono:wght@400;500&display=swap');
 
 // ============================================================================
 // DESIGN TOKENS — un único origen de verdad
@@ -79,6 +80,11 @@
   --shadow-header: 0 1px 0 #e7e9f1;
   --shadow-popover: 0 12px 32px rgba(37, 40, 58, 0.14);
 
+  /* Scrollbar — thumb ≥3:1 sobre superficies claras */
+  --scrollbar-thumb: #7d8698;
+  --scrollbar-thumb-hover: #5f6878;
+  --scrollbar-track: transparent;
+
   /* Tipografía */
   --font-sans: 'Inter', 'Helvetica Neue', Arial, sans-serif;
   --font-mono: 'Roboto Mono', 'SFMono-Regular', Consolas, monospace;
@@ -114,6 +120,13 @@ html {
   color-scheme: light;
 }
 
+// La tipografía de base de Material arrastra Roboto (por defecto de la librería);
+// se alinea con los tokens de la app para que ningún texto herede una fuente
+// que ya no se descarga.
+body.mat-typography {
+  font-family: var(--font-sans);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -121,12 +134,16 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
+  /* dvh: evita el salto de layout con la barra de URL móvil */
+  min-height: 100dvh;
+  /* Fallback: solo se resuelve si LegacyVhService fija --vh (navegadores sin dvh) */
+  min-height: calc(100dvh - var(--vh, 0px));
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   background-color: var(--bg-page);
   color: var(--text-primary);
-  font-size: 15px;
+  font-size: 0.9375rem;
   line-height: 1.55;
 }
 
@@ -139,23 +156,37 @@ app-layout .content {
 }
 
 // ============================================================================
-// SCROLLBAR
+// SCROLLBAR — estándar primero, WebKit solo como fallback
 // ============================================================================
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+html {
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin;
 }
 
-::-webkit-scrollbar-track {
-  background: transparent;
-}
+// Fallback para WebKit/Blink sin soporte de scrollbar-color. El reset a
+// `auto` evita que `scrollbar-width: thin` desactive ::-webkit-scrollbar
+// en navegadores que soportan una de las dos propiedades pero no la otra.
+@supports not (scrollbar-color: auto) {
+  html {
+    scrollbar-width: auto;
+  }
 
-::-webkit-scrollbar-thumb {
-  background: #cfd4da;
-  border-radius: 4px;
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
 
-  &:hover {
-    background: #b3bac2;
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 4px;
+
+    &:hover {
+      background: var(--scrollbar-thumb-hover);
+    }
   }
 }
 
@@ -346,13 +377,16 @@ mat-icon {
 // BADGE DE NOTIFICACIONES
 // ============================================================================
 .notifications-label {
-  min-width: 16px;
-  height: 16px;
-  line-height: 16px;
+  min-width: 1em;
+  height: 1em;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   text-align: center;
   border-radius: var(--radius-pill);
   position: absolute;
-  font-size: 10px;
+  font-size: 0.625rem;
   top: 2px;
   right: 2px;
   padding: 0 3px;

@@ -469,7 +469,7 @@ export class InvestmentsDashboardComponent implements OnInit {
   }
 
   sortComposition(items: CompositionItem[], field: 'name' | 'weight' | 'change_pct'): CompositionItem[] {
-    return [...(items ?? [])].sort((a, b) => {
+    return (items ?? []).toSorted((a, b) => {
       if (field === 'name') return a.name.localeCompare(b.name);
       return (Number(b[field]) || 0) - (Number(a[field]) || 0);
     });

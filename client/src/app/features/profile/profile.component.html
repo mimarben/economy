@@ -99,6 +99,7 @@
             <mat-label>Current password</mat-label>
             <input matInput formControlName="current_password" [type]="hideCurrent() ? 'password' : 'text'">
             <button mat-icon-button matSuffix type="button"
+                    [attr.aria-label]="'AUTH.LOGIN.PASSWORD.TOGGLE' | translate"
                     (click)="hideCurrent.set(!hideCurrent())">
               <mat-icon>{{ hideCurrent() ? 'visibility_off' : 'visibility' }}</mat-icon>
             </button>
@@ -113,6 +114,7 @@
             <mat-label>New password</mat-label>
             <input matInput formControlName="new_password" [type]="hideNew() ? 'password' : 'text'">
             <button mat-icon-button matSuffix type="button"
+                    [attr.aria-label]="'AUTH.LOGIN.PASSWORD.TOGGLE' | translate"
                     (click)="hideNew.set(!hideNew())">
               <mat-icon>{{ hideNew() ? 'visibility_off' : 'visibility' }}</mat-icon>
             </button>
@@ -127,6 +129,7 @@
             <mat-label>Confirm new password</mat-label>
             <input matInput formControlName="confirm_password" [type]="hideConfirm() ? 'password' : 'text'">
             <button mat-icon-button matSuffix type="button"
+                    [attr.aria-label]="'AUTH.LOGIN.PASSWORD.TOGGLE' | translate"
                     (click)="hideConfirm.set(!hideConfirm())">
               <mat-icon>{{ hideConfirm() ? 'visibility_off' : 'visibility' }}</mat-icon>
             </button>

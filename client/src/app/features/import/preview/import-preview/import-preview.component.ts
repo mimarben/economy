@@ -404,7 +404,7 @@ export class ImportPreviewComponent implements AfterViewInit, OnChanges, OnDestr
     const candidates = this.sources.filter((s) => s.type === expectedType);
     if (!candidates.length) return null;
 
-    const sortedByNameLength = [...candidates].sort(
+    const sortedByNameLength = candidates.toSorted(
       (a, b) => (b.name?.length ?? 0) - (a.name?.length ?? 0)
     );
 

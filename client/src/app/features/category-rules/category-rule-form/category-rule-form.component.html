@@ -35,7 +35,7 @@
         placeholder="e.g., (carrefour|mercadona|lidl|dia)"
         (change)="onPatternChange()"
       />
-      <mat-hint *ngIf="patternHint" [innerHTML]="patternHint"></mat-hint>
+      <mat-hint *ngIf="patternHint">{{ patternHint }}</mat-hint>
       <mat-error *ngIf="getErrorMessage('pattern')">
         {{ getErrorMessage('pattern') }}
       </mat-error>

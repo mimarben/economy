@@ -26,7 +26,7 @@ body { margin: 0; font-family: Roboto, "Helvetica Neue", sans-serif; }
   left: 12px;
   top: 50%;
   transform: translateY(-50%);
-  font-size: 18px;
+  font-size: 1.125rem;
   color: var(--color-success);
 }
 
@@ -46,7 +46,7 @@ body { margin: 0; font-family: Roboto, "Helvetica Neue", sans-serif; }
   left: 12px;
   top: 50%;
   transform: translateY(-50%);
-  font-size: 18px;
+  font-size: 1.125rem;
   color: #ef9a9a;
 }
 
@@ -66,7 +66,7 @@ body { margin: 0; font-family: Roboto, "Helvetica Neue", sans-serif; }
   left: 12px;
   top: 50%;
   transform: translateY(-50%);
-  font-size: 18px;
+  font-size: 1.125rem;
   color: #90caf9;
 }
 
@@ -86,7 +86,7 @@ body { margin: 0; font-family: Roboto, "Helvetica Neue", sans-serif; }
   left: 12px;
   top: 50%;
   transform: translateY(-50%);
-  font-size: 18px;
+  font-size: 1.125rem;
   color: #ffcc80;
 }
 

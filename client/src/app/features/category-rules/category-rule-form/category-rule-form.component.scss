@@ -23,7 +23,7 @@ mat-dialog-content {
 
     h3 {
       margin: 0 0 12px 0;
-      font-size: 14px;
+      font-size: 0.875rem;
       font-weight: 600;
       color: rgba(0, 0, 0, 0.87);
     }
@@ -41,7 +41,7 @@ mat-dialog-content {
       padding: 8px 12px;
       background-color: white;
       border-radius: 4px;
-      font-size: 14px;
+      font-size: 0.875rem;
 
       .match-icon {
         color: #4caf50;
@@ -63,7 +63,7 @@ mat-dialog-content {
     }
 
     mat-icon {
-      font-size: 18px;
+      font-size: 1.125rem;
       width: 18px;
       height: 18px;
       color: rgba(0, 0, 0, 0.54);
