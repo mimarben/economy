@@ -29,9 +29,7 @@ from .savings import Saving, SavingLog
 from .investments import (
     AssetClassEnum,
     FXRate,
-    IdentifierTypeEnum,
     Instrument,
-    InstrumentIdentifier,
     Investment,
     InvestmentComposition,
     InvestmentLog,
@@ -79,8 +77,6 @@ __all__ = [
     'MarketQuoteHistory',
     'Instrument',
     'AssetClassEnum',
-    'InstrumentIdentifier',
-    'IdentifierTypeEnum',
     'InvestmentComposition',
     'FXRate',
     'Household',

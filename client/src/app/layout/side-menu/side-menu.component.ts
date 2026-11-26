@@ -70,7 +70,6 @@ const SECTIONS: MenuSection[] = [
       { label: 'Investments Log',      route: '/investments_log' },
       { label: 'Investments Dashboard', route: '/investments_dashboard' },
       { label: 'Instruments',           route: '/instruments' },
-      { label: 'Instrument Identifiers', route: '/instrument_identifiers' },
       { label: 'Instrument Compositions', route: '/instrument_compositions' }
     ]
   },

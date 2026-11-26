@@ -2,9 +2,9 @@
 instruments, time-versioned by validity period)."""
 from typing import List, Optional, Sequence
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 
-from models import InvestmentComposition, Instrument, InstrumentIdentifier
+from models import InvestmentComposition, Instrument
 from repositories.core.base_repository import BaseRepository
 
 
@@ -56,18 +56,6 @@ class InvestmentCompositionRepository(BaseRepository[InvestmentComposition]):
         """
         if not parent_investment_ids:
             return []
-        isin_label = (
-            select(
-                InstrumentIdentifier.instrument_id,
-                func.max(InstrumentIdentifier.value).label("isin"),
-            )
-            .where(
-                InstrumentIdentifier.identifier_type == "ISIN",
-                InstrumentIdentifier.deleted_at.is_(None),
-            )
-            .group_by(InstrumentIdentifier.instrument_id)
-            .subquery()
-        )
         stmt = (
             select(
                 InvestmentComposition.parent_investment_id,
@@ -77,10 +65,9 @@ class InvestmentCompositionRepository(BaseRepository[InvestmentComposition]):
                 Instrument.currency,
                 InvestmentComposition.weight,
                 InvestmentComposition.note,
-                isin_label.c.isin,
+                Instrument.isin,
             )
             .join(Instrument, Instrument.id == InvestmentComposition.component_instrument_id)
-            .outerjoin(isin_label, isin_label.c.instrument_id == Instrument.id)
             .where(
                 InvestmentComposition.parent_investment_id.in_(list(parent_investment_ids)),
                 InvestmentComposition.valid_to.is_(None),

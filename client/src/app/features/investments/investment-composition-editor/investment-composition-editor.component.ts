@@ -149,13 +149,7 @@ export class InvestmentCompositionEditorComponent {
   createInstrument(): void {
     const name = this.newInstrumentName().trim();
     if (!name) return;
-    const identifiers = this.newInstrumentIsin().trim()
-      ? [{
-          identifier_type: 'ISIN',
-          value: this.newInstrumentIsin().trim().toUpperCase(),
-          is_primary: true,
-        }]
-      : [];
+    const isin = this.newInstrumentIsin().trim().toUpperCase() || null;
     this.saving.set(true);
     this.instrumentService.create({
       name,
@@ -163,7 +157,7 @@ export class InvestmentCompositionEditorComponent {
       currency: this.newInstrumentCurrency(),
       category_id: null,
       is_active: true,
-      identifiers,
+      isin,
     }).subscribe({
       next: (response) => {
         this.instruments.update(items => [...items, response.response]);

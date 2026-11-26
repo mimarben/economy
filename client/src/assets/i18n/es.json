@@ -121,10 +121,8 @@
     "title": "Instrumentos",
     "name": "Nombre",
     "asset_class": "Tipo de instrumento",
-    "currency": "Divisa"
-  },
-  "instrument_identifiers": {
-    "title": "Identificadores (ISIN)"
+    "currency": "Divisa",
+    "isin": "ISIN (opcional)"
   },
   "instrument_compositions": {
     "title": "Composiciones de Cartera"

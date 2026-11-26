@@ -31,17 +31,6 @@ logger = setup_logger("market_quote_service")
 STATUS_OK = "ok"
 STATUS_STALE = "stale"
 STATUS_UNAVAILABLE = "unavailable"
-IDENTIFIER_PRIORITY = {
-    "ISIN": 0,
-    "TICKER": 1,
-    "SYMBOL": 2,
-    "EULERPOOL_ID": 3,
-    "PROVIDER": 4,
-    "CUSIP": 5,
-    "SEDOL": 6,
-    "WKN": 7,
-    "INTERNAL": 8,
-}
 
 
 class MarketQuoteService:
@@ -113,28 +102,22 @@ class MarketQuoteService:
         if not force_refresh and self._is_fresh(cached):
             return self._to_out(cached, instrument=instrument)
 
-        identifiers = sorted(
-            (identifier for identifier in instrument.identifiers if identifier.deleted_at is None),
-            key=lambda identifier: (
-                IDENTIFIER_PRIORITY.get(_enum_value(identifier.identifier_type), 99),
-                not identifier.is_primary,
-            ),
+        # A product is quoted by its ISIN; instruments without one (managed
+        # portfolios, pending components) have no market quote.
+        isin = instrument.isin
+        if isin is None:
+            return self._to_out(cached, instrument=instrument)
+
+        provider_quote = self._fetch_from_providers(
+            isin,
+            cached.symbol if cached else None,
+            _enum_value(instrument.asset_class),
         )
-        provider_quote: Optional[ProviderQuote] = None
-        for identifier in identifiers:
-            provider_quote = self._fetch_from_providers(
-                identifier.value,
-                cached.symbol if cached else None,
-                _enum_value(instrument.asset_class),
-            )
-            if provider_quote is not None:
-                break
 
         if provider_quote is None:
             logger.warning("No provider returned a quote for instrument %s", instrument.id)
             return self._to_out(cached, instrument=instrument)
 
-        isin = self._instrument_isin(instrument)
         cached = self.repository.upsert(MarketQuote(
             instrument_id=instrument.id,
             isin=isin,
@@ -403,38 +386,37 @@ class MarketQuoteService:
         if instrument is None:
             raise ValueError("INSTRUMENT_NOT_FOUND")
         inserted = 0
-        for identifier in sorted(
-            instrument.identifiers,
-            key=lambda item: IDENTIFIER_PRIORITY.get(_enum_value(item.identifier_type), 99),
-        ):
-            for provider in self.providers:
-                parameters = inspect.signature(provider.fetch_history).parameters
-                if "asset_class" in parameters:
-                    points = provider.fetch_history(
-                        identifier.value,
-                        start,
-                        end,
-                        asset_class=_enum_value(instrument.asset_class),
-                    )
-                else:
-                    points = provider.fetch_history(identifier.value, start, end)
-                if not points:
-                    continue
-                for point in points:
-                    quote = MarketQuote(
-                        instrument_id=instrument.id,
-                        isin=self._instrument_isin(instrument),
-                        last_price=point.price,
-                        currency=_currency_code(instrument.currency),
-                        source=provider.source_name,
-                        fetched_at=datetime.utcnow(),
-                        quoted_at=point.quoted_at,
-                        price_type=point.price_type or "EOD",
-                    )
-                    self.repository.upsert(quote)
-                    inserted += 1
-                self.db.commit()
-                return inserted
+        isin = instrument.isin
+        if isin is None:
+            return 0
+        for provider in self.providers:
+            parameters = inspect.signature(provider.fetch_history).parameters
+            if "asset_class" in parameters:
+                points = provider.fetch_history(
+                    isin,
+                    start,
+                    end,
+                    asset_class=_enum_value(instrument.asset_class),
+                )
+            else:
+                points = provider.fetch_history(isin, start, end)
+            if not points:
+                continue
+            for point in points:
+                quote = MarketQuote(
+                    instrument_id=instrument.id,
+                    isin=isin,
+                    last_price=point.price,
+                    currency=_currency_code(instrument.currency),
+                    source=provider.source_name,
+                    fetched_at=datetime.utcnow(),
+                    quoted_at=point.quoted_at,
+                    price_type=point.price_type or "EOD",
+                )
+                self.repository.upsert(quote)
+                inserted += 1
+            self.db.commit()
+            return inserted
         return 0
 
     def _fetch_from_providers(
@@ -469,16 +451,7 @@ class MarketQuoteService:
     def _instrument_isin(instrument: Optional[Instrument]) -> Optional[str]:
         if instrument is None:
             return None
-        identifiers = [
-            identifier
-            for identifier in instrument.identifiers
-            if _enum_value(identifier.identifier_type) == "ISIN"
-            and identifier.deleted_at is None
-        ]
-        if not identifiers:
-            return None
-        primary = sorted(identifiers, key=lambda item: not item.is_primary)[0]
-        return primary.value
+        return instrument.isin
 
     @staticmethod
     def _is_fresh(row: Optional[MarketQuote]) -> bool:

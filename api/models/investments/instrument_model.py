@@ -1,6 +1,6 @@
 import enum
 
-from sqlalchemy import Column, Integer, String, Numeric, Enum as SQLEnum, Boolean, ForeignKey
+from sqlalchemy import Column, Integer, String, Numeric, Enum as SQLEnum, Boolean, ForeignKey, Index, text
 from sqlalchemy.orm import relationship
 
 from ..core.base import Base, TimestampMixin
@@ -19,6 +19,17 @@ class AssetClassEnum(str, enum.Enum):
 
 class Instrument(TimestampMixin, Base):
     __tablename__ = 'instruments'
+    __table_args__ = (
+        # One active instrument per ISIN (the same asset must not be listed twice).
+        # Partial so soft-deleted rows and instruments without ISIN never collide.
+        Index(
+            'uq_instruments_isin_active',
+            'isin',
+            unique=True,
+            postgresql_where=text('deleted_at IS NULL AND isin IS NOT NULL'),
+            sqlite_where=text('deleted_at IS NULL AND isin IS NOT NULL'),
+        ),
+    )
 
     id = Column(Integer, primary_key=True, nullable=False, autoincrement=True)
     name = Column(String(255), nullable=False)
@@ -29,16 +40,13 @@ class Instrument(TimestampMixin, Base):
     category_id = Column(Integer, ForeignKey('investments_categories.id'), nullable=True)
     instrument_type = Column(String(32), nullable=True)
     currency = Column(SQLEnum(CurrencyEnum), nullable=False)
+    # ISIN of the product (funds are identified by ISIN). Nullable: managed
+    # portfolios and pending components may have no ISIN yet.
+    isin = Column(String(12), nullable=True)
     is_active = Column(Boolean, default=True, nullable=False)
 
     # Relationships
     category = relationship('InvestmentsCategory', back_populates='instruments')
-    identifiers = relationship(
-        'InstrumentIdentifier',
-        back_populates='instrument',
-        cascade='all, delete-orphan',
-        lazy='selectin',
-    )
     component_of = relationship('InvestmentComposition', back_populates='component_instrument', cascade='all, delete-orphan')
     investments = relationship('Investment', back_populates='instrument')
     market_quotes = relationship('MarketQuote', back_populates='instrument')

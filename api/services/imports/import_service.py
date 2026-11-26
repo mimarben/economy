@@ -7,7 +7,7 @@ from repositories.expenses.expense_repository import ExpenseRepository
 from repositories.incomes.income_repository import IncomeRepository
 from models import Expense, Income
 from services.rules.categorization_service import CategorizationService
-from services.core.dedup_service import generate_dedup_hash
+from services.core.dedup_service import generate_dedup_hash, generate_ordinal_dedup_hash
 from schemas.imports.import_schema import BulkImportRequest
 from db.database import atomic
 from services.logs.logger_service import setup_logger
@@ -107,7 +107,8 @@ class ImportService:
             # Dedup scheme: each row gets a deterministic ordinal = its
             # position within its "family" (same account + date + amount +
             # description) IN THIS FILE. Occurrence 0 keeps the base hash
-            # (legacy compatibility); occurrence N is stored as '<base>|<N>'.
+            # (legacy compatibility); occurrence N is stored as a re-hash of
+            # '<base>|<N>' (64 chars, fits the VARCHAR(64) column).
             # Bank exports list whole days, so any export covering a day
             # contains ALL of that day's transactions: file position is
             # therefore stable across exports. Re-importing the same file
@@ -136,7 +137,7 @@ class ImportService:
                 position = expense_family_positions.get(family_key, 0)
                 expense_family_positions[family_key] = position + 1
 
-                dedup_hash = base_hash if position == 0 else f"{base_hash}|{position}"
+                dedup_hash = generate_ordinal_dedup_hash(base_hash, position)
 
                 existing = self.expense_repo.get_by_dedup_including_deleted(item.account_id, dedup_hash)
                 if existing is not None:
@@ -203,7 +204,7 @@ class ImportService:
                 position = income_family_positions.get(family_key, 0)
                 income_family_positions[family_key] = position + 1
 
-                dedup_hash = base_hash if position == 0 else f"{base_hash}|{position}"
+                dedup_hash = generate_ordinal_dedup_hash(base_hash, position)
 
                 existing = self.income_repo.get_by_dedup_including_deleted(item.account_id, dedup_hash)
                 if existing is not None:

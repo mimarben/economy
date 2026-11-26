@@ -9,9 +9,8 @@ class MarketQuoteHistory(TimestampMixin, Base):
     __tablename__ = 'market_quote_history'
     __table_args__ = (
         # The dedup unique index (instrument_id, quoted_at, source, price_type
-        # with NULL-safe COALESCE) is created in the migration, mirroring the
-        # pattern of instrument_identifiers (nullable columns cannot be part of
-        # a plain unique constraint).
+        # with NULL-safe COALESCE) is created in the migration (nullable columns
+        # cannot be part of a plain unique constraint).
         Index('ix_market_quote_history_instrument_quoted', 'instrument_id', 'quoted_at'),
     )
 

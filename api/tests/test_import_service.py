@@ -321,3 +321,9 @@ def test_import_identical_legitimate_transactions_both_inserted(db_session, seed
 
     rows = db_session.query(Expense).all()
     assert len(rows) == 2
+
+    # Postgres enforces dedup_hash VARCHAR(64) (SQLite does not): every stored
+    # hash, ordinal occurrences included, must fit the column.
+    for row in rows:
+        assert len(row.dedup_hash) == 64
+    assert len({row.dedup_hash for row in rows}) == 2

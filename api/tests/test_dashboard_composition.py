@@ -4,7 +4,6 @@ from decimal import Decimal
 
 from models import (
     Instrument,
-    InstrumentIdentifier,
     Investment,
     InvestmentComposition,
     InvestmentLog,
@@ -32,16 +31,8 @@ class FakeProvider(MarketDataProvider):
 
 
 def _instrument(db_session, name, isin=None, asset_class="FUND"):
-    instrument = Instrument(name=name, asset_class=asset_class, currency="EUR")
+    instrument = Instrument(name=name, asset_class=asset_class, currency="EUR", isin=isin)
     db_session.add(instrument)
-    db_session.flush()
-    if isin:
-        db_session.add(InstrumentIdentifier(
-            instrument_id=instrument.id,
-            identifier_type="ISIN",
-            value=isin,
-            is_primary=True,
-        ))
     db_session.commit()
     return instrument
 

@@ -2,9 +2,8 @@
 from typing import Dict, List, Optional, Sequence
 
 from sqlalchemy import select
-from sqlalchemy.orm import aliased, selectinload
 
-from models import Instrument, InstrumentIdentifier, Investment
+from models import Instrument, Investment
 from repositories.core.base_repository import BaseRepository
 
 
@@ -15,37 +14,14 @@ class InstrumentRepository(BaseRepository[Instrument]):
         super().__init__(db, Instrument)
 
     def search_by_isin(self, isin: str) -> List[Instrument]:
-        """Search instruments by ISIN identifier."""
-        stmt = self._base_query()
-        stmt = stmt.join(InstrumentIdentifier).where(
-            InstrumentIdentifier.identifier_type == "ISIN",
-            InstrumentIdentifier.value == isin
-        )
+        """Search instruments by ISIN."""
+        stmt = self._base_query().where(Instrument.isin == isin)
         return self.db.execute(stmt).scalars().all()
 
     def search_by_name(self, name: str) -> List[Instrument]:
         """Search instruments by name (partial match)."""
         stmt = self._base_query()
         stmt = stmt.where(Instrument.name.ilike(f"%{name}%"))
-        return self.db.execute(stmt).scalars().all()
-
-    def search_by_ticker(self, ticker: str) -> List[Instrument]:
-        """Search instruments by ticker identifier."""
-        stmt = self._base_query()
-        stmt = stmt.join(InstrumentIdentifier).where(
-            InstrumentIdentifier.identifier_type == "TICKER",
-            InstrumentIdentifier.value == ticker
-        )
-        return self.db.execute(stmt).scalars().all()
-
-    def search_by_provider_identifier(self, provider: str, identifier: str) -> List[Instrument]:
-        """Search instruments by provider identifier."""
-        stmt = self._base_query()
-        stmt = stmt.join(InstrumentIdentifier).where(
-            InstrumentIdentifier.identifier_type == "PROVIDER",
-            InstrumentIdentifier.provider == provider,
-            InstrumentIdentifier.value == identifier
-        )
         return self.db.execute(stmt).scalars().all()
 
     def attach_investment(self, instrument_id: int, investment_id: int) -> bool:
@@ -56,40 +32,17 @@ class InstrumentRepository(BaseRepository[Instrument]):
                 Investment.deleted_at.is_(None)
             )
         ).scalars().one_or_none()
-        
+
         if investment is None:
             return False
-        
+
         investment.instrument_id = instrument_id
         self.db.flush()
         return True
 
     def get_by_isin(self, isin: str) -> Optional[Instrument]:
-        """Get instrument by ISIN identifier."""
-        stmt = self._base_query()
-        stmt = stmt.join(InstrumentIdentifier).where(
-            InstrumentIdentifier.identifier_type == "ISIN",
-            InstrumentIdentifier.value == isin
-        )
-        return self.db.execute(stmt).scalars().one_or_none()
-
-    def get_by_ticker(self, ticker: str) -> Optional[Instrument]:
-        """Get instrument by ticker identifier."""
-        stmt = self._base_query()
-        stmt = stmt.join(InstrumentIdentifier).where(
-            InstrumentIdentifier.identifier_type == "TICKER",
-            InstrumentIdentifier.value == ticker
-        )
-        return self.db.execute(stmt).scalars().one_or_none()
-
-    def get_by_provider_identifier(self, provider: str, identifier: str) -> Optional[Instrument]:
-        """Get instrument by provider identifier."""
-        stmt = self._base_query()
-        stmt = stmt.join(InstrumentIdentifier).where(
-            InstrumentIdentifier.identifier_type == "PROVIDER",
-            InstrumentIdentifier.provider == provider,
-            InstrumentIdentifier.value == identifier
-        )
+        """Get instrument by ISIN."""
+        stmt = self._base_query().where(Instrument.isin == isin)
         return self.db.execute(stmt).scalars().one_or_none()
 
     def get_by_isins(self, isins: Sequence[str]) -> Dict[str, Instrument]:
@@ -97,27 +50,24 @@ class InstrumentRepository(BaseRepository[Instrument]):
         if not isins:
             return {}
         stmt = (
-            select(InstrumentIdentifier.value, Instrument)
-            .join(Instrument, Instrument.id == InstrumentIdentifier.instrument_id)
+            select(Instrument.isin, Instrument)
             .where(
-                InstrumentIdentifier.identifier_type == "ISIN",
-                InstrumentIdentifier.value.in_(list(isins)),
-                InstrumentIdentifier.deleted_at.is_(None),
+                Instrument.isin.in_(list(isins)),
                 Instrument.deleted_at.is_(None),
             )
         )
         return {value: instrument for value, instrument in self.db.execute(stmt).all()}
 
     def get_by_ids_with_identifiers(self, instrument_ids: Sequence[int]) -> Dict[int, Instrument]:
-        """Load instruments and their identifiers in two bounded queries."""
+        """Load instruments by id in one bounded query.
+
+        The name is kept for existing callers; since the ISIN lives on the
+        instrument row there is no longer a separate identifiers load.
+        """
         ids = list({instrument_id for instrument_id in instrument_ids if instrument_id})
         if not ids:
             return {}
-        stmt = (
-            self._base_query()
-            .options(selectinload(Instrument.identifiers))
-            .where(Instrument.id.in_(ids))
-        )
+        stmt = self._base_query().where(Instrument.id.in_(ids))
         return {
             instrument.id: instrument
             for instrument in self.db.execute(stmt).scalars().all()
@@ -135,19 +85,12 @@ class InstrumentRepository(BaseRepository[Instrument]):
         return set(instrument_ids) - found
 
     def get_isins_by_instrument_ids(self, instrument_ids: Sequence[int]) -> Dict[int, str]:
-        """Map instrument id -> ISIN (prefers the primary identifier, falls back to any)."""
+        """Map instrument id -> ISIN, for the instruments that have one."""
         if not instrument_ids:
             return {}
-        stmt = (
-            select(InstrumentIdentifier)
-            .where(
-                InstrumentIdentifier.identifier_type == "ISIN",
-                InstrumentIdentifier.instrument_id.in_(list(instrument_ids)),
-                InstrumentIdentifier.deleted_at.is_(None),
-            )
-            .order_by(InstrumentIdentifier.is_primary.desc())
+        stmt = select(Instrument.id, Instrument.isin).where(
+            Instrument.id.in_(list(instrument_ids)),
+            Instrument.isin.isnot(None),
+            Instrument.deleted_at.is_(None),
         )
-        result: Dict[int, str] = {}
-        for identifier in self.db.execute(stmt).scalars():
-            result.setdefault(identifier.instrument_id, identifier.value)
-        return result
+        return dict(self.db.execute(stmt).all())

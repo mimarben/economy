@@ -263,6 +263,7 @@ CREATE TABLE IF NOT EXISTS instruments (
     category_id INTEGER,
     instrument_type VARCHAR(32),
     currency VARCHAR(8) NOT NULL,
+    isin VARCHAR(12),
     is_active BOOLEAN NOT NULL DEFAULT true,
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     updated_at TIMESTAMP NOT NULL DEFAULT now(),
@@ -274,34 +275,18 @@ CREATE TABLE IF NOT EXISTS instruments (
 CREATE INDEX ix_instruments_name ON instruments (name);
 CREATE INDEX ix_instruments_instrument_type ON instruments (instrument_type);
 
+-- One active instrument per ISIN (products without ISIN may repeat NULL)
+CREATE UNIQUE INDEX uq_instruments_isin_active
+ON instruments (isin)
+WHERE deleted_at IS NULL AND isin IS NOT NULL;
+
 ALTER TABLE investments ADD COLUMN instrument_id INTEGER;
 ALTER TABLE investments ADD COLUMN source_id INTEGER;
 ALTER TABLE investments ADD CONSTRAINT fk_investments_instrument FOREIGN KEY (instrument_id) REFERENCES instruments (id);
 ALTER TABLE investments ADD CONSTRAINT fk_investments_source FOREIGN KEY (source_id) REFERENCES sources (id);
 
-CREATE TABLE IF NOT EXISTS instrument_identifiers (
-    id SERIAL NOT NULL,
-    instrument_id INTEGER NOT NULL,
-    identifier_type VARCHAR(16) NOT NULL,
-    value VARCHAR(64) NOT NULL,
-    exchange VARCHAR(16),
-    provider VARCHAR(32),
-    is_primary BOOLEAN NOT NULL DEFAULT false,
-    created_at TIMESTAMP NOT NULL DEFAULT now(),
-    updated_at TIMESTAMP NOT NULL DEFAULT now(),
-    deleted_at TIMESTAMP,
-    PRIMARY KEY (id),
-    CONSTRAINT fk_instrument_identifiers_instrument_id FOREIGN KEY (instrument_id) REFERENCES instruments (id) ON DELETE CASCADE
-);
-
-CREATE UNIQUE INDEX uq_instrument_identifier_namespace
-ON instrument_identifiers (
-    identifier_type,
-    value,
-    COALESCE(exchange, ''),
-    COALESCE(provider, '')
-)
-WHERE deleted_at IS NULL;
+-- NOTE: instrument_identifiers no longer exists (migration c202611260001).
+-- The ISIN is a column of instruments; add a ticker column there if needed.
 
 CREATE TABLE IF NOT EXISTS investment_compositions (
     id SERIAL NOT NULL,

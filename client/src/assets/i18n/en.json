@@ -121,10 +121,8 @@
     "title": "Instruments",
     "name": "Name",
     "asset_class": "Instrument type",
-    "currency": "Currency"
-  },
-  "instrument_identifiers": {
-    "title": "Identifiers (ISIN)"
+    "currency": "Currency",
+    "isin": "ISIN (optional)"
   },
   "instrument_compositions": {
     "title": "Portfolio Compositions"

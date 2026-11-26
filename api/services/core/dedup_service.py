@@ -44,3 +44,15 @@ def generate_dedup_hash(
     payload = f"{account_id}|{normalized_date}|{normalized_amount}|{normalized_description}"
     # keep to fixed-length hash (64 chars)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def generate_ordinal_dedup_hash(base_hash: str, position: int) -> str:
+    """Return the dedup hash for the N-th identical occurrence of a transaction.
+
+    Occurrence 0 keeps the base hash (legacy compatibility). Occurrence N is
+    re-hashed so the result always fits the dedup_hash column (VARCHAR(64)):
+    appending '|N' to the base hash would exceed it.
+    """
+    if position <= 0:
+        return base_hash
+    return hashlib.sha256(f"{base_hash}|{position}".encode("utf-8")).hexdigest()

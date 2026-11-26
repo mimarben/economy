@@ -63,24 +63,17 @@ def list_all(
 def search_instruments(
     isin: str = Query(None, description="Search by ISIN"),
     name: str = Query(None, description="Search by name (partial match)"),
-    ticker: str = Query(None, description="Search by ticker"),
-    provider: str = Query(None, description="Search by provider"),
-    provider_id: str = Query(None, description="Search by provider identifier"),
     db: Session = Depends(get_db)
 ):
-    """Search instruments by various criteria. Returns all matches (no auto-selection)."""
+    """Search instruments by ISIN or name. Returns all matches (no auto-selection)."""
     service = _get_service(db)
-    
+
     results = []
     if isin:
         results.extend(service.search_by_isin(isin))
     if name:
         results.extend(service.search_by_name(name))
-    if ticker:
-        results.extend(service.search_by_ticker(ticker))
-    if provider and provider_id:
-        results.extend(service.search_by_provider_identifier(provider, provider_id))
-    
+
     # Remove duplicates while preserving order
     seen = set()
     unique_results = []

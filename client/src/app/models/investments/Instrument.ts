@@ -1,7 +1,7 @@
 /* eslint-disable */
 /**
  * Instrument: fondo, ETF, acción, cartera gestionada... del catálogo local.
- * Vinculado a investments vía instrument_id y a sus ISINs vía identificadores.
+ * Vinculado a investments vía instrument_id; su ISIN va en la propia fila.
  */
 
 export type AssetClass = 'ETF' | 'FUND' | 'STOCK' | 'CRYPTO' | 'BOND' | 'MANAGED_PORTFOLIO' | 'OTHER';
@@ -15,20 +15,11 @@ export interface Instrument {
   category_id?: number | null;
   instrument_type?: string | null;
   currency: string;
+  /** ISIN del producto (único entre instrumentos activos); null si no tiene */
+  isin?: string | null;
   is_active?: boolean;
   created_at?: string;
   updated_at?: string;
-  identifiers?: InstrumentIdentifier[];
-}
-
-export interface InstrumentIdentifier {
-  id?: number;
-  instrument_id?: number;
-  identifier_type: string;
-  value: string;
-  exchange?: string | null;
-  provider?: string | null;
-  is_primary?: boolean;
 }
 
 /** Instrumento con datos para selects: "id — nombre" */

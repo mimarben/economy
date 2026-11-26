@@ -53,7 +53,7 @@ class CompositionItem(BaseModel):
     """One component instrument of an investment's composition.
 
     Analytical exposure only: a composition NEVER sums to the parent value.
-    Components without identifiers are kept (pending identification).
+    Components without an ISIN are kept (pending identification).
     """
 
     instrument_id: int

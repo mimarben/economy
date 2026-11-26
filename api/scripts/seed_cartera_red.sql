@@ -3,12 +3,14 @@
 -- Crea (de forma idempotente):
 --   1. Categorías "Carteras" (padre) y "Fondos Indexados" (hijos)
 --   2. Instrumento padre  MANAGED_PORTFOLIO "MyInvestor Cartera Red"
---   3. 7 instrumentos hijos FUND con su ISIN como identificador primario
+--   3. 7 instrumentos hijos FUND con su ISIN (columna instruments.isin)
 --   4. 7 filas de investment_compositions vinculadas a la inversión real
 --   5. Enlace investments.instrument_id -> padre para "MyI: Cartera Red"
 --
 -- La composición es EXPOSICIÓN ANALÍTICA: no suma patrimonio (regla FASE2).
 -- El valor de la cartera sigue viniendo de la valoración manual del log.
+--
+-- Requiere la migración c202611260001 (ISIN en instruments).
 --
 -- Ejecutar (ojo: docker exec necesita -i para stdin):
 --   docker exec -i economy_db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
@@ -35,12 +37,12 @@ SELECT 'MyInvestor Cartera Red',
        'MANAGED_PORTFOLIO', 'EUR', true, now(), now()
 WHERE NOT EXISTS (SELECT 1 FROM instruments WHERE name = 'MyInvestor Cartera Red' AND deleted_at IS NULL);
 
--- ============ 3. Instrumentos hijos (fondos) ============
--- (name, descripción de exposición, ISIN, peso %)
-INSERT INTO instruments (name, description, asset_class, category_id, instrument_type, currency, is_active, created_at, updated_at)
+-- ============ 3. Instrumentos hijos (fondos) con su ISIN ============
+-- (name, descripción de exposición, ISIN)
+INSERT INTO instruments (name, description, asset_class, category_id, instrument_type, currency, isin, is_active, created_at, updated_at)
 SELECT d.name, d.exposure, 'FUND',
        (SELECT id FROM investments_categories WHERE name = 'Fondos Indexados'),
-       'FUND', 'EUR', true, now(), now()
+       'FUND', 'EUR', d.isin, true, now(), now()
 FROM (VALUES
     ('iShares Developed Real Estate Index Fund (IE) Institutional', '5% Renta variable inmobiliario indirecto', 'IE00B83YJG36'),
     ('Vanguard U.S. 500 Stock Index Fund EUR Acc',                   '31% Renta variable USA',                    'IE0032126645'),
@@ -52,26 +54,7 @@ FROM (VALUES
 ) AS d(name, exposure, isin)
 WHERE NOT EXISTS (
     SELECT 1 FROM instruments i
-    JOIN instrument_identifiers idf ON idf.instrument_id = i.id
-    WHERE idf.identifier_type = 'ISIN' AND idf.value = d.isin AND i.deleted_at IS NULL
-);
-
--- Identificadores ISIN de los hijos (primario, uno por fondo que no lo tenga aún)
-INSERT INTO instrument_identifiers (instrument_id, identifier_type, value, is_primary, created_at, updated_at)
-SELECT i.id, 'ISIN', d.isin, true, now(), now()
-FROM (VALUES
-    ('iShares Developed Real Estate Index Fund (IE) Institutional', 'IE00B83YJG36'),
-    ('Vanguard U.S. 500 Stock Index Fund EUR Acc',                   'IE0032126645'),
-    ('iShares Japan Index (IE) Instl Acc EUR',                       'IE00B6RVWW34'),
-    ('Schroder ISF Frontier Markets Equity C Acc EUR',               'LU0968301142'),
-    ('Amundi Index MSCI Emerging Markets IE-C',                      'LU0996175948'),
-    ('Amundi Index MSCI Europe IE-C',                                'LU0389811539'),
-    ('Vanguard Global Small-Cap Index Fund',                         'IE00B42W4L06')
-) AS d(name, isin)
-JOIN instruments i ON i.name = d.name AND i.deleted_at IS NULL
-WHERE NOT EXISTS (
-    SELECT 1 FROM instrument_identifiers idf
-    WHERE idf.instrument_id = i.id AND idf.identifier_type = 'ISIN' AND idf.value = d.isin
+    WHERE i.isin = d.isin AND i.deleted_at IS NULL
 );
 
 -- ============ 4. Composición (pesos) ============
@@ -94,9 +77,8 @@ FROM (VALUES
 JOIN investments parent
   ON parent.description = 'MyI: Cartera Red'
  AND parent.deleted_at IS NULL
-JOIN instrument_identifiers child_idf
-     ON child_idf.identifier_type = 'ISIN' AND child_idf.value = d.isin
-JOIN instruments child ON child.id = child_idf.instrument_id AND child.deleted_at IS NULL
+JOIN instruments child
+  ON child.isin = d.isin AND child.deleted_at IS NULL
 WHERE NOT EXISTS (
     SELECT 1 FROM investment_compositions ic
     WHERE ic.parent_investment_id = parent.id
@@ -118,8 +100,9 @@ SELECT 'categories' AS what, count(*) FROM investments_categories WHERE name IN 
 UNION ALL
 SELECT 'parent', count(*) FROM instruments WHERE name = 'MyInvestor Cartera Red' AND deleted_at IS NULL
 UNION ALL
-SELECT 'children', count(*) FROM instrument_identifiers WHERE identifier_type = 'ISIN' AND value IN
+SELECT 'children', count(*) FROM instruments WHERE isin IN
     ('IE00B83YJG36','IE0032126645','IE00B6RVWW34','LU0968301142','LU0996175948','LU0389811539','IE00B42W4L06')
+    AND deleted_at IS NULL
 UNION ALL
 SELECT 'compositions', count(*) FROM investment_compositions ic
     JOIN investments p ON p.id = ic.parent_investment_id

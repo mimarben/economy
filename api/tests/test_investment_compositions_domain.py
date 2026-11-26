@@ -5,7 +5,6 @@ from sqlalchemy import func, select
 
 from models import (
     Instrument,
-    InstrumentIdentifier,
     Investment,
     InvestmentComposition,
     InvestmentLog,
@@ -24,16 +23,9 @@ def _instrument(db_session, name, isin=None, asset_class="FUND"):
         name=name,
         asset_class=asset_class,
         currency="EUR",
+        isin=isin,
     )
     db_session.add(instrument)
-    db_session.flush()
-    if isin:
-        db_session.add(InstrumentIdentifier(
-            instrument_id=instrument.id,
-            identifier_type="ISIN",
-            value=isin,
-            is_primary=True,
-        ))
     db_session.commit()
     return instrument
 
@@ -99,7 +91,7 @@ def test_fondo_naranja_supports_thirteen_components_including_unidentified(db_se
     unidentified = db_session.execute(
         select(Instrument).where(Instrument.id != main.id)
     ).scalars().all()
-    assert all(not component.identifiers for component in unidentified)
+    assert all(component.isin is None for component in unidentified)
 
 
 def test_cartera_red_components_are_not_portfolio_positions(db_session):

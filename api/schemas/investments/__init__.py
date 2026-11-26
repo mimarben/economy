@@ -5,7 +5,6 @@ from .market_quote_schema import MarketQuoteBase, MarketQuoteRead, MarketQuoteOu
 
 # New schemas for Increment 2
 from .instrument_schema import InstrumentBase, InstrumentRead, InstrumentCreate, InstrumentUpdate
-from .instrument_identifier_schema import InstrumentIdentifierBase, InstrumentIdentifierRead, InstrumentIdentifierCreate, InstrumentIdentifierUpdate
 from .investment_composition_schema import (
     InvestmentCompositionBase,
     InvestmentCompositionRead,
@@ -22,7 +21,6 @@ __all__ = [
     'MarketQuoteBase', 'MarketQuoteRead', 'MarketQuoteOut', 'DashboardEntry', 'DashboardResponse',
     # New for Increment 2
     'InstrumentBase', 'InstrumentRead', 'InstrumentCreate', 'InstrumentUpdate',
-    'InstrumentIdentifierBase', 'InstrumentIdentifierRead', 'InstrumentIdentifierCreate', 'InstrumentIdentifierUpdate',
     'InvestmentCompositionBase', 'InvestmentCompositionRead', 'InvestmentCompositionCreate',
     'InvestmentCompositionUpdate', 'CompositionUpsertRequest',
 ]
