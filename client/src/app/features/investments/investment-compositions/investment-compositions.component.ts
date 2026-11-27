@@ -5,15 +5,18 @@ import { ApiResponse } from '@app/models/core/APIResponse';
 import { InvestmentBase as Investment } from '@investments_models/InvestmentBase';
 import { InvestmentService } from '@investments_services/investment.service';
 import { GenericTableComponent, TableColumn } from '@shared/generic-table/generic-table.component';
-import { InvestmentCompositionEditorComponent } from '../investment-composition-editor/investment-composition-editor.component';
+import {
+  COMPOSITION_EDITOR_DIALOG_CONFIG,
+  InvestmentCompositionEditorComponent,
+} from '../investment-composition-editor/investment-composition-editor.component';
 
 @Component({
-  selector: 'app-instrument-compositions',
+  selector: 'app-investment-compositions',
   imports: [GenericTableComponent],
-  templateUrl: './instrument-compositions.component.html',
-  styleUrl: './instrument-compositions.component.css',
+  templateUrl: './investment-compositions.component.html',
+  styleUrl: './investment-compositions.component.css',
 })
-export class InstrumentCompositionsComponent implements OnInit {
+export class InvestmentCompositionsComponent implements OnInit {
   compositions: Investment[] = [];
   filterValue = '';
   errorMessage = '';
@@ -57,8 +60,7 @@ export class InstrumentCompositionsComponent implements OnInit {
         investmentId: investment.id,
         investmentName: investment.description,
       },
-      width: 'min(900px, 95vw)',
-      maxHeight: '90vh',
+      ...COMPOSITION_EDITOR_DIALOG_CONFIG,
     });
   }
 

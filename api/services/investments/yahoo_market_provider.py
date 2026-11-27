@@ -11,6 +11,7 @@ dependency footprint minimal and the two GET requests involved are simple.
 import json
 import logging
 import time
+from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Optional
 from urllib.error import HTTPError, URLError
@@ -93,6 +94,8 @@ class YahooMarketProvider(MarketDataProvider):
             currency=chart_meta.get("currency"),
             last_price=last_price,
             previous_close=previous_close,
+            quoted_at=_parse_timestamp(chart_meta.get("regularMarketTime")),
+            price_type="EOD",
             source=self.source_name,
         )
 
@@ -175,3 +178,17 @@ def _mirror_url(url: str) -> str:
         if host in url:
             return url.replace(host, mirror)
     return url
+
+
+def _parse_timestamp(raw: Any) -> Optional[datetime]:
+    """Parse a Yahoo timestamp (Unix seconds) into a UTC datetime."""
+    if raw is None:
+        return None
+    try:
+        if isinstance(raw, (int, float)):
+            return datetime.fromtimestamp(float(raw), tz=timezone.utc).replace(tzinfo=None)
+        if isinstance(raw, str):
+            return datetime.fromtimestamp(float(raw), tz=timezone.utc).replace(tzinfo=None)
+    except (ValueError, OSError, OverflowError):
+        return None
+    return None

@@ -1,16 +1,54 @@
-.composition-editor { min-width: min(820px, 80vw); }
+/* Scrollable body of the dialog. It is also the query container of the rows,
+   so they adapt to the dialog width instead of the viewport width. */
+.composition-editor {
+  container: composition-editor / inline-size;
+  min-inline-size: 0;
+  /* The dialog surface caps the height: title and actions stay visible
+     and only this body scrolls. */
+  min-block-size: 0;
+  max-block-size: none;
+  overscroll-behavior: contain;
+}
 .editor-subtitle { margin: 0 0 1rem; color: var(--mat-sys-on-surface-variant); }
-.loading { display: grid; place-items: center; min-height: 120px; }
+.loading { display: grid; place-items: center; min-block-size: 120px; }
 .editor-summary { display: flex; justify-content: space-between; padding: .75rem 1rem; border-radius: .75rem; margin-bottom: 1rem; background: #fff4e5; }
 .editor-summary.complete { background: #e7f6ee; }
 .component-list { display: grid; gap: .75rem; }
-.component-row { display: grid; grid-template-columns: minmax(260px, 1.5fr) 120px minmax(180px, 1fr) 40px; gap: .5rem; align-items: start; }
-.row-actions { display: flex; gap: .5rem; margin: .75rem 0 1rem; flex-wrap: wrap; }
-.new-instrument { display: grid; grid-template-columns: repeat(2, minmax(180px, 1fr)); gap: .5rem; padding: 1rem; border: 1px solid var(--mat-sys-outline-variant); border-radius: .75rem; }
+
+/* Columns may shrink (minmax with min(100%, …)) so a long fund name never
+   pushes the weight, note or delete button out of the dialog. */
+.component-row {
+  display: grid;
+  grid-template-columns:
+    minmax(min(100%, 15rem), 3fr)
+    minmax(6rem, 1fr)
+    minmax(min(100%, 11rem), 2fr)
+    max-content;
+  gap: .5rem;
+  align-items: start;
+}
+.component-row mat-form-field,
+.new-instrument mat-form-field {
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+
+/* Narrow dialog (small window, phone): fund and note on their own row. */
+@container composition-editor (inline-size < 40rem) {
+  .component-row { grid-template-columns: minmax(0, 1fr) max-content; }
+  .component-row > mat-form-field:first-child,
+  .component-row > .note-field { grid-column: 1 / -1; }
+}
+
+.row-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0 1rem; }
+.new-instrument {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: .5rem;
+  padding: 1rem;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: .75rem;
+}
 .validation-error { color: var(--mat-sys-error); }
 .validation-warning { color: #8a5800; }
 .pending { color: var(--mat-sys-on-surface-variant); }
-@media (max-width: 760px) {
-  .composition-editor { min-width: 0; }
-  .component-row, .new-instrument { grid-template-columns: 1fr; }
-}

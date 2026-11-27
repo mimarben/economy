@@ -8,10 +8,10 @@ import {
   CompositionSummary,
   CompositionUpsert,
   InvestmentComposition
-} from '@investments_models/InstrumentComposition';
+} from '@investments_models/InvestmentComposition';
 
 @Injectable({ providedIn: 'root' })
-export class InstrumentCompositionService {
+export class InvestmentCompositionService {
   constructor(private http: HttpClient) {}
 
   getCurrent(investmentId: number): Observable<ApiResponse<InvestmentComposition[]>> {

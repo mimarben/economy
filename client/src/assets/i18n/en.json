@@ -124,7 +124,7 @@
     "currency": "Currency",
     "isin": "ISIN (optional)"
   },
-  "instrument_compositions": {
+  "investment_compositions": {
     "title": "Portfolio Compositions"
   },
   "investments_dashboard": {
@@ -132,6 +132,7 @@
     "history_chart_label": "Price history for {name}",
     "subtitle": "Performance of your funds, ETFs and stocks by ISIN",
     "refresh": "Refresh",
+    "updated_at": "Last updated",
     "kpi": {
       "total_contributed": "Total contributed",
       "market_value": "Market value",

@@ -51,6 +51,27 @@ def _service(db_session, quotes: dict | None = None) -> tuple[MarketQuoteService
     return MarketQuoteService(db_session, providers=[provider]), provider
 
 
+def _seed_market_quote(db_session, isin: str, last_price: str = "110.0",
+                        prev_close: str = "100.0", source: str = "fake") -> MarketQuote:
+    """Insert a cached quote directly (no provider call)."""
+    row = MarketQuote(
+        isin=isin,
+        symbol=f"SYM-{isin[:4]}",
+        name=f"Fund {isin}",
+        instrument_type="ETF",
+        currency="EUR",
+        last_price=Decimal(last_price),
+        previous_close=Decimal(prev_close),
+        source=source,
+        fetched_at=datetime.utcnow(),
+        quoted_at=datetime.utcnow(),
+        price_type="EOD",
+    )
+    db_session.add(row)
+    db_session.commit()
+    return row
+
+
 def _investment(db_session, isin: str | None, amount: str, when: date) -> Investment:
     investment = Investment(
         description=f"contribution {isin or 'cash'} {when}",
@@ -88,10 +109,22 @@ def _log(
 
 
 class TestGetQuotesCache:
-    def test_first_call_fetches_and_caches(self, db_session):
+    def test_first_call_returns_unavailable_without_fetch(self, db_session):
+        """Without force_refresh the service NEVER calls the provider,
+        returning stale/unavailable data instead."""
         service, provider = _service(db_session, {ISIN_A: _quote(ISIN_A)})
 
         quotes = service.get_quotes([ISIN_A])
+
+        assert provider.calls == [], "no force_refresh → no provider call"
+        assert quotes[0].isin == ISIN_A
+        assert quotes[0].last_price is None
+        assert quotes[0].status == "unavailable"
+
+    def test_force_refresh_fetches_and_caches(self, db_session):
+        service, provider = _service(db_session, {ISIN_A: _quote(ISIN_A)})
+
+        quotes = service.get_quotes([ISIN_A], force_refresh=True)
 
         assert provider.calls == [ISIN_A]
         assert quotes[0].isin == ISIN_A
@@ -107,25 +140,26 @@ class TestGetQuotesCache:
 
     def test_second_call_within_ttl_uses_cache(self, db_session):
         service, provider = _service(db_session, {ISIN_A: _quote(ISIN_A)})
-        service.get_quotes([ISIN_A])
+        service.get_quotes([ISIN_A], force_refresh=True)
         provider.calls.clear()
 
         service.get_quotes([ISIN_A])
 
-        assert provider.calls == [], "fresh cache must not hit the provider"
+        assert provider.calls == [], "cached data must not hit the provider"
 
     def test_force_refresh_bypasses_cache(self, db_session):
         service, provider = _service(db_session, {ISIN_A: _quote(ISIN_A)})
-        service.get_quotes([ISIN_A])
+        service.get_quotes([ISIN_A], force_refresh=True)
         provider.calls.clear()
 
         service.get_quotes([ISIN_A], force_refresh=True)
 
         assert provider.calls == [ISIN_A]
 
-    def test_expired_cache_is_refetched(self, db_session):
+    def test_expired_cache_stays_cached_without_force_refresh(self, db_session):
+        """Even stale cached data is NOT refetched without force_refresh."""
         service, provider = _service(db_session, {ISIN_A: _quote(ISIN_A)})
-        service.get_quotes([ISIN_A])
+        service.get_quotes([ISIN_A], force_refresh=True)
         provider.calls.clear()
         # Age the cached row beyond the TTL
         row = service.repository.get_by_isin(ISIN_A)
@@ -134,7 +168,7 @@ class TestGetQuotesCache:
 
         service.get_quotes([ISIN_A])
 
-        assert provider.calls == [ISIN_A]
+        assert provider.calls == [], "stale cache must NOT trigger a fetch"
 
     def test_isin_normalized_and_deduplicated(self, db_session):
         service, provider = _service(db_session, {ISIN_A: _quote(ISIN_A)})
@@ -142,7 +176,8 @@ class TestGetQuotesCache:
         quotes = service.get_quotes([ISIN_A.lower(), ISIN_A, f" {ISIN_B} "])
 
         assert [q.isin for q in quotes] == [ISIN_A, ISIN_B]
-        assert provider.calls == [ISIN_A, ISIN_B]
+        # Without force_refresh no provider calls happen
+        assert provider.calls == []
 
     def test_provider_failure_reports_unavailable(self, db_session):
         service, provider = _service(db_session, {})  # nothing resolvable
@@ -154,14 +189,14 @@ class TestGetQuotesCache:
 
     def test_provider_failure_keeps_stale_cache(self, db_session):
         service, provider = _service(db_session, {ISIN_A: _quote(ISIN_A)})
-        service.get_quotes([ISIN_A])
+        service.get_quotes([ISIN_A], force_refresh=True)
         provider.quotes = {}  # provider goes dark
         provider.calls.clear()
         row = service.repository.get_by_isin(ISIN_A)
         row.fetched_at = datetime.utcnow() - timedelta(hours=2)
         db_session.commit()
 
-        quotes = service.get_quotes([ISIN_A])
+        quotes = service.get_quotes([ISIN_A], force_refresh=True)
 
         assert provider.calls == [ISIN_A]
         assert quotes[0].status == "stale"
@@ -172,7 +207,7 @@ class TestGetQuotesCache:
         alive = FakeProvider({ISIN_A: _quote(ISIN_A, last="55.0", prev="50.0")})
         service = MarketQuoteService(db_session, providers=[dead, alive])
 
-        quotes = service.get_quotes([ISIN_A])
+        quotes = service.get_quotes([ISIN_A], force_refresh=True)
 
         assert dead.calls == [ISIN_A]
         assert alive.calls == [ISIN_A]
@@ -185,13 +220,14 @@ class TestDashboard:
         _investment(db_session, ISIN_A, "500.00", date(2026, 11, 10))
         _investment(db_session, ISIN_B, "250.00", date(2026, 11, 15))
         _investment(db_session, None, "999.00", date(2026, 11, 16))
-        service, _ = _service(db_session, {
-            ISIN_A: _quote(ISIN_A, last="21.5", prev="21.0"),
-            ISIN_B: _quote(ISIN_B, last="200.0", prev="200.0"),
-        })
+        # Seed cached quotes directly (no provider call needed)
+        _seed_market_quote(db_session, ISIN_A, last_price="21.5", prev_close="21.0")
+        _seed_market_quote(db_session, ISIN_B, last_price="200.0", prev_close="200.0")
+        service, provider = _service(db_session, {})
 
         dashboard = service.get_dashboard()
 
+        assert provider.calls == [], "no provider calls on normal dashboard load"
         assert len(dashboard.entries) == 4
         same_isin = [entry for entry in dashboard.entries if entry.isin == ISIN_A]
         assert len(same_isin) == 2
@@ -219,6 +255,7 @@ class TestDashboard:
         ).scalars().one()
         deleted.deleted_at = datetime.utcnow()
         db_session.commit()
+        _seed_market_quote(db_session, ISIN_A)
         service, _ = _service(db_session, {})
 
         dashboard = service.get_dashboard()
@@ -243,7 +280,8 @@ class TestDashboardPositions:
         investment = _investment(db_session, ISIN_A, "1000.00", date(2026, 11, 1))
         _log(db_session, investment, date(2026, 11, 1), "10", current_value="1000.00")
         _log(db_session, investment, date(2026, 11, 10), "12", current_value="1200.00")
-        service, _ = _service(db_session, {ISIN_A: _quote(ISIN_A, last="110.0", prev="100.0")})
+        _seed_market_quote(db_session, ISIN_A, last_price="110.0", prev_close="100.0")
+        service, _ = _service(db_session, {})
 
         dashboard = service.get_dashboard()
 
@@ -261,7 +299,8 @@ class TestDashboardPositions:
         logged = _investment(db_session, ISIN_A, "1000.00", date(2026, 11, 1))
         _investment(db_session, ISIN_A, "500.00", date(2026, 11, 5))
         _log(db_session, logged, date(2026, 11, 1), "5", current_value="1000.00")
-        service, _ = _service(db_session, {ISIN_A: _quote(ISIN_A, last="110.0", prev="100.0")})
+        _seed_market_quote(db_session, ISIN_A, last_price="110.0", prev_close="100.0")
+        service, _ = _service(db_session, {})
 
         dashboard = service.get_dashboard()
 
@@ -272,7 +311,8 @@ class TestDashboardPositions:
 
     def test_never_logged_is_unknown_not_zero(self, db_session):
         _investment(db_session, ISIN_A, "1000.00", date(2026, 11, 1))
-        service, _ = _service(db_session, {ISIN_A: _quote(ISIN_A)})
+        _seed_market_quote(db_session, ISIN_A)
+        service, _ = _service(db_session, {})
 
         dashboard = service.get_dashboard()
 
@@ -305,7 +345,8 @@ class TestDashboardPositions:
         ).scalars().one()
         log.deleted_at = datetime.utcnow()
         db_session.commit()
-        service, _ = _service(db_session, {ISIN_A: _quote(ISIN_A)})
+        _seed_market_quote(db_session, ISIN_A)
+        service, _ = _service(db_session, {})
 
         dashboard = service.get_dashboard()
 
@@ -316,7 +357,8 @@ class TestDashboardPositions:
         second = _investment(db_session, ISIN_A, "400.00", date(2026, 11, 5))
         _log(db_session, first, date(2026, 11, 1), "6")
         _log(db_session, second, date(2026, 11, 5), "4")
-        service, _ = _service(db_session, {ISIN_A: _quote(ISIN_A, last="110.0", prev="100.0")})
+        _seed_market_quote(db_session, ISIN_A, last_price="110.0", prev_close="100.0")
+        service, _ = _service(db_session, {})
 
         dashboard = service.get_dashboard()
 

@@ -28,8 +28,8 @@ class MarketQuote(TimestampMixin, Base):
     name = Column(String(255), nullable=True)
     instrument_type = Column(String(32), nullable=True)
     currency = Column(String(8), nullable=True)
-    last_price = Column(Numeric(18, 6), nullable=True)
-    previous_close = Column(Numeric(18, 6), nullable=True)
+    last_price = Column(Numeric(18, 8), nullable=True)
+    previous_close = Column(Numeric(18, 8), nullable=True)
     source = Column(String(20), nullable=True)
     fetched_at = Column(DateTime, nullable=False)
     

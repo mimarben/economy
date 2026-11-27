@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, Inject, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialogConfig, MatDialogRef } from '@angular/material/dialog';
 import { TranslateModule } from '@ngx-translate/core';
 import { forkJoin } from 'rxjs';
 
@@ -9,9 +9,9 @@ import { MATERIAL_IMPORTS } from '@app/utils/material.imports';
 import { ToastService } from '@core_services/toast.service';
 import { environment } from '@env/environment';
 import { Instrument } from '@investments_models/Instrument';
-import { CompositionUpsert, InvestmentComposition } from '@investments_models/InstrumentComposition';
+import { CompositionUpsert, InvestmentComposition } from '@investments_models/InvestmentComposition';
 import { InstrumentService } from '@investments_services/instrument.service';
-import { InstrumentCompositionService } from '@investments_services/instrument-composition.service';
+import { InvestmentCompositionService } from '@investments_services/investment-composition.service';
 
 interface CompositionRow {
   component_instrument_id: number | null;
@@ -23,6 +23,14 @@ export interface InvestmentCompositionEditorData {
   investmentId: number;
   investmentName: string;
 }
+
+/** Sizing shared by every place that opens the editor. */
+export const COMPOSITION_EDITOR_DIALOG_CONFIG: MatDialogConfig = {
+  width: 'min(56rem, calc(100dvw - 2rem))',
+  // Angular Material caps every dialog at 560px unless maxWidth is set here.
+  maxWidth: 'calc(100dvw - 2rem)',
+  maxHeight: 'calc(100dvh - 2rem)',
+};
 
 @Component({
   selector: 'app-investment-composition-editor',
@@ -65,7 +73,7 @@ export class InvestmentCompositionEditorComponent {
     @Inject(MAT_DIALOG_DATA) public data: InvestmentCompositionEditorData,
     private dialogRef: MatDialogRef<InvestmentCompositionEditorComponent>,
     private instrumentService: InstrumentService,
-    private compositionService: InstrumentCompositionService,
+    private compositionService: InvestmentCompositionService,
     private toastService: ToastService,
   ) {
     forkJoin({

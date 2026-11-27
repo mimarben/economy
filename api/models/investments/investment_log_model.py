@@ -17,8 +17,8 @@ class InvestmentLog(TimestampMixin, Base):
     id = Column(Integer, primary_key=True, nullable=False, autoincrement=True)
     date = Column(Date, nullable=False)
     current_value = Column(Numeric(12, 2), nullable=True)
-    price_per_unit = Column(Numeric(12, 2))
-    quantity = Column(Numeric(12, 6))
+    price_per_unit = Column(Numeric(18, 8))
+    quantity = Column(Numeric(18, 8))
     action = Column(SQLEnum(ActionEnum), nullable=False)
     note = Column(String)
 

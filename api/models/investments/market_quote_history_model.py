@@ -16,11 +16,20 @@ class MarketQuoteHistory(TimestampMixin, Base):
 
     id = Column(Integer, primary_key=True, nullable=False, autoincrement=True)
     instrument_id = Column(Integer, ForeignKey('instruments.id', ondelete='CASCADE'), nullable=False)
+    # Snapshot captured when an investment log was created/updated. Null for
+    # provider-sourced history (Yahoo/Eulerpool backfills).
+    investment_log_id = Column(
+        Integer,
+        ForeignKey('investments_logs.id', ondelete='CASCADE'),
+        nullable=True,
+        index=True,
+    )
     price = Column(Numeric(18, 10), nullable=False)
     currency = Column(String(8), nullable=True)
     quoted_at = Column(DateTime, nullable=False)  # When the quote was actually valid (EOD/NAV time)
     price_type = Column(String(16), nullable=True)  # 'EOD', 'DELAYED', 'REAL_TIME', 'NAV'
-    source = Column(String(32), nullable=True)  # 'ecb', 'eulerpool', 'yahoo', etc.
+    source = Column(String(32), nullable=True)  # 'ecb', 'eulerpool', 'yahoo', 'log', etc.
 
     # Relationships
     instrument = relationship('Instrument', back_populates='market_quote_history')
+    investment_log = relationship('InvestmentLog')

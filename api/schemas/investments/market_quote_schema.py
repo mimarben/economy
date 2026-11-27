@@ -46,6 +46,13 @@ class MarketQuoteOut(BaseModel):
     change_pct: Optional[Decimal] = None
     source: Optional[str] = None
     fetched_at: Optional[datetime] = None
+    # When the quote was actually valid (EOD/NAV time), not when we retrieved it
+    quoted_at: Optional[datetime] = Field(
+        None, description="When the market quote was actually valid"
+    )
+    price_type: Optional[str] = Field(
+        None, description="EOD | DELAYED | REAL_TIME | NAV"
+    )
     status: str = Field("ok", description="ok | stale | unavailable")
 
 
@@ -109,6 +116,13 @@ class DashboardEntry(BaseModel):
     change_pct: Optional[Decimal] = None
     quote_source: Optional[str] = None
     fetched_at: Optional[datetime] = None
+    # Real quote timestamp (when the price was valid, not when we fetched it)
+    quoted_at: Optional[datetime] = Field(
+        None, description="When the market quote was actually valid (EOD/NAV time)"
+    )
+    price_type: Optional[str] = Field(
+        None, description="EOD | DELAYED | REAL_TIME | NAV"
+    )
     quote_status: str = "unavailable"
     # Composition
     has_composition: bool = False
@@ -160,3 +174,50 @@ class InstrumentSearchResult(BaseModel):
 class InstrumentSearchResponse(BaseModel):
     results: List[InstrumentSearchResult]
     total: int
+
+
+class MarketHistoryPointOut(BaseModel):
+    """One historical price point returned to clients."""
+    instrument_id: int
+    price: Decimal
+    currency: Optional[str] = None
+    quoted_at: datetime
+    price_type: Optional[str] = None
+    source: Optional[str] = None
+    investment_log_id: Optional[int] = None
+
+
+class InvestmentHistoryPoint(BaseModel):
+    """One point of an investment's value or contribution series.
+
+    ``value`` is the portfolio valuation at that date (from the latest log
+    snapshot or market quote * units on that day). ``contributed`` is the
+    cumulative sum of contributions up to that date.
+    """
+    date: DateType
+    value: Optional[Decimal] = None
+    contributed: Decimal = Field(default=Decimal("0"))
+    contributed_value: Optional[Decimal] = Field(
+        None,
+        description="Estimated value from cumulative contributions (DCA basis)",
+    )
+    source: str = Field("manual", description="manual | market | log")  # noqa: A003
+
+
+class InvestmentChildHistory(BaseModel):
+    """History for one child instrument of an investment."""
+    instrument_id: int
+    name: str
+    isin: Optional[str] = None
+    asset_class: Optional[str] = None
+    weight: float = 0.0
+    points: List[MarketHistoryPointOut] = Field(default_factory=list)
+
+
+class InvestmentHistoryResponse(BaseModel):
+    """Full investment history: parent valuation + child instrument series."""
+    investment_id: int
+    name: str
+    currency: Optional[str] = None
+    parent_points: List[InvestmentHistoryPoint] = Field(default_factory=list)
+    children: List[InvestmentChildHistory] = Field(default_factory=list)

@@ -11,6 +11,7 @@ import { environment } from '@env/environment';
 import { ApiResponse } from '@app/models/core/APIResponse';
 import {
   InvestmentsDashboard,
+  InvestmentHistoryResponse,
   MarketHistoryPoint,
   MarketQuote,
   SearchRequest,
@@ -78,6 +79,20 @@ export class MarketQuoteService {
     return this.http.post<ApiResponse<unknown>>(
       `${environment.apiUrl}/investments/${investmentId}/sync-valuation`,
       {}
+    );
+  }
+
+  getInvestmentHistory(
+    investmentId: number,
+    start?: string,
+    end?: string,
+  ): Observable<ApiResponse<InvestmentHistoryResponse>> {
+    let params = new HttpParams();
+    if (start) params = params.set('start', start);
+    if (end) params = params.set('end', end);
+    return this.http.get<ApiResponse<InvestmentHistoryResponse>>(
+      `${environment.apiUrl}/investments/${investmentId}/history`,
+      { params }
     );
   }
 

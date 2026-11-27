@@ -30,6 +30,12 @@
   align-items: center;
 }
 
+.last-updated-hint {
+  font-size: 0.8rem;
+  color: var(--text-secondary, #666);
+  white-space: nowrap;
+}
+
 /* KPI cards, same visual language as the home page */
 .kpi-grid {
   display: grid;

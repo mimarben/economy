@@ -17,7 +17,7 @@ class Investment(TimestampMixin, Base):
     description = Column(String, nullable=False)
     date = Column(Date, nullable=False)
     currency = Column(SQLEnum(CurrencyEnum), nullable=False)
-    amount = Column(Numeric(12, 2), nullable=False)
+    amount = Column(Numeric(18, 8), nullable=False)
     dedup_hash = Column(String(64), nullable=False, index=True)
     isin = Column(String(12), nullable=True, index=True)  # legacy field, dual-write transition
     

@@ -21,4 +21,7 @@ export interface InvestmentLogBase {
   action: ActionEnum;
   note: Note;
   investment_id: InvestmentId;
+  invested_amount?: number | null;
+  origin?: string | null;
+  currency?: string | null;
 }

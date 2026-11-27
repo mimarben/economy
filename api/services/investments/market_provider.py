@@ -24,6 +24,7 @@ class ProviderQuote:
     last_price: Optional[Decimal]
     previous_close: Optional[Decimal]
     quoted_at: Optional[datetime] = None  # when the quote itself was valid (EOD/NAV time)
+    price_type: Optional[str] = None  # EOD | DELAYED | REAL_TIME | NAV
     source: str = ""
 
 

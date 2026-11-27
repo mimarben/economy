@@ -30,6 +30,3 @@ export interface CompositionSummary {
   is_complete: boolean;
   components: number;
 }
-
-// Backward-compatible exported name for existing imports.
-export type InstrumentComposition = InvestmentComposition;

@@ -70,6 +70,19 @@ export class InvestmentsLogComponent implements OnInit {
         this.columns = baseCols.map((col) => {
           if (col.key === 'investment_id') return { ...col, formatter: (v: number) => this.investmentMap[v] ?? String(v) };
           if (col.key === 'date') return { ...col, formatter: (v: string) => this.utilsService.formatDateShortStr(v) };
+          // Campos numéricos con posible precisión cripto
+          if (col.key === 'quantity') {
+            return {
+              ...col,
+              formatter: (v: number) => v != null ? v.toFixed(8).replace(/0+$/, '').replace(/\.$/, '') : '—',
+            };
+          }
+          if (col.key === 'price_per_unit') {
+            return {
+              ...col,
+              formatter: (v: number) => v != null ? v.toFixed(8).replace(/0+$/, '').replace(/\.$/, '') : '—',
+            };
+          }
           return col;
         });
 
@@ -157,7 +170,24 @@ export class InvestmentsLogComponent implements OnInit {
     });
   }
 
-  applyFilter(event: Event) {
-    this.filterValue = (event.target as HTMLInputElement).value.trim().toLowerCase();
-  }
+  /** Predicate de filtro que busca en TODOS los campos,
+   * incluyendo el nombre resuelto del investment. */
+  logFilterPredicate = (log: InvestmentLog, filter: string): boolean => {
+    const fields = [
+      log.id?.toString(),
+      log.investment_id?.toString(),
+      this.investmentMap[log.investment_id!],
+      log.date,
+      log.action,
+      log.quantity?.toString(),
+      log.price_per_unit?.toString(),
+      log.current_value?.toString(),
+      log.invested_amount?.toString(),
+      log.origin,
+      log.currency,
+      log.note,
+    ];
+    const lower = filter.toLowerCase();
+    return fields.some(f => f && f.toLowerCase().includes(lower));
+  };
 }

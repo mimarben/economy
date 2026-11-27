@@ -16,7 +16,10 @@ import { AccountBase as Account } from '@finance_models/AccountBase';
 import { InvestmentCategoryBase as InvestmentCategory } from '@investments_models/InvestmentCategoryBase';
 import { MetaService } from '@core_services/meta.service';
 import { UtilsService } from '@app/utils/utils.service';
-import { InvestmentCompositionEditorComponent } from './investment-composition-editor/investment-composition-editor.component';
+import {
+  COMPOSITION_EDITOR_DIALOG_CONFIG,
+  InvestmentCompositionEditorComponent,
+} from './investment-composition-editor/investment-composition-editor.component';
 import { InstrumentService } from '@investments_services/instrument.service';
 import { Instrument } from '@investments_models/Instrument';
 
@@ -89,6 +92,17 @@ export class InvestmentsComponent implements OnInit {
           if (col.key === 'account_id') return { ...col, formatter: (v: number) => this.accountMap[v] ?? String(v) };
           if (col.key === 'category_id') return { ...col, formatter: (v: number) => this.categoryMap[v] ?? String(v) };
           if (col.key === 'date') return { ...col, formatter: (v: string) => this.utilsService.formatDateLong(v) };
+          if (col.key === 'amount') return {
+            ...col,
+            formatter: (v: number, row: any) => {
+              if (v == null) return '—';
+              const cur = row?.currency || 'EUR';
+              if (['BTC', 'ETH', 'USDC', 'DOGE', 'LTC', 'XRP', 'XLM', 'ADA', 'DOT', 'SOL', 'SHIB', 'TRX'].includes(cur)) {
+                return `${v.toFixed(8).replace(/0+$/, '').replace(/\.$/, '')} ${cur}`;
+              }
+              return `${v.toFixed(2)} €`;
+            },
+          };
           return col;
         });
 
@@ -117,8 +131,7 @@ export class InvestmentsComponent implements OnInit {
         investmentId: investment.id,
         investmentName: investment.description,
       },
-      width: 'min(900px, 95vw)',
-      maxHeight: '90vh',
+      ...COMPOSITION_EDITOR_DIALOG_CONFIG,
     });
   }
 

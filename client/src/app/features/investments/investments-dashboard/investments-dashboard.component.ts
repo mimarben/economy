@@ -26,10 +26,15 @@ import {
   SearchResponse,
   UnquotedEntry,
   CompositionItem,
-  MarketHistoryPoint
+  MarketHistoryPoint,
+  InvestmentHistoryResponse,
+  InvestmentHistoryPoint as HistoryPoint
 } from '@investments_models/MarketQuotes';
 import { MarketQuoteService } from '@investments_services/market-quote.service';
-import { InvestmentCompositionEditorComponent } from '../investment-composition-editor/investment-composition-editor.component';
+import {
+  COMPOSITION_EDITOR_DIALOG_CONFIG,
+  InvestmentCompositionEditorComponent,
+} from '../investment-composition-editor/investment-composition-editor.component';
 
 // Colores por categoría definidos una vez como tokens y reutilizados en tabla, filtros, badges y gráficos
 export const CATEGORY_COLORS: Record<AssetClass, { background: string; color: string; border: string }> = {
@@ -96,7 +101,11 @@ export class InvestmentsDashboardComponent implements OnInit {
   entries = computed<DashboardEntry[]>(() => this.dashboard()?.entries ?? []);
 
   // Posiciones sin ISIN (carteras gestionadas, cripto): valoración manual
-  unquotedEntries = computed<UnquotedEntry[]>(() => []);
+  unquotedEntries = computed<UnquotedEntry[]>(() => {
+    const data = this.dashboard();
+    if (!data || !data.unquoted_entries) return [];
+    return data.unquoted_entries;
+  });
   hasUnquoted = computed(() => this.unquotedEntries().length > 0);
 
   readonly unquotedColumns = ['expand', 'name', 'units', 'value', 'cost', 'pl', 'currency', 'updated'];
@@ -305,25 +314,74 @@ export class InvestmentsDashboardComponent implements OnInit {
     return labels[category] || category;
   }
 
+  // Monedas no ISO 4217 (todas las cripto) — formatear con precisión completa
+  private static readonly CRYPTO_CURRENCIES = new Set([
+    'BTC', 'ETH', 'USDC', 'DOGE', 'LTC', 'XRP', 'XLM',
+    'ADA', 'DOT', 'SOL', 'SHIB', 'TRX',
+  ]);
+
   // Formatear moneda con el símbolo correcto
   formatCurrency(value: number | null | undefined, currency: string | null | undefined): string {
     if (value === null || value === undefined) {
       return '—';
     }
-    // Usar el símbolo real de la moneda
+    const cur = currency || 'EUR';
+
+    // Cripto: mostrar hasta 8 decimales (sin ceros a la derecha)
+    if (InvestmentsDashboardComponent.CRYPTO_CURRENCIES.has(cur)) {
+      return `${InvestmentsDashboardComponent.formatCrypto(value)} ${cur}`;
+    }
+
+    // Fiat (EUR/USD/JPY…): usar Intl.NumberFormat estándar
     try {
       const formatter = new Intl.NumberFormat('es-ES', {
         style: 'currency',
-        currency: currency || 'EUR',
+        currency: cur,
         minimumFractionDigits: 2,
-        maximumFractionDigits: 2
+        maximumFractionDigits: 2,
       });
       return formatter.format(value);
     } catch {
       // Fallback si la moneda no es válida
-      const symbol = currency === 'EUR' ? '€' : currency || '';
+      const symbol = cur === 'EUR' ? '€' : cur;
       return `${value.toFixed(2)} ${symbol}`;
     }
+  }
+
+  /**
+   * Mostrar hasta 8 decimales para cripto, eliminando ceros a la derecha
+   * pero manteniendo al menos 2 decimales significativos.
+   * Ej: 0.30329060 → "0.3032906" | 0.30000000 → "0.3" | 0.00005600 → "0.000056"
+   */
+  private static formatCrypto(value: number): string {
+    // Convertir a string con 8 decimales fijos y luego limpiar ceros sobrantes
+    let s = value.toFixed(8);
+    // Quitar ceros a la derecha (pero mantener al menos 1 decimal)
+    s = s.replace(/0+$/, '');
+    // Si solo queda el punto (ej: "0.") → mostrar "0"
+    if (s.endsWith('.')) s = s.slice(0, -1);
+    return s;
+  }
+
+  /** Formatear cantidad (units): hasta 8 decimales para cripto, natural para fiat */
+  formatUnits(value: number | null | undefined, currency: string | null | undefined): string {
+    if (value === null || value === undefined) return '—';
+    const cur = currency || 'EUR';
+    if (InvestmentsDashboardComponent.CRYPTO_CURRENCIES.has(cur)) {
+      return InvestmentsDashboardComponent.formatCrypto(value);
+    }
+    // Fiat: mantissa natural sin trailing zeros
+    return String(value);
+  }
+
+  /** Formatear precio: hasta 8 decimales para cripto, 2 para fiat */
+  formatPrice(value: number | null | undefined, currency: string | null | undefined): string {
+    if (value === null || value === undefined) return '—';
+    const cur = currency || 'EUR';
+    if (InvestmentsDashboardComponent.CRYPTO_CURRENCIES.has(cur)) {
+      return InvestmentsDashboardComponent.formatCrypto(value);
+    }
+    return value.toFixed(2);
   }
 
   formatPercentage(value: number | null | undefined): string {
@@ -408,6 +466,100 @@ export class InvestmentsDashboardComponent implements OnInit {
     this.showSnackbar(`Selecciona uno de los ${results.length} resultados encontrados`);
   }
 
+  // Cargar gráfico de evolución del investment (padre + hijos)
+  loadInvestmentHistory(entry: DashboardEntry): void {
+    const end = new Date().toISOString().slice(0, 10);
+    const start = new Date(Date.now() - 5 * 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    this.marketQuoteService.getInvestmentHistory(entry.investment_id, start, end).subscribe({
+      next: response => {
+        this.setInvestmentChart(entry.investment_id, response.response);
+        this.showSnackbar('Gráfico de evolución cargado');
+      },
+      error: () => this.showSnackbar('No se pudo cargar la evolución histórica'),
+    });
+  }
+
+  // Construir gráfico con valor vs aportado para el investment y un dataset por hijo
+  private setInvestmentChart(investmentId: number, history: InvestmentHistoryResponse): void {
+    const parent = history.parent_points;
+    if (!parent || parent.length === 0) return;
+
+    const labels = parent.map(p => p.date.slice(0, 7)); // monthly labels
+    const valueData = parent.map(p => Number(p.value ?? null));
+    const contributedData = parent.map(p => Number(p.contributed));
+
+    const datasets: ChartConfiguration<'line'>['data']['datasets'] = [];
+
+    // Parent value line
+    datasets.push({
+      label: `${history.name} - Valor`,
+      data: valueData,
+      borderColor: '#3f51b5',
+      backgroundColor: 'rgba(63, 81, 181, 0.1)',
+      fill: false,
+      tension: 0.25,
+      pointRadius: 3,
+    });
+
+    // Contributed (cost basis) line
+    datasets.push({
+      label: `${history.name} - Aportado`,
+      data: contributedData,
+      borderColor: '#9e9e9e',
+      backgroundColor: 'transparent',
+      borderDash: [5, 5],
+      fill: false,
+      tension: 0,
+      pointRadius: 2,
+    });
+
+    // Child instrument lines (price, normalized or raw)
+    const colorPalette = ['#e53935', '#43a047', '#fb8c00', '#7e57c2', '#00897b', '#546e7a', '#f4511e'];
+    history.children.forEach((child, idx) => {
+      if (!child.points || child.points.length < 2) return;
+      const childLabels = child.points.map(p => p.quoted_at.slice(0, 10));
+      const childData = child.points.map(p => Number(p.price));
+      const color = colorPalette[idx % colorPalette.length];
+      datasets.push({
+        label: `${child.name} (${child.weight}%)`,
+        data: childData,
+        borderColor: color,
+        backgroundColor: 'transparent',
+        fill: false,
+        tension: 0.2,
+        pointRadius: 1,
+        yAxisID: 'y1',
+      });
+    });
+
+    const chart: ChartConfiguration<'line'> = {
+      type: 'line',
+      data: { labels, datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: true, position: 'bottom' },
+          title: { display: true, text: `Evolución: ${history.name}` },
+        },
+        scales: {
+          y: {
+            beginAtZero: false,
+            position: 'left',
+            title: { display: true, text: 'Valor (EUR)' },
+          },
+          y1: {
+            beginAtZero: false,
+            position: 'right',
+            title: { display: true, text: 'Precio hijo' },
+            grid: { display: false },
+          },
+        },
+      },
+    };
+    this.historyCharts.update(charts => ({ ...charts, [investmentId]: chart }));
+  }
+
   // Navegar al detalle del instrumento
   navigateToInstrumentDetail(entry: DashboardEntry): void {
     if (!entry.instrument_id) {
@@ -450,8 +602,7 @@ export class InvestmentsDashboardComponent implements OnInit {
         investmentId: entry.investment_id,
         investmentName: entry.name,
       },
-      width: 'min(900px, 95vw)',
-      maxHeight: '90vh',
+      ...COMPOSITION_EDITOR_DIALOG_CONFIG,
     }).afterClosed().subscribe(changed => {
       if (changed) this.load();
     });

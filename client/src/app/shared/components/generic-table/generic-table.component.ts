@@ -46,6 +46,12 @@ export class GenericTableComponent<T> implements OnChanges {
   @Input() scrollable = false;
   @Input() scrollHeight = '480px';
   @Input() tableClass = '';
+  /**
+   * Custom filter predicate.
+   * When set, it overrides the default MatTableDataSource.filterPredicate.
+   * (row: T, filter: string) => boolean
+   */
+  @Input() filterPredicate: ((row: T, filter: string) => boolean) | null = null;
 
   @Output() edit = new EventEmitter<T>();
   @Output() add = new EventEmitter<void>();
@@ -53,6 +59,7 @@ export class GenericTableComponent<T> implements OnChanges {
   @Output() duplicate = new EventEmitter<T>();
   @Output() composition = new EventEmitter<T>();
   @Output() refresh = new EventEmitter<void>();
+  @Output() filterChanged = new EventEmitter<string>();
 
   dataSource = new MatTableDataSource<T>([]);
 
@@ -67,6 +74,9 @@ export class GenericTableComponent<T> implements OnChanges {
   }
 
   ngOnChanges(changes: SimpleChanges): void {
+    if (changes['filterPredicate'] && this.filterPredicate) {
+      this.dataSource.filterPredicate = this.filterPredicate;
+    }
     if (changes['data']) {
       this.dataSource.data = this.data;
     }
@@ -77,8 +87,9 @@ export class GenericTableComponent<T> implements OnChanges {
   }
 
   applyFilter(event: Event): void {
-    const filterValue = (event.target as HTMLInputElement).value;
-    this.dataSource.filter = filterValue.trim().toLowerCase();
+    const filterValue = (event.target as HTMLInputElement).value.trim().toLowerCase();
+    this.dataSource.filter = filterValue;
+    this.filterChanged.emit(filterValue);
   }
 
   onEdit(row: T): void {

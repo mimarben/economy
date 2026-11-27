@@ -20,10 +20,8 @@ class InvestmentBase(BaseModel):
     dedup_hash: str = Field(..., min_length=64, max_length=64)
     isin: Optional[str] = Field(
         None,
-        min_length=12,
-        max_length=12,
-        pattern=ISIN_PATTERN,
-        description="ISIN of the fund/ETF/stock this investment tracks (optional)",
+        max_length=20,
+        description="ISIN (or ticker for crypto) — identifies the tracked asset (optional)",
     )
     account_id: int = Field(..., gt=0, json_schema_extra={"ui_type": "select", "relation": "account"})
     category_id: int = Field(..., gt=0, json_schema_extra={"ui_type": "select", "relation": "investment-category"})
@@ -77,7 +75,7 @@ class InvestmentUpdate(BaseModel):
     currency: Optional[CurrencyEnum] = Field(None)
     amount: Optional[Decimal] = Field(None, gt=0)
     dedup_hash: Optional[str] = Field(None, min_length=64, max_length=64)
-    isin: Optional[str] = Field(None, min_length=12, max_length=12, pattern=ISIN_PATTERN)
+    isin: Optional[str] = Field(None, max_length=20)
     account_id: Optional[int] = Field(None, gt=0)
     category_id: Optional[int] = Field(None, gt=0)
     instrument_id: Optional[int] = Field(None, gt=0)

@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field, field_validator
 from models.core.enums import CurrencyEnum
 from models.investments.instrument_model import AssetClassEnum
 from schemas.core.audit_schema import AuditFields
-from schemas.investments.investment_schema import ISIN_PATTERN
+
 
 
 def _normalize_isin(value: object) -> object:
@@ -27,14 +27,12 @@ class InstrumentBase(BaseModel):
         None, gt=0, description="Optional reference to investments_categories",
         json_schema_extra={"ui_type": "select", "relation": "investment-category"},
     )
-    instrument_type: Optional[str] = Field(None, max_length=32)
+    instrument_type: Optional[str] = Field(None, max_length=32, json_schema_extra={"deprecated": True})
     currency: CurrencyEnum
     isin: Optional[str] = Field(
         None,
-        min_length=12,
-        max_length=12,
-        pattern=ISIN_PATTERN,
-        description="ISIN of the fund/ETF (unique among active instruments)",
+        max_length=20,
+        description="ISIN (or ticker for crypto) — unique among active instruments, nullable for managed portfolios",
     )
     is_active: Optional[bool] = True
 
@@ -65,14 +63,12 @@ class InstrumentUpdate(BaseModel):
     issuer: Optional[str] = Field(None, max_length=255)
     asset_class: Optional[AssetClassEnum] = None
     category_id: Optional[int] = Field(None, gt=0, description="Reference to investments_categories")
-    instrument_type: Optional[str] = Field(None, max_length=32)
+    instrument_type: Optional[str] = Field(None, max_length=32, json_schema_extra={"deprecated": True})
     currency: Optional[CurrencyEnum] = None
     isin: Optional[str] = Field(
         None,
-        min_length=12,
-        max_length=12,
-        pattern=ISIN_PATTERN,
-        description="ISIN of the fund/ETF (unique among active instruments)",
+        max_length=20,
+        description="ISIN (or ticker for crypto) — unique among active instruments, nullable for managed portfolios",
     )
     is_active: Optional[bool] = None
 

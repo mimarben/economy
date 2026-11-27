@@ -1,5 +1,6 @@
 """Repository for the market-quote cache and append-only history."""
-from datetime import datetime
+from datetime import date as DateType, datetime
+from decimal import Decimal
 from typing import Iterable, List, Optional
 
 from sqlalchemy import select
@@ -66,27 +67,98 @@ class MarketQuoteRepository(BaseRepository[MarketQuote]):
     def _append_history(self, quote: MarketQuote) -> None:
         if quote.instrument_id is None:
             return
-        quoted_at = quote.quoted_at or datetime.utcnow()
-        duplicate = self.db.execute(
-            select(MarketQuoteHistory).where(
-                MarketQuoteHistory.instrument_id == quote.instrument_id,
-                MarketQuoteHistory.quoted_at == quoted_at,
-                MarketQuoteHistory.source == quote.source,
-                MarketQuoteHistory.price_type == quote.price_type,
-                MarketQuoteHistory.currency == quote.currency,
-            )
-        ).scalars().one_or_none()
-        if duplicate is not None:
-            return
-        self.db.add(MarketQuoteHistory(
+        self.add_history_point(
             instrument_id=quote.instrument_id,
             price=quote.last_price,
-            quoted_at=quoted_at,
+            quoted_at=quote.quoted_at or datetime.utcnow(),
             price_type=quote.price_type,
             source=quote.source,
             currency=quote.currency,
-        ))
+        )
+
+    def add_history_point(
+        self,
+        *,
+        instrument_id: int,
+        price: Optional[Decimal],
+        quoted_at: datetime,
+        price_type: Optional[str] = None,
+        source: Optional[str] = None,
+        currency: Optional[str] = None,
+        investment_log_id: Optional[int] = None,
+    ) -> Optional[MarketQuoteHistory]:
+        """Insert one history point, deduplicating the same quote.
+
+        The NULL-safe unique index lives in the migration; this check keeps
+        SQLite tests and concurrent-friendly code paths consistent.
+        """
+        if price is None:
+            return None
+        duplicate = self.db.execute(
+            select(MarketQuoteHistory).where(
+                MarketQuoteHistory.instrument_id == instrument_id,
+                MarketQuoteHistory.quoted_at == quoted_at,
+                MarketQuoteHistory.source == source,
+                MarketQuoteHistory.price_type == price_type,
+                MarketQuoteHistory.currency == currency,
+            )
+        ).scalars().one_or_none()
+        if duplicate is not None:
+            if investment_log_id is not None and duplicate.investment_log_id is None:
+                duplicate.investment_log_id = investment_log_id
+                self.db.flush()
+            return duplicate
+        row = MarketQuoteHistory(
+            instrument_id=instrument_id,
+            investment_log_id=investment_log_id,
+            price=price,
+            quoted_at=quoted_at,
+            price_type=price_type,
+            source=source,
+            currency=currency,
+        )
+        self.db.add(row)
         self.db.flush()
+        return row
+
+    def get_history_for_instruments(
+        self,
+        instrument_ids: Iterable[int],
+        start: DateType,
+        end: DateType,
+    ) -> List[MarketQuoteHistory]:
+        values = list(instrument_ids)
+        if not values:
+            return []
+        return list(self.db.execute(
+            select(MarketQuoteHistory)
+            .where(
+                MarketQuoteHistory.instrument_id.in_(values),
+                MarketQuoteHistory.quoted_at >= datetime.combine(start, datetime.min.time()),
+                MarketQuoteHistory.quoted_at <= datetime.combine(end, datetime.max.time()),
+                MarketQuoteHistory.deleted_at.is_(None),
+            )
+            .order_by(
+                MarketQuoteHistory.instrument_id,
+                MarketQuoteHistory.quoted_at,
+                MarketQuoteHistory.id,
+            )
+        ).scalars())
+
+    def delete_history_for_log(self, investment_log_id: int) -> int:
+        """Soft-delete every snapshot captured for one investment log."""
+        rows = self.db.execute(
+            select(MarketQuoteHistory).where(
+                MarketQuoteHistory.investment_log_id == investment_log_id,
+                MarketQuoteHistory.deleted_at.is_(None),
+            )
+        ).scalars().all()
+        now = datetime.utcnow()
+        for row in rows:
+            row.deleted_at = now
+        if rows:
+            self.db.flush()
+        return len(rows)
 
     @staticmethod
     def infer_asset_class(instrument_type: Optional[str]) -> str:

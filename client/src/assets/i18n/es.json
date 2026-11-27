@@ -124,7 +124,7 @@
     "currency": "Divisa",
     "isin": "ISIN (opcional)"
   },
-  "instrument_compositions": {
+  "investment_compositions": {
     "title": "Composiciones de Cartera"
   },
   "investments_dashboard": {
@@ -132,6 +132,7 @@
     "history_chart_label": "Historial de precios de {name}",
     "subtitle": "Evolución de fondos, ETFs y acciones por ISIN",
     "refresh": "Actualizar",
+    "updated_at": "Últ. actualización",
     "kpi": {
       "total_contributed": "Total aportado",
       "market_value": "Valor de mercado",

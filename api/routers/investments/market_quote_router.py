@@ -13,7 +13,7 @@ from services.investments.eulerpool_market_provider import EulerpoolMarketProvid
 from db.database import get_db
 from services.core.response_service import Response
 from utils.i18n import _
-from services.auth.auth_dependencies import get_current_user_id
+from services.auth.auth_dependencies import get_current_user_id, get_current_user_role
 
 router = APIRouter()
 name = "market"
@@ -28,15 +28,16 @@ def _get_service(db: Session) -> MarketQuoteService:
 
 def _parse_isins(raw: str) -> List[str]:
     isins = [part.strip().upper() for part in raw.split(",") if part.strip()]
+    # Accept real ISINs (12 chars) and short identifiers (BTC, ETH, etc.)
     for isin in isins:
-        if len(isin) != 12 or not _ISIN_RE.match(isin):
+        if len(isin) > 20:
             raise ValueError(f"INVALID_ISIN: {isin}")
     return isins
 
 
 @router.get("/market/quotes")
 def get_quotes(
-    isins: str = Query(..., min_length=12, description="Comma-separated ISINs"),
+    isins: str = Query(..., min_length=1, description="Comma-separated ISINs or tickers"),
     refresh: bool = Query(False, description="Bypass the cache TTL"),
     db: Session = Depends(get_db),
 ):
@@ -60,11 +61,13 @@ def get_dashboard(
     refresh: bool = Query(False, description="Bypass the quote cache TTL"),
     db: Session = Depends(get_db),
     user_id: Optional[int] = Depends(get_current_user_id),
+    user_role: str = Depends(get_current_user_role),
 ):
     try:
         service = _get_service(db)
-        # Admin (role=admin) sees everything, regular users see only their accounts
-        result = service.get_dashboard(force_refresh=refresh, user_id=user_id)
+        # Admin sees all accounts; regular users see only their own
+        effective_user_id = None if user_role == "administrator" else user_id
+        result = service.get_dashboard(force_refresh=refresh, user_id=effective_user_id)
         return Response.ok_data(result.model_dump(), _("INVESTMENTS_DASHBOARD"), 200, name)
     except Exception as e:
         return Response.error(_("MARKET_DATA_ERROR"), str(e), 500, name)
@@ -122,6 +125,26 @@ def get_history(
         ], _("MARKET_HISTORY_LIST"), 200, name)
     except ValueError as error:
         return Response.error(_("VALIDATION_ERROR"), str(error), 400, name)
+
+
+@router.get("/investments/{investment_id:int}/history")
+def get_investment_history(
+    investment_id: int,
+    start: Optional[date] = Query(None, description="Start date (ISO format)"),
+    end: Optional[date] = Query(None, description="End date (ISO format)"),
+    db: Session = Depends(get_db),
+):
+    """Investment evolution: parent value/contributed series + child quotes."""
+    try:
+        service = _get_service(db)
+        result = service.get_investment_history(investment_id, start, end)
+        return Response.ok_data(
+            result.model_dump(), _("INVESTMENT_HISTORY"), 200, name
+        )
+    except ValueError as error:
+        return Response.error(_("VALIDATION_ERROR"), str(error), 400, name)
+    except Exception as error:
+        return Response.error(_("MARKET_DATA_ERROR"), str(error), 500, name)
 
 
 @router.post("/investments/{investment_id:int}/sync-valuation")

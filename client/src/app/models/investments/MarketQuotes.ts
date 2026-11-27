@@ -57,6 +57,10 @@ export interface MarketQuote {
   change_pct?: number | null;
   source?: string | null;
   fetched_at?: string | null;
+  /** When the market quote was actually valid (EOD/NAV time). */
+  quoted_at?: string | null;
+  /** EOD | DELAYED | REAL_TIME | NAV */
+  price_type?: string | null;
   status: QuoteStatus;
 }
 
@@ -90,7 +94,11 @@ export interface DashboardEntry extends Omit<MarketQuote, 'status'> {
   quote_status: QuoteStatus;
   position_status?: PositionStatus;
   last_log_date?: string | null;
+  /** When the market quote was actually valid (EOD/NAV time). */
+  quoted_at?: string | null;
+  /** EOD | DELAYED | REAL_TIME | NAV */
   price_type?: PriceType | null;
+  /** Backward-compat alias for source */
   last_quote_source?: string | null;
   has_composition?: boolean;
 }
@@ -138,6 +146,35 @@ export interface InvestmentsDashboard {
     valued_count: number;
   }>;
   generated_at: string;
+}
+
+/**
+ * Investment history types: parent value/contributed series + child instrument series.
+ */
+
+export interface InvestmentHistoryPoint {
+  date: string;
+  value?: number | null;
+  contributed: number;
+  contributed_value?: number | null;
+  source: 'manual' | 'market' | 'log';
+}
+
+export interface InvestmentChildHistory {
+  instrument_id: number;
+  name: string;
+  isin?: string | null;
+  asset_class?: string | null;
+  weight: number;
+  points: MarketHistoryPoint[];
+}
+
+export interface InvestmentHistoryResponse {
+  investment_id: number;
+  name: string;
+  currency?: string | null;
+  parent_points: InvestmentHistoryPoint[];
+  children: InvestmentChildHistory[];
 }
 
 /**

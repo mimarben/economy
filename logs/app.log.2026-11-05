@@ -1,0 +1,20 @@
+[2026-11-05 14:56:55,498] ERROR in default_error_source: Error: The request contains invalid or missing values.
+[2026-11-05 14:56:55,499] ERROR in default_error_source: Error: The request could not be completed because of a database error.
+[2026-11-05 14:56:55,499] ERROR in default_error_source: Error: La solicitud contiene valores no válidos o faltantes.
+[2026-11-05 14:56:55,499] ERROR in default_error_source: Error: No se pudo completar la solicitud por un error de base de datos.
+[2026-11-05 14:57:29,958] INFO in database: Database URL: postgresql+psycopg2://miguel:tu_password@localhost:5432/economy
+[2026-11-05 14:57:29,958] INFO in database: Database Engine: postgres
+[2026-11-05 14:57:30,153] ERROR in main: Error: A bearer token is required.
+[2026-11-05 14:57:30,153] ERROR in main: Error: The request contains invalid or missing values.
+[2026-11-05 14:57:30,154] ERROR in main: Unhandled exception
+NoneType: None
+[2026-11-05 14:57:30,154] ERROR in main: Error: An internal error occurred. Please try again later.
+[2026-11-05 14:57:30,154] ERROR in main: Error: Se requiere un token bearer.
+[2026-11-05 14:57:30,154] ERROR in main: Error: La solicitud contiene valores no válidos o faltantes.
+[2026-11-05 14:57:30,154] ERROR in main: Unhandled exception
+NoneType: None
+[2026-11-05 14:57:30,154] ERROR in main: Error: Se produjo un error interno. Inténtalo de nuevo más tarde.
+[2026-11-05 15:19:08,600] INFO in database: Database URL: postgresql+psycopg2://miguel:tu_password@localhost:5432/economy
+[2026-11-05 15:19:08,600] INFO in database: Database Engine: postgres
+[2026-11-05 15:19:08,749] ERROR in main: Error: A bearer token is required.
+[2026-11-05 15:19:08,749] ERROR in main: Error: Se requiere un token bearer.

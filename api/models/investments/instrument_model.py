@@ -42,7 +42,7 @@ class Instrument(TimestampMixin, Base):
     currency = Column(SQLEnum(CurrencyEnum), nullable=False)
     # ISIN of the product (funds are identified by ISIN). Nullable: managed
     # portfolios and pending components may have no ISIN yet.
-    isin = Column(String(12), nullable=True)
+    isin = Column(String(20), nullable=True)
     is_active = Column(Boolean, default=True, nullable=False)
 
     # Relationships

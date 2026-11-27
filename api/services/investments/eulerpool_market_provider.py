@@ -88,6 +88,11 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
         asset_class: Optional[str] = None,
     ) -> Optional[ProviderQuote]:
         """Fetch the latest documented price for one instrument identifier."""
+        # For BTC, ETH etc. we need the EUR pair so the dashboard prices in EUR
+        isin_upper = isin.upper()
+        currency_pair = self._currency_for_identifier(isin_upper)
+        identifier = currency_pair or isin_upper
+
         endpoints = self._quote_endpoints(asset_class)
         if not endpoints:
             logger.info(
@@ -98,7 +103,7 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
             window_start = _to_epoch_ms(datetime.now(timezone.utc) - timedelta(days=10))
             window_end = _to_epoch_ms(datetime.now(timezone.utc))
             url = self._append_params(
-                self._build_url(endpoint, identifier=isin.upper()),
+                self._build_url(endpoint, identifier=identifier),
                 {"startdate": str(window_start), "enddate": str(window_end)},
             )
             payload = self._get_json(url)
@@ -106,7 +111,7 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
             if len(points) >= 1:
                 last = points[-1]
                 previous = points[-2].price if len(points) >= 2 else None
-                profile = self._resolve_profile(isin, asset_class)
+                profile = self._resolve_profile(identifier, asset_class)
                 return ProviderQuote(
                     isin=isin,
                     symbol=profile.ticker if profile else known_symbol,
@@ -116,13 +121,14 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
                     last_price=last.price,
                     previous_close=previous,
                     quoted_at=last.quoted_at,
+                    price_type=last.price_type or "EOD",
                     source=self.source_name,
                 )
             inline_quote = parse_inline_quote(payload)
             if inline_quote is not None:
                 return inline_quote
 
-        profile = self._resolve_profile(isin, asset_class)
+        profile = self._resolve_profile(identifier, asset_class)
         if profile is not None:
             profile_quote = self._quote_from_profile(profile)
             if profile_quote is not None:
@@ -256,6 +262,20 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
         return ()
 
     @staticmethod
+    def _currency_for_identifier(identifier: str) -> Optional[str]:
+        """Return the target currency override for known identifiers.
+        
+        Crypto identifiers like 'BTC' return prices in USD from the equity
+        endpoint but the dashboard expects EUR. For crypto assets we look up
+        the EUR pair when available.
+        """
+        crypto_eur_pairs = {
+            "BTC": "BTC-EUR",
+            "ETH": "ETH-EUR",
+        }
+        return crypto_eur_pairs.get(identifier.upper())
+
+    @staticmethod
     def _profile_endpoint(asset_class: Optional[str]) -> Optional[str]:
         endpoints = {
             "ETF": _ETF_PROFILE_ENDPOINT,
@@ -280,6 +300,7 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
             last_price=profile.last_price,
             previous_close=None,
             quoted_at=datetime.utcnow(),
+            price_type="EOD",
             source="eulerpool",
         )
 
@@ -386,6 +407,7 @@ def parse_inline_quote(payload: Any) -> Optional[ProviderQuote]:
             payload.get("previousClose") or payload.get("previousDayQuote")
         ),
         quoted_at=_parse_timestamp(payload.get("timestamp") or payload.get("updated_at")),
+        price_type="EOD",
         source="eulerpool",
     )
 
