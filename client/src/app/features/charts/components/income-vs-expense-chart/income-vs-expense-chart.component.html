@@ -1,14 +1,14 @@
 <mat-card class="chart-card">
   <mat-card-header>
-    <mat-card-title id="chart-title">Income vs Expenses</mat-card-title>
+    <mat-card-title id="chart-title">{{ 'charts.income_vs_expenses' | translate }}</mat-card-title>
     <mat-card-subtitle>
-      Net: <strong [style.color]="summary.income_vs_expense.net >= 0 ? '#4CAF50' : '#FF6384'">
+      {{ 'charts.net' | translate }}: <strong [style.color]="summary.income_vs_expense.net >= 0 ? '#4CAF50' : '#FF6384'">
         €{{ summary.income_vs_expense.net | number:'1.2-2' }}
       </strong>
-      &nbsp;·&nbsp; {{ summary.income_vs_expense.count_transactions }} transactions
+      &nbsp;·&nbsp; {{ 'charts.transactions' | translate: { count: summary.income_vs_expense.count_transactions } }}
     </mat-card-subtitle>
     <div class="header-actions">
-      <button mat-icon-button (click)="export()" aria-label="Export to Excel" matTooltip="Export to Excel">
+      <button mat-icon-button (click)="export()" [attr.aria-label]="'charts.export' | translate" [matTooltip]="'charts.export' | translate">
         <mat-icon>download</mat-icon>
       </button>
     </div>

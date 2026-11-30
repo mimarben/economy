@@ -12,14 +12,20 @@
 
 ## Modelo objetivo
 
-1. `investments` es una posición/producto real del usuario y mantiene categoría, cuenta, divisa, importe, instrumento principal opcional y sus logs de valoración.
-2. `instruments` representa exclusivamente el activo de mercado. Puede no pertenecer a una categoría del usuario y puede no tener ISIN. El ISIN es una columna más del instrumento (`instruments.isin`), único entre instrumentos activos.
-3. Las inversiones se relacionan con sus componentes mediante `investment_compositions` (varios a varios con peso). Las piezas de una cartera (por ejemplo, un fondo Amundi) son `instruments` aunque el usuario no los haya comprado por separado; así un mismo fondo puede aparecer en varias carteras con pesos distintos y solo las inversiones suman patrimonio. No hay tabla intermedia de identificadores: `instrument_identifiers` se eliminó en `c202611260001`. Si en el futuro hacen falta tickers, se añade una columna `ticker` a `instruments`.
-4. `investment_compositions` relaciona inversión real → instrumento componente con peso, nota, vigencia inicial y final. Las nuevas versiones cierran la anterior; una corrección realizada el mismo día actualiza la versión vigente.
-5. `investments_logs` conserva la valoración histórica de la posición, con origen manual/proveedor y sin mezclarla con cotizaciones.
+1. `investments` representa una posición en una cuenta. Su instrumento principal es opcional; las unidades y el dinero provienen de sus operaciones, no de la posición.
+2. `instruments` identifica el producto: ISIN (único entre instrumentos activos), ticker, mercado y divisa de cotización. Una compra directa de un ETC se vincula a su instrumento; solo se necesita una composición al 100 % si se trata de un producto distinto que contiene ese ETC.
+3. Las piezas de una cartera son instrumentos aunque no se hayan comprado por separado. Sus pesos representan exposición y no se suman al patrimonio. El esquema actual admite una plaza por instrumento; si se necesita negociar el mismo ISIN en varias plazas simultáneamente, conviene modelar los listings aparte y elegir uno por posición.
+4. `investment_compositions` relaciona el instrumento principal con sus componentes, pesos y vigencia. Las posiciones del mismo instrumento comparten su composición. Para gestionarla desde una posición, primero hay que vincularle su instrumento principal; este no puede añadirse como componente de sí mismo.
+5. `investments_logs` guarda compras, ventas y otras operaciones. Un registro `hold` es una valoración del banco; no cambia las unidades ni el precio medio de compra.
 6. `market_quote_history` guarda precios del instrumento, proveedor, moneda y fecha de mercado. `market_quotes` es sólo caché de la cotización actual.
 
 Las composiciones anidadas no se materializan: cada componente sigue siendo un instrumento. Esto cubre carteras y fondos sin introducir ciclos ni crear nuevas posiciones patrimoniales.
+
+El catálogo permite editar instrumentos sin categoría. El borrado es lógico y solo se permite para instrumentos sin posiciones ni composiciones vinculadas (no borradas), para conservar el histórico y evitar que desaparezcan componentes de una cartera.
+
+Al registrar compras o ventas, rellena dos de estos campos: unidades, precio unitario e importe. El formulario calcula el tercero; el importe suma las comisiones en compras y las resta en ventas. Si el extracto indica un total distinto al calculado, puedes introducirlo manualmente. Las valoraciones (`hold`) no se calculan como compras.
+
+Para una cartera gestionada, usa **Aportación** (`deposit`) con la fecha y el importe ingresado, sin unidades ni precio. Guarda el saldo del banco por separado con **Mantener** (`hold`), poniendo el saldo en **Valor actual**. Si ya hay un saldo guardado del mismo día, corrígelo en lugar de duplicarlo. Para carteras que se siguen solo por saldo bancario (sin libro por ISIN), se puede registrar una única aportación por el capital histórico aportado en la fecha del saldo de partida, sin volver a registrar esas aportaciones por separado. En ese caso el panel calcula la ganancia y el porcentaje simple de la cartera, no una rentabilidad ponderada por fechas. Si el último saldo es anterior a un movimiento de dinero, el panel no los compara hasta registrar un saldo actualizado.
 
 ## Eulerpool
 
@@ -33,6 +39,32 @@ Implementación basada en la referencia oficial:
 - Bonos: se confirma búsqueda/listado y curvas de rendimiento, pero no un precio genérico por ISIN. Se devuelven como no disponibles para no fabricar cotizaciones.
 
 La autenticación, URL base, timeout, throttling, caché, historial y normalización quedan centralizados en el proveedor/servicio backend.
+
+Al actualizar cotizaciones, el backend usa `EULERPOOL_API_URL`. Si hay ISIN y ticker, se comprueba que el perfil de la plaza elegida corresponde al ISIN antes de usar su precio. No se sustituye por otra plaza si no se puede verificar. En posiciones antiguas con solo ISIN no se verifica una plaza específica.
+
+El panel abre con las últimas cotizaciones guardadas y permite refrescarlas globalmente o por posición. Muestra el coste medio unitario ponderado de las unidades que quedan (sin comisiones), la última cotización y su fecha, el valor de mercado y el último valor bancario por separado. Los totales no mezclan divisas.
+
+Al actualizar, también se consultan los componentes identificados de la composición. Para una cartera gestionada, el reparto por fondo es una estimación: último saldo bancario multiplicado por el peso registrado, sin normalizar pesos incompletos. No son unidades ni ganancias por fondo, y la cotización de cada componente no se usa para reconstruir el saldo de la cartera. Sin aportaciones registradas, el saldo bancario no se presenta como ganancia.
+
+Como indicación separada del saldo bancario, la estimación de mercado multiplica cada asignación inicial por el cociente entre el último precio y el precio de partida del fondo. Se requiere una composición vigente en la fecha del saldo, pesos que sumen exactamente 100 %, precios de todos los componentes en la divisa de la posición en la fecha del saldo y una fecha posterior común. No se usa un total parcial ni se suma el estimado al patrimonio real. Una aportación posterior al saldo requiere una nueva valoración bancaria. Para fondos sin plaza, se conserva en `market_daily_closes` solo el NAV de Eulerpool verificado por ISIN con divisa y fecha explícitas (`navDate`), bajo la clave `NAV:<ISIN>`; la fecha de consulta no sustituye a la del NAV.
+
+«Ver compras» muestra compras, última cotización y los cierres locales de los últimos 12 meses. El gráfico solo compara precios en la divisa de la posición. «Rellenar con Eulerpool» consulta ese intervalo, añade los cierres recibidos y no inventa puntos en días sin negociación. Abrir el diálogo no llama a Eulerpool. Un fallo de proveedor conserva la serie local.
+
+`market_daily_closes` guarda un cierre de Eulerpool por día UTC, instrumento y plaza verificada (ISIN, ticker y mercado). Actualizar cotizaciones también guarda el cierre recibido; el script `refresh_market_quotes.py` permite programar esa misma actualización diaria. Los precios del histórico anterior no se copian porque no guardan la plaza. No se eliminan ni se cambian operaciones o cotizaciones existentes.
+
+### Fondos registrados como posiciones de una cartera
+
+Los fondos agrupados son posiciones ordinarias (`investments.parent_investment_id`) con sus propios movimientos en `investments_logs`. En **Registro de inversiones**, el selector muestra la cartera, el fondo y el ISIN. El dashboard muestra un total para la cartera y debajo los fondos con participaciones, coste medio, importe invertido y valor de mercado. Los fondos no se vuelven a sumar por separado ni se valoran mediante pesos.
+
+Las migraciones `c202611300003` y `c202611300004` convierten las fotos iniciales completas sin efectivo ni otros movimientos: un saldo consolidado por fondo con las participaciones, coste medio e importe exacto, y una valoración separada con el NAV en su fecha original. La apertura consolidada no representa una lista de ejecuciones históricas. El importe invertido comunicado por el banco es la base de coste; la diferencia por redondeo del coste medio mostrado no es una comisión.
+
+### Formato legado de carteras gestionadas
+
+Una apertura (`managed_portfolio_openings`) fija la fecha de corte y la fecha del NAV de la foto. El efectivo de apertura es opcional: desconocido no significa cero. Las líneas `opening` guardan las participaciones y el NAV por ISIN; el coste histórico comunicado por el banco es informativo y no se usa para la ganancia desde la apertura.
+
+El contrato anterior se conserva para aperturas con efectivo confirmado, con otros movimientos o con costes incompletos. Esas carteras no se convierten automáticamente, porque una foto no basta para reconstruirlas como posiciones agrupadas.
+
+El panel no usa pesos fijos para valorar una cartera con apertura. Calcula el peso de cada fondo como su valor de mercado (participaciones × NAV) dividido por el valor de todos los fondos, sin efectivo. Para el total actualizado y los pesos exige un NAV fechado en la divisa de la cartera con una fecha común para los fondos con participaciones y no anterior a los movimientos que incluye. El historial de precio por ISIN muestra el NAV de apertura junto a los cierres verificados guardados en el último año, sin inventar precios ni confundirlos con las compras. El valor total con efectivo se omite si se desconoce el efectivo inicial; el P/L desde la foto no necesita ese dato porque ese saldo se cancela al restar la apertura. El saldo informado por el banco permanece separado y no se suma al valor del libro. La API permite dar de alta la apertura mediante `POST /positions/{id}/opening`.
 
 ## Migración
 
@@ -62,8 +94,12 @@ cd api
 
 ```bash
 cd api
-.venv/bin/alembic upgrade head
+.venv/bin/alembic upgrade c202611260001
 ```
+
+**Si la base todavía no está en `c202611280002`, no habilitar el reinicio destructivo para avanzar:** esa revisión elimina filas de posiciones, operaciones e historial de cotizaciones y su `downgrade` no las recupera. Desde `c202611280002`, `c202611300001` solo añade la tabla de cierres.
+
+Si el arranque en modo `create_all` ya creó `market_daily_closes`, comprueba sus columnas y restricciones antes de registrar la revisión en Alembic. Usa el modo `migrations` para que Alembic gestione el esquema.
 
 ## Escenarios cubiertos
 

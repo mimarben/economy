@@ -80,7 +80,7 @@ export class SavingsLogComponent implements OnInit {
         this.isLoading = false;
       },
       error: () => {
-        this.errorMessage = 'Error loading saving logs';
+        this.errorMessage = 'crud.load_savings_log';
         this.isLoading = false;
       },
     });
@@ -97,7 +97,7 @@ export class SavingsLogComponent implements OnInit {
   openDialog(data?: SavingLog): void {
     const dialogRef = this.dialog.open(GenericDialogComponent, {
       data: {
-        title: data ? 'Edit Saving Log' : 'New Saving Log',
+        title: data ? 'dialogs.edit_saving_log' : 'dialogs.new_saving_log',
         fields: this.formFields,
         initialData: data || {},
       },
@@ -123,7 +123,7 @@ export class SavingsLogComponent implements OnInit {
         this.cdr.detectChanges();
       },
       error: (err) => {
-        this.toastService.showToast(err.error as ApiResponse<string>, environment.toastType.Error, {});
+        this.toastService.showError(err);
       },
     });
   }
@@ -137,7 +137,7 @@ export class SavingsLogComponent implements OnInit {
         this.cdr.detectChanges();
       },
       error: (err) => {
-        this.toastService.showToast(err.error as ApiResponse<string>, environment.toastType.Error, {});
+        this.toastService.showError(err);
       },
     });
   }

@@ -1,7 +1,7 @@
 /**
- * Market Quote Service - read-only access to market data endpoints
- * (quotes cache + investments dashboard). Not a CRUD entity, so it does
- * not extend BaseCrudService.
+ * Market Quote Service - quotes cache, search and price history.
+ * Positions have their own
+ * PositionService. Not a CRUD entity, so it does not extend BaseCrudService.
  */
 
 import { HttpClient, HttpParams } from '@angular/common/http';
@@ -10,11 +10,10 @@ import { Observable } from 'rxjs';
 import { environment } from '@env/environment';
 import { ApiResponse } from '@app/models/core/APIResponse';
 import {
-  InvestmentsDashboard,
   InvestmentHistoryResponse,
+  MarketDailyClose,
   MarketHistoryPoint,
   MarketQuote,
-  SearchRequest,
   SearchResponse
 } from '@investments_models/MarketQuotes';
 
@@ -24,16 +23,7 @@ import {
 export class MarketQuoteService {
   constructor(protected http: HttpClient) {}
 
-  /** Portfolio grouped by ISIN with its market quote. */
-  getDashboard(forceRefresh = false): Observable<ApiResponse<InvestmentsDashboard>> {
-    const params = forceRefresh ? new HttpParams().set('refresh', 'true') : undefined;
-    return this.http.get<ApiResponse<InvestmentsDashboard>>(
-      `${environment.apiUrl}/investments/dashboard`,
-      { params }
-    );
-  }
-
-  /** Quotes for arbitrary ISINs (comma-free list). */
+  /** Quotes for arbitrary ISINs. */
   getQuotes(isins: string[], forceRefresh = false): Observable<ApiResponse<MarketQuote[]>> {
     let params = new HttpParams().set('isins', isins.join(','));
     if (forceRefresh) {
@@ -59,15 +49,7 @@ export class MarketQuoteService {
     );
   }
 
-  /**
-   * Obtiene el detalle de un instrumento por su ISIN o identificador.
-   */
-  getInstrumentDetail(isin: string): Observable<ApiResponse<MarketQuote>> {
-    return this.http.get<ApiResponse<MarketQuote>>(
-      `${environment.apiUrl}/market/search/${encodeURIComponent(isin)}`
-    );
-  }
-
+  /** Fetch a fresh quote for one instrument (uses the market data provider). */
   syncInstrument(instrumentId: number): Observable<ApiResponse<MarketQuote>> {
     return this.http.post<ApiResponse<MarketQuote>>(
       `${environment.apiUrl}/market/instruments/${instrumentId}/sync`,
@@ -75,13 +57,15 @@ export class MarketQuoteService {
     );
   }
 
-  syncInvestmentValuation(investmentId: number): Observable<ApiResponse<unknown>> {
-    return this.http.post<ApiResponse<unknown>>(
-      `${environment.apiUrl}/investments/${investmentId}/sync-valuation`,
+  /** Fetch a fresh quote for every active instrument (uses the provider). */
+  syncAll(): Observable<ApiResponse<MarketQuote[]>> {
+    return this.http.post<ApiResponse<MarketQuote[]>>(
+      `${environment.apiUrl}/market/sync?refresh=true`,
       {}
     );
   }
 
+  /** Value and money contributed over time of one position. */
   getInvestmentHistory(
     investmentId: number,
     start?: string,
@@ -107,6 +91,24 @@ export class MarketQuoteService {
     return this.http.get<ApiResponse<MarketHistoryPoint[]>>(
       `${environment.apiUrl}/market/instruments/${instrumentId}/history`,
       { params }
+    );
+  }
+
+  getDailyCloses(
+    instrumentId: number, start: string, end: string, refresh = false,
+  ): Observable<ApiResponse<MarketDailyClose[]>> {
+    const params = new HttpParams().set('start', start).set('end', end);
+    const url = `${environment.apiUrl}/market/instruments/${instrumentId}/daily-closes`;
+    return refresh
+      ? this.http.post<ApiResponse<MarketDailyClose[]>>(`${url}/sync`, null, { params })
+      : this.http.get<ApiResponse<MarketDailyClose[]>>(url, { params });
+  }
+
+  /** Sync a single investment's valuation (creates a 'hold' log entry). */
+  syncInvestmentValuation(investmentId: number): Observable<ApiResponse<unknown>> {
+    return this.http.post<ApiResponse<unknown>>(
+      `${environment.apiUrl}/investments/${investmentId}/sync-valuation`,
+      {}
     );
   }
 }

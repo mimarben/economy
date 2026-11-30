@@ -1,8 +1,9 @@
+import { TranslateService } from '@ngx-translate/core';
 /**
  * Category Rule Management Component
  */
 
-import { Component, OnInit, OnDestroy } from '@angular/core';
+import { inject, Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatDialog } from '@angular/material/dialog';
 import { Subject } from 'rxjs';
@@ -26,6 +27,8 @@ import { regexValidator } from '@utils/validators/regex.validator';
   styleUrls: ['./category-rules.component.scss'],
 })
 export class CategoryRulesComponent implements OnInit, OnDestroy {
+  private readonly translate = inject(TranslateService);
+
   rules: CategoryRule[] = [];
   loading = false;
   error: string | null = null;
@@ -36,71 +39,71 @@ export class CategoryRulesComponent implements OnInit, OnDestroy {
   investmentCategories: { id: number; name: string }[] = [];
 
   columns: TableColumn<CategoryRule>[] = [
-    { key: 'name', label: 'Name', sortable: true },
-    { key: 'type', label: 'Type', sortable: true },
-    { key: 'pattern', label: 'Pattern', sortable: false },
+    { key: 'name', label: 'labels.name', sortable: true },
+    { key: 'type', label: 'labels.type', sortable: true },
+    { key: 'pattern', label: 'rule_form.pattern', sortable: false },
     {
       key: 'category_id',
-      label: 'Category',
+      label: 'labels.category',
       sortable: true,
       formatter: (value: number, row: CategoryRule) => this.getCategoryLabel(row.type, value),
     },
-    { key: 'priority', label: 'Priority', sortable: true },
+    { key: 'priority', label: 'rule_form.priority', sortable: true },
     {
       key: 'is_active',
-      label: 'Active',
+      label: 'labels.active',
       sortable: true,
-      formatter: (value: boolean) => (value ? 'Yes' : 'No'),
+      formatter: (value: boolean) => (value ? 'labels.yes' : 'labels.no'),
     },
     {
       key: 'ignore_in_analysis',
-      label: 'Mark Non-Analyzable',
+      label: 'rule_form.ignore',
       sortable: true,
-      formatter: (value: boolean) => (value ? 'Yes' : 'No'),
+      formatter: (value: boolean) => (value ? 'labels.yes' : 'labels.no'),
     },
   ];
   dialogFields: FormFieldConfig[] = [
-    { key: 'id', label: 'Id', type: 'number' },
+    { key: 'id', label: 'labels.id', type: 'number' },
     {
       key: 'name',
-      label: 'Rule Name',
+      label: 'rule_form.name',
       type: 'text',
       required: true,
       minLength: 3,
     },
     {
       key: 'type',
-      label: 'Transaction Type',
+      label: 'rule_form.transaction_type',
       type: 'select',
       required: true,
       options: [
-        { value: 'expense', label: 'Expense' },
-        { value: 'income', label: 'Income' },
-        { value: 'investment', label: 'Investment' },
+        { value: 'expense', label: 'enum.type.expense' },
+        { value: 'income', label: 'enum.type.income' },
+        { value: 'investment', label: 'enum.type.investment' },
       ],
     },
     {
       key: 'pattern',
-      label: 'Regex Pattern',
+      label: 'rule_form.regex',
       type: 'text',
       required: true,
       validators: [regexValidator()],
     },
     {
       key: 'category_id',
-      label: 'Category ID',
+      label: 'rule_form.category_id',
       type: 'number',
       required: true,
       min: 1,
     },
     {
       key: 'priority',
-      label: 'Priority',
+      label: 'rule_form.priority',
       type: 'number',
       required: true,
       min: 0,
     },
-    { key: 'is_active', label: 'Rule is Active', type: 'checkbox' },
+    { key: 'is_active', label: 'rule_form.active', type: 'checkbox' },
   ];
 
   private destroy$ = new Subject<void>();
@@ -136,7 +139,7 @@ export class CategoryRulesComponent implements OnInit, OnDestroy {
           this.loading = false;
         },
         error: (error) => {
-          this.error = 'Failed to load rules. Please try again.';
+          this.error = 'crud.load_rules';
           console.error('Error loading rules:', error);
           this.loading = false;
         },
@@ -187,30 +190,30 @@ export class CategoryRulesComponent implements OnInit, OnDestroy {
   }
 
   private getCategoryLabelByType(type: 'expense' | 'income' | 'investment'): string {
-    if (type === 'expense') return 'Category Expense';
-    if (type === 'income') return 'Category Income';
-    return 'Category Investment';
+    if (type === 'expense') return 'labels.expense_category';
+    if (type === 'income') return 'labels.income_category';
+    return 'labels.investment_category';
   }
 
   private getDialogFields(type: 'expense' | 'income' | 'investment'): FormFieldConfig[] {
     const fields: FormFieldConfig[] = [
-      { key: 'id', label: 'Id', type: 'number' },
+      { key: 'id', label: 'labels.id', type: 'number' },
       {
         key: 'name',
-        label: 'Rule Name',
+        label: 'rule_form.name',
         type: 'text',
         required: true,
         minLength: 3,
       },
       {
         key: 'type',
-        label: 'Transaction Type',
+        label: 'rule_form.transaction_type',
         type: 'select',
         required: true,
         options: [
-          { value: 'expense', label: 'Expense' },
-          { value: 'income', label: 'Income' },
-          { value: 'investment', label: 'Investment' },
+          { value: 'expense', label: 'enum.type.expense' },
+          { value: 'income', label: 'enum.type.income' },
+          { value: 'investment', label: 'enum.type.investment' },
         ],
         onChange: (newType: 'expense' | 'income' | 'investment', form) => {
           const categoryField = fields.find((f) => f.key === 'category_id');
@@ -226,7 +229,7 @@ export class CategoryRulesComponent implements OnInit, OnDestroy {
       },
       {
         key: 'pattern',
-        label: 'Regex Pattern',
+        label: 'rule_form.regex',
         type: 'text',
         required: true,
         validators: [regexValidator()],
@@ -240,13 +243,13 @@ export class CategoryRulesComponent implements OnInit, OnDestroy {
       },
       {
         key: 'priority',
-        label: 'Priority',
+        label: 'rule_form.priority',
         type: 'number',
         required: true,
         min: 0,
       },
-      { key: 'is_active', label: 'Rule is Active', type: 'checkbox' },
-      { key: 'ignore_in_analysis', label: 'Mark Transaction as Non-Analyzable', type: 'checkbox' },
+      { key: 'is_active', label: 'rule_form.active', type: 'checkbox' },
+      { key: 'ignore_in_analysis', label: 'rule_form.ignore', type: 'checkbox' },
     ];
 
     return fields;
@@ -264,7 +267,7 @@ export class CategoryRulesComponent implements OnInit, OnDestroy {
     const dialogRef = this.dialog.open(GenericDialogComponent, {
       width: '600px',
       data: {
-        title: 'Create New Rule',
+        title: 'dialogs.new_rule',
         fields,
         initialData: {
           type: 'expense',
@@ -291,7 +294,7 @@ export class CategoryRulesComponent implements OnInit, OnDestroy {
     const dialogRef = this.dialog.open(GenericDialogComponent, {
       width: '600px',
       data: {
-        title: 'Edit Rule',
+        title: 'dialogs.edit_rule',
         fields,
         initialData: rule,
       },
@@ -303,7 +306,7 @@ export class CategoryRulesComponent implements OnInit, OnDestroy {
       .subscribe((result) => {
         if (result && rule.id) {
           if (!this.isCategoryIdValidForType(result.type || rule.type, result.category_id || rule.category_id)) {
-            this.error = `Invalid category_id ${result.category_id || rule.category_id} for type ${result.type || rule.type}`;
+            this.invalidCategory(result.category_id || rule.category_id, result.type || rule.type);
             return;
           }
           this.updateRule(rule.id, result);
@@ -320,7 +323,7 @@ export class CategoryRulesComponent implements OnInit, OnDestroy {
 
   private createRule(rule: CategoryRule): void {
     if (!this.isCategoryIdValidForType(rule.type, rule.category_id)) {
-      this.error = `Invalid category_id ${rule.category_id} for type ${rule.type}`;
+      this.invalidCategory(rule.category_id, rule.type);
       return;
     }
 
@@ -331,11 +334,18 @@ export class CategoryRulesComponent implements OnInit, OnDestroy {
       .subscribe({
         next: () => this.loadRules(),
         error: (error) => {
-          this.error = 'Failed to create rule.';
+          this.error = 'crud.create_rule';
           console.error('Error creating rule:', error);
           this.loading = false;
         },
       });
+  }
+
+  private invalidCategory(category: number, type: CategoryRule['type']): void {
+    this.error = this.translate.instant('rule_form.invalid_category', {
+      category,
+      type: this.translate.instant(`enum.type.${type}`),
+    });
   }
 
   private updateRule(id: number, updates: Partial<CategoryRule>): void {
@@ -346,7 +356,7 @@ export class CategoryRulesComponent implements OnInit, OnDestroy {
       .subscribe({
         next: () => this.loadRules(),
         error: (error) => {
-          this.error = 'Failed to update rule.';
+          this.error = 'crud.update_rule';
           console.error('Error updating rule:', error);
           this.loading = false;
         },
@@ -354,7 +364,7 @@ export class CategoryRulesComponent implements OnInit, OnDestroy {
   }
 
   private deleteRule(id: number, name: string): void {
-    if (!confirm(`Are you sure you want to delete the rule "${name}"?`)) {
+    if (!confirm(this.translate.instant('confirm.delete_rule', { name }))) {
       return;
     }
 
@@ -365,7 +375,7 @@ export class CategoryRulesComponent implements OnInit, OnDestroy {
       .subscribe({
         next: () => this.loadRules(),
         error: (error) => {
-          this.error = 'Failed to delete rule.';
+          this.error = 'crud.delete_rule';
           console.error('Error deleting rule:', error);
           this.loading = false;
         },

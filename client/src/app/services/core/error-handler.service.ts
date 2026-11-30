@@ -27,7 +27,7 @@ export class ErrorHandlerService implements ErrorHandler {
   handleError(error: Error | HttpErrorResponse): void {
     const apiError = this.parseError(error);
     this.logError(apiError);
-    this.showUserNotification(apiError);
+    this.injector.get(ToastService).showError(error);
   }
 
   /**
@@ -86,36 +86,6 @@ export class ErrorHandlerService implements ErrorHandler {
         timestamp: new Date().toISOString(),
       });
     }
-  }
-
-  /**
-   * Show user-friendly notification
-   */
-  private showUserNotification(error: ApiError): void {
-    const toastService = this.injector.get(ToastService);
-    const userMessage = this.getUserFriendlyMessage(error);
-    toastService.error(userMessage);
-  }
-
-  /**
-   * Convert error codes to user-friendly messages
-   */
-  private getUserFriendlyMessage(error: ApiError): string {
-    const messageMap: Record<string, string> = {
-      'HTTP_400': 'Please check your input and try again',
-      'HTTP_401': 'You are not authorized to perform this action',
-      'HTTP_403': 'Access denied',
-      'HTTP_404': 'The requested item was not found',
-      'HTTP_409': 'This item already exists',
-      'HTTP_422': 'Validation error: please check your input',
-      'HTTP_500': 'Server error: please try again later',
-      'HTTP_503': 'Service unavailable: please try again later',
-      'VALIDATION_ERROR': 'Please check your input and try again',
-      'NETWORK_ERROR': 'Network connection error: please check your connection',
-      'CLIENT_ERROR': 'An unexpected error occurred',
-    };
-
-    return messageMap[error.code] || error.message || 'An unexpected error occurred';
   }
 
   /**

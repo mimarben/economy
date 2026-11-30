@@ -7,39 +7,25 @@
   z-index: 200;
   display: block;
   width: 100%;
-  background-color: var(--bg-toolbar);
-  backdrop-filter: blur(8px);
+  background-color: var(--bg-page);
 }
 
 .header-toolbar {
   --mat-toolbar-container-background-color: transparent;
 
   position: relative;
-  height: 64px;
+  height: var(--shell-bar-height);
   width: 100%;
   background: transparent;
   color: var(--text-secondary);
-  padding: 0 16px;
+  padding: 0 clamp(12px, 2vw, 28px) 0 16px;
   z-index: 200;
 
   // ---- Hamburger / menu toggle ----
   .menu-button {
-    color: #42434a;
-    transition: color 0.18s ease, background 0.18s ease;
     border-radius: var(--radius-sm);
+    border: 1px solid var(--shell-divider);
     flex-shrink: 0;
-    margin-right: 0;
-
-    &:hover {
-      color: var(--text-primary);
-      background-color: rgba(37, 40, 58, 0.06);
-    }
-
-    mat-icon {
-      font-size: 1.5rem;
-      width: 24px;
-      height: 24px;
-    }
   }
 
   // ---- Flexible spacer ----
@@ -51,14 +37,19 @@
   .header-actions {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 6px;
+  }
+
+  .profile-divider {
+    height: 24px;
+    margin-inline: 4px 2px;
+    border-color: var(--shell-divider);
   }
 
   // ---- Profile action ----
   .profile-button {
     width: 40px;
     height: 40px;
-    padding: 3px;
     border-radius: 50%;
   }
 
@@ -79,18 +70,22 @@
 
   // ---- Generic icon buttons ----
   .mat-mdc-icon-button {
-    color: #42434a;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    color: var(--text-secondary);
     transition: color 0.18s ease, background 0.18s ease;
 
     &:hover {
       color: var(--text-primary);
-      background-color: rgba(37, 40, 58, 0.06);
+      background-color: var(--bg-surface-muted);
     }
 
     mat-icon {
-      font-size: 1.5rem;
-      width: 24px;
-      height: 24px;
+      font-size: 1.25rem;
+      width: 20px;
+      height: 20px;
+      line-height: 1;
     }
   }
 }
@@ -170,8 +165,7 @@
 // ---- Responsive ----
 @media (max-width: 600px) {
   .header-toolbar {
-    height: 56px;
-    padding: 0 8px;
+    padding: 0 12px;
 
     .hide-small {
       display: none;

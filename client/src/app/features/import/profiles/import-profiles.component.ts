@@ -1,9 +1,9 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { TranslateService } from '@ngx-translate/core';
+import { inject, Component, OnInit, ChangeDetectorRef } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { ImportProfileBase as ImportProfile } from '@app/models/import/import-profileBase';
 import { ImportOriginBase as ImportOrigin } from '@app/models/import/import-originBase';
 import { GenericTableComponent, TableColumn } from '@shared/generic-table/generic-table.component';
-import { ApiResponse } from '@app/models/core/APIResponse';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
 import { FormFactoryService } from '@app/core/factories/form-factory.service';
 import {
@@ -25,6 +25,8 @@ import { forkJoin } from 'rxjs';
   styleUrls: ['./import-profiles.component.scss'],
 })
 export class ImportProfilesComponent implements OnInit {
+  private readonly translate = inject(TranslateService);
+
   profiles: ImportProfile[] = [];
   origins: ImportOrigin[] = [];
   filterValue = '';
@@ -69,7 +71,7 @@ export class ImportProfilesComponent implements OnInit {
           })),
         }).map((field) =>
           field.key === 'columns'
-            ? { ...field, type: 'text', label: 'Column mappings' }
+            ? { ...field, type: 'text', label: 'labels.column_mappings' }
             : field,
         );
 
@@ -82,7 +84,7 @@ export class ImportProfilesComponent implements OnInit {
         this.isLoading = false;
       },
       error: (err: any) => {
-        this.errorMessage = 'Error loading data';
+        this.errorMessage = 'crud.load_data';
         this.isLoading = false;
       },
     });
@@ -106,7 +108,7 @@ export class ImportProfilesComponent implements OnInit {
       if (col.key === 'columns') {
         return {
           ...col,
-          label: 'Mappings',
+          label: 'labels.mappings',
           formatter: (value: any) => this.getColumnsPreview(value),
           tooltipFormatter: (value: any) => this.getColumnsTooltip(value),
         };
@@ -141,7 +143,7 @@ export class ImportProfilesComponent implements OnInit {
     const dialogRef = this.dialog.open(GenericDialogComponent, {
       width: '800px',
       data: {
-        title: data ? 'Edit Profile' : 'New Profile',
+        title: data ? 'dialogs.edit_profile' : 'dialogs.new_profile',
         fields: this.formFields,
         initialData: data
           ? {
@@ -193,7 +195,7 @@ export class ImportProfilesComponent implements OnInit {
         this.loadInitialData();
       },
       error: (error) => {
-        this.toastService.showToast(error.error as ApiResponse<string>, environment.toastType.Error);
+        this.toastService.showError(error);
       }
     });
   }
@@ -209,20 +211,20 @@ export class ImportProfilesComponent implements OnInit {
         this.loadInitialData();
       },
       error: (error) => {
-        this.toastService.showToast(error.error as ApiResponse<string>, environment.toastType.Error);
+        this.toastService.showError(error);
       }
     });
   }
 
   deleteProfile(profile: ImportProfile): void {
-    if (confirm('Are you sure you want to delete this profile?')) {
+    if (confirm(this.translate.instant('confirm.delete_profile'))) {
       this.importProfilesService.deleteProfile(profile.id).subscribe({
         next: (response) => {
           this.toastService.showToast(response, environment.toastType.Success);
           this.loadInitialData();
         },
         error: (error) => {
-          this.toastService.showToast(error.error as ApiResponse<string>, environment.toastType.Error);
+          this.toastService.showError(error);
         }
       });
     }
@@ -230,16 +232,16 @@ export class ImportProfilesComponent implements OnInit {
 
   private getColumnsPreview(value: unknown): string {
     const columns = this.parseColumns(value, false);
-    if (!columns) return 'Invalid format';
+    if (!columns) return 'validation.format';
     const keys = Object.keys(columns);
-    if (!keys.length) return 'No mappings';
+    if (!keys.length) return 'excel_import.no_mappings';
 
     return keys.slice(0, 4).join(', ');
   }
 
   private getColumnsTooltip(value: unknown): string {
     const columns = this.parseColumns(value, false);
-    if (!columns) return 'Invalid columns JSON';
+    if (!columns) return 'excel_import.invalid_mapping';
     return Object.entries(columns)
       .map(([key, aliases]) => `${key}: ${(aliases || []).join(', ')}`)
       .join('\n');
@@ -272,7 +274,7 @@ export class ImportProfilesComponent implements OnInit {
       );
     } catch (error) {
       if (showError) {
-        this.toastService.error('Columns JSON is not valid. Example: { "date": ["fecha"] }');
+        this.toastService.error('excel_import.invalid_columns', { example: '{ "date": ["fecha"] }' });
       }
       return null;
     }

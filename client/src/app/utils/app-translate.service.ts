@@ -1,8 +1,23 @@
 // app-translate.service.ts
-import { Injectable } from '@angular/core';
-import { TranslateService } from '@ngx-translate/core';
-import { Observable, firstValueFrom } from 'rxjs';
+import { HttpClient } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { TranslateLoader, TranslateService, TranslationObject } from '@ngx-translate/core';
+import { Observable, firstValueFrom, forkJoin, map } from 'rxjs';
 import { environment } from '@env/environment';
+
+@Injectable()
+export class AppTranslateLoader extends TranslateLoader {
+  private readonly http = inject(HttpClient);
+
+  override getTranslation(lang: string): Observable<TranslationObject> {
+    const prefix = './assets/i18n/';
+    return forkJoin({
+      ui: this.http.get<TranslationObject>(`${prefix}${lang}.json`),
+      api: this.http.get<TranslationObject>(`${prefix}${lang}.api.json`),
+    }).pipe(map(({ ui, api }) => ({ ...ui, api })));
+  }
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -19,8 +34,6 @@ export class AppTranslateService {
    */
   initialize(): void {
     this.translate.addLangs(this.availableLanguages);
-
-    this.translate.setDefaultLang(this.defaultLanguage);
 
     const savedLang = localStorage.getItem('preferredLanguage');
     const browserLang = this.translate.getBrowserLang();
@@ -64,7 +77,7 @@ export class AppTranslateService {
    * @returns Current language code
    */
   getCurrentLanguage(): string {
-    return this.translate.currentLang || this.defaultLanguage;
+    return this.translate.getCurrentLang() || this.defaultLanguage;
   }
 
   /**

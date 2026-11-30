@@ -53,7 +53,7 @@ export class InvestmentsCategoriesComponent implements OnInit {
         this.cdr.detectChanges();
       },
       error: () => {
-        this.errorMessage = 'Error loading investment categories';
+        this.errorMessage = 'crud.load_investment_categories';
         this.isLoading = false;
       },
     });
@@ -70,7 +70,7 @@ export class InvestmentsCategoriesComponent implements OnInit {
   openDialog(data?: InvestmentCategory): void {
     const dialogRef = this.dialog.open(GenericDialogComponent, {
       data: {
-        title: data ? 'Edit Investment Category' : 'New Investment Category',
+        title: data ? 'dialogs.edit_investment_category' : 'dialogs.new_investment_category',
         fields: this.formFields,
         initialData: data || {},
       },
@@ -96,7 +96,7 @@ export class InvestmentsCategoriesComponent implements OnInit {
         this.cdr.detectChanges();
       },
       error: (err) => {
-        this.toastService.showToast(err.error as ApiResponse<string>, environment.toastType.Error, {});
+        this.toastService.showError(err);
       },
     });
   }
@@ -110,7 +110,7 @@ export class InvestmentsCategoriesComponent implements OnInit {
         this.cdr.detectChanges();
       },
       error: (err) => {
-        this.toastService.showToast(err.error as ApiResponse<string>, environment.toastType.Error, {});
+        this.toastService.showError(err);
       },
     });
   }

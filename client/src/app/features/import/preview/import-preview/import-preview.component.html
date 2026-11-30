@@ -3,28 +3,28 @@
   <mat-button-toggle-group class="state-toggle"
                            [value]="stateFilter"
                            (change)="setStateFilter($event.value)"
-                           aria-label="Filtrar por estado">
+                           [attr.aria-label]="'excel_import.filter_status' | translate">
     <mat-button-toggle value="all">
-      Todas <span class="toggle-count">{{ transactions.length }}</span>
+      {{ 'labels.all' | translate }} <span class="toggle-count">{{ transactions.length }}</span>
     </mat-button-toggle>
     <mat-button-toggle value="nocat">
-      Sin categoría <span class="toggle-count">{{ nocatCount }}</span>
+      {{ 'excel_import.uncategorized' | translate }} <span class="toggle-count">{{ nocatCount }}</span>
     </mat-button-toggle>
     <mat-button-toggle value="mismatch">
-      Saldo ✗ <span class="toggle-count">{{ mismatchCount }}</span>
+      {{ 'excel_import.balance_filter' | translate }} <span class="toggle-count">{{ mismatchCount }}</span>
     </mat-button-toggle>
     <mat-button-toggle value="ignored">
-      Descartables <span class="toggle-count">{{ ignoredCount }}</span>
+      {{ 'excel_import.excluded' | translate }} <span class="toggle-count">{{ ignoredCount }}</span>
     </mat-button-toggle>
   </mat-button-toggle-group>
 
   <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search-field">
-    <mat-label>Buscar descripción</mat-label>
+    <mat-label>{{ 'excel_import.search_description' | translate }}</mat-label>
     <mat-icon matIconPrefix>search</mat-icon>
     <input matInput [value]="searchTerm" (input)="applySearchDebounced($any($event.target).value)">
     @if (searchTerm) {
       <button mat-icon-button matIconSuffix type="button"
-              (click)="clearSearch()" aria-label="Limpiar búsqueda">
+              (click)="clearSearch()" [attr.aria-label]="'excel_import.clear_search' | translate">
         <mat-icon>close</mat-icon>
       </button>
     }
@@ -37,7 +37,7 @@
               matBadgeSize="small" matBadgeColor="primary">
       filter_alt
     </mat-icon>
-    Filtros
+    {{ 'excel_import.filters' | translate }}
   </button>
 </div>
 
@@ -45,38 +45,38 @@
 @if (advancedOpen) {
 <div class="filters-panel">
   <mat-form-field appearance="outline" subscriptSizing="dynamic" class="filter-date">
-    <mat-label>Fechas</mat-label>
+    <mat-label>{{ 'excel_import.dates' | translate }}</mat-label>
     <mat-date-range-input [rangePicker]="rangePicker">
-      <input matStartDate [(ngModel)]="dateFrom" (ngModelChange)="updateDataSource()" placeholder="Desde">
-      <input matEndDate [(ngModel)]="dateTo" (ngModelChange)="updateDataSource()" placeholder="Hasta">
+      <input matStartDate [(ngModel)]="dateFrom" (ngModelChange)="updateDataSource()" [placeholder]="'excel_import.from' | translate">
+      <input matEndDate [(ngModel)]="dateTo" (ngModelChange)="updateDataSource()" [placeholder]="'excel_import.to' | translate">
     </mat-date-range-input>
     <mat-datepicker-toggle matIconSuffix [for]="rangePicker"></mat-datepicker-toggle>
     <mat-date-range-picker #rangePicker></mat-date-range-picker>
   </mat-form-field>
 
   <mat-form-field appearance="outline" subscriptSizing="dynamic">
-    <mat-label>Tipo</mat-label>
+    <mat-label>{{ 'labels.type' | translate }}</mat-label>
     <mat-select [(ngModel)]="typeFilter" (selectionChange)="updateDataSource()">
-      <mat-option value="all">Todos</mat-option>
-      <mat-option value="expense">Gastos</mat-option>
-      <mat-option value="income">Ingresos</mat-option>
+      <mat-option value="all">{{ 'labels.all' | translate }}</mat-option>
+      <mat-option value="expense">{{ 'expenses.title' | translate }}</mat-option>
+      <mat-option value="income">{{ 'incomes.title' | translate }}</mat-option>
     </mat-select>
   </mat-form-field>
 
   <mat-form-field appearance="outline" subscriptSizing="dynamic" class="filter-amount">
-    <mat-label>Importe mín. €</mat-label>
+    <mat-label>{{ 'excel_import.min_amount' | translate }}</mat-label>
     <input matInput type="number" [(ngModel)]="amountMin" (ngModelChange)="updateDataSource()">
   </mat-form-field>
 
   <mat-form-field appearance="outline" subscriptSizing="dynamic" class="filter-amount">
-    <mat-label>Importe máx. €</mat-label>
+    <mat-label>{{ 'excel_import.max_amount' | translate }}</mat-label>
     <input matInput type="number" [(ngModel)]="amountMax" (ngModelChange)="updateDataSource()">
   </mat-form-field>
 
   <mat-form-field appearance="outline" subscriptSizing="dynamic">
-    <mat-label>Cuenta</mat-label>
+    <mat-label>{{ 'labels.account' | translate }}</mat-label>
     <mat-select [(ngModel)]="accountFilterId" (selectionChange)="updateDataSource()">
-      <mat-option [value]="null">Todas</mat-option>
+      <mat-option [value]="null">{{ 'labels.all' | translate }}</mat-option>
       @for (a of accounts; track a.id) {
         <mat-option [value]="a.id">{{ a.name }}</mat-option>
       }
@@ -87,34 +87,34 @@
 
 <!-- ── Result count + active filter chips ── -->
 <div class="table-meta">
-  <span class="result-count">{{ visibleCount }} de {{ transactions.length }} transacciones</span>
+  <span class="result-count">{{ 'excel_import.result_count' | translate: { shown: visibleCount, total: transactions.length } }}</span>
   @if (activeFilterChips.length > 0) {
-    <mat-chip-set aria-label="Filtros activos" class="active-chips">
+    <mat-chip-set [attr.aria-label]="'excel_import.active_filters' | translate" class="active-chips">
       @for (chip of activeFilterChips; track chip.label) {
         <mat-chip (removed)="chip.clear()">
-          {{ chip.label }}
-          <button matChipRemove type="button" [attr.aria-label]="'Quitar filtro ' + chip.label">
+          {{ chip.label | translate: chip.params }}
+          <button matChipRemove type="button" [attr.aria-label]="'excel_import.remove_filter' | translate: { filter: (chip.label | translate: chip.params) }">
             <mat-icon>cancel</mat-icon>
           </button>
         </mat-chip>
       }
     </mat-chip-set>
-    <button mat-button type="button" (click)="clearAllFilters()">Limpiar todo</button>
+    <button mat-button type="button" (click)="clearAllFilters()">{{ 'excel_import.clear_all' | translate }}</button>
   }
 </div>
 
 @if (selectedCount > 0) {
 <div class="bulk-row">
-  <span class="bulk-label">Aplicar a {{ selectedCount }} seleccionadas:</span>
+  <span class="bulk-label">{{ 'excel_import.selected_count' | translate: { count: selectedCount } }}</span>
   <mat-form-field appearance="outline" subscriptSizing="dynamic">
-    <mat-label>Tipo</mat-label>
+    <mat-label>{{ 'labels.type' | translate }}</mat-label>
     <mat-select [(ngModel)]="bulkType">
-      <mat-option value="expense">Gastos</mat-option>
-      <mat-option value="income">Ingresos</mat-option>
+      <mat-option value="expense">{{ 'expenses.title' | translate }}</mat-option>
+      <mat-option value="income">{{ 'incomes.title' | translate }}</mat-option>
     </mat-select>
   </mat-form-field>
   <mat-form-field appearance="outline" subscriptSizing="dynamic">
-    <mat-label>Categoría</mat-label>
+    <mat-label>{{ 'labels.category' | translate }}</mat-label>
     <mat-select [(ngModel)]="bulkCategoryId">
       @for (c of bulkType === 'expense' ? expenseCategories : incomeCategories; track c.id) {
         <mat-option [value]="c.id">{{ c.name }}</mat-option>
@@ -123,7 +123,7 @@
   </mat-form-field>
   <button mat-flat-button color="primary" (click)="applyBulkCategory()">
     <mat-icon>done_all</mat-icon>
-    Aplicar en bloque
+    {{ 'excel_import.bulk_apply' | translate }}
   </button>
 </div>
 }
@@ -147,7 +147,7 @@
 
     <!-- Fecha -->
     <ng-container matColumnDef="date">
-      <th mat-header-cell *matHeaderCellDef> Fecha </th>
+      <th mat-header-cell *matHeaderCellDef> {{ 'labels.date' | translate }} </th>
       <td mat-cell *matCellDef="let t" class="col-date">
         {{ t.date | date:'dd/MM/yyyy' }}
       </td>
@@ -155,7 +155,7 @@
 
     <!-- Descripción -->
     <ng-container matColumnDef="description">
-      <th mat-header-cell *matHeaderCellDef> Descripción </th>
+      <th mat-header-cell *matHeaderCellDef> {{ 'labels.description' | translate }} </th>
       <td mat-cell *matCellDef="let t" class="col-desc" [title]="t.description">
         {{ t.description }}
       </td>
@@ -163,17 +163,17 @@
 
     <!-- Tipo -->
     <ng-container matColumnDef="type">
-      <th mat-header-cell *matHeaderCellDef> Tipo </th>
+      <th mat-header-cell *matHeaderCellDef> {{ 'labels.type' | translate }} </th>
       <td mat-cell *matCellDef="let t">
         <span class="type-chip" [class.type-expense]="t.amount < 0" [class.type-income]="t.amount >= 0">
-          {{ t.amount < 0 ? 'Gasto' : 'Ingreso' }}
+          {{ (t.amount < 0 ? 'enum.type.expense' : 'enum.type.income') | translate }}
         </span>
       </td>
     </ng-container>
 
     <!-- Descartable  -->
     <ng-container matColumnDef="analysis">
-      <th mat-header-cell *matHeaderCellDef> Descartable </th>
+      <th mat-header-cell *matHeaderCellDef> {{ 'excel_import.ignored' | translate }} </th>
       <td mat-cell *matCellDef="let t" class="col-analysis">
         <mat-checkbox
           [checked]="t.ignore_in_analysis"
@@ -184,7 +184,7 @@
 
     <!-- Importe -->
     <ng-container matColumnDef="amount">
-      <th mat-header-cell *matHeaderCellDef class="col-amount"> Importe </th>
+      <th mat-header-cell *matHeaderCellDef class="col-amount"> {{ 'labels.amount' | translate }} </th>
       <td mat-cell *matCellDef="let t" class="col-amount" [class.amount-expense]="t.amount < 0" [class.amount-income]="t.amount >= 0">
         {{ t.amount | number:'1.2-2' }} €
       </td>
@@ -192,19 +192,19 @@
 
     <!-- Saldo -->
     <ng-container matColumnDef="balance">
-      <th mat-header-cell *matHeaderCellDef class="col-amount"> Saldo </th>
+      <th mat-header-cell *matHeaderCellDef class="col-amount"> {{ 'labels.balance' | translate }} </th>
       <td mat-cell *matCellDef="let t" class="col-amount">
         @if (t.balance !== null && t.balance !== undefined) {
           {{ t.balance | number:'1.2-2' }}
         }
         @if (t.balanceMismatch) {
-          <mat-icon color="warn" class="warn-icon" matTooltip="El saldo no cuadra con el importe (posible fila ausente o mal parseada)">warning</mat-icon>
+          <mat-icon color="warn" class="warn-icon" [matTooltip]="'excel_import.balance_hint' | translate">warning</mat-icon>
         }
       </td>
     </ng-container>
 
     <ng-container matColumnDef="source">
-      <th mat-header-cell *matHeaderCellDef> Fuente </th>
+      <th mat-header-cell *matHeaderCellDef> {{ 'labels.source' | translate }} </th>
       <td mat-cell *matCellDef="let t">
         <mat-form-field appearance="outline" subscriptSizing="dynamic" class="cell-field">
           <mat-select [(ngModel)]="t.source_id" (selectionChange)="t.source_id = $event.value">
@@ -217,7 +217,7 @@
     </ng-container>
 
     <ng-container matColumnDef="user">
-      <th mat-header-cell *matHeaderCellDef> Usuario </th>
+      <th mat-header-cell *matHeaderCellDef> {{ 'labels.user' | translate }} </th>
       <td mat-cell *matCellDef="let t">
         <mat-form-field appearance="outline" subscriptSizing="dynamic" class="cell-field">
           <mat-select [(ngModel)]="t.user_id">
@@ -230,7 +230,7 @@
     </ng-container>
 
     <ng-container matColumnDef="account">
-      <th mat-header-cell *matHeaderCellDef> Cuenta </th>
+      <th mat-header-cell *matHeaderCellDef> {{ 'labels.account' | translate }} </th>
       <td mat-cell *matCellDef="let t">
         <mat-form-field appearance="outline" subscriptSizing="dynamic" class="cell-field cell-field-wide">
           <mat-select [(ngModel)]="t.account_id" (selectionChange)="t.account_id = $event.value">
@@ -245,7 +245,7 @@
     <ng-container matColumnDef="category">
 
       <th mat-header-cell *matHeaderCellDef>
-        Categoría
+        {{ 'labels.category' | translate }}
       </th>
 
       <td mat-cell *matCellDef="let t">

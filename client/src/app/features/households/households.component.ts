@@ -51,7 +51,7 @@ constructor(
         this.isLoading = false;
       },
       error: () => {
-        this.errorMessage = 'Error loading households';
+        this.errorMessage = 'crud.load_households';
         this.isLoading = false;
       },
     });
@@ -65,7 +65,7 @@ constructor(
   openDialog(data?: Household): void {
     const dialogRef = this.dialog.open(GenericDialogComponent, {
       data: {
-        title: data ? 'Edit HouseHold' : 'New HouseHold',
+        title: data ? 'dialogs.edit_household' : 'dialogs.new_household',
         fields: this.formFields,
         initialData: data || {},
       },
@@ -90,7 +90,7 @@ constructor(
       this.cdr.detectChanges();
     },
     error: (err) => {
-      this.toastService.showToast(err.error as ApiResponse<string>, environment.toastType.Error, {});
+      this.toastService.showError(err);
     }
   });
   }
@@ -103,7 +103,7 @@ constructor(
       this.cdr.detectChanges();
     },
     error: (err) => {
-      this.toastService.showToast(err.error as ApiResponse<string>, environment.toastType.Error, {});
+      this.toastService.showError(err);
     }
   });
   }

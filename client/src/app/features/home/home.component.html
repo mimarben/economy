@@ -1,34 +1,45 @@
 <div class="dashboard">
 
-  <div class="page-header">
+  <header class="dashboard-header">
+    <p class="page-subtitle">{{ 'home.month_summary' | translate }}</p>
     <h1>{{ 'app.title' | translate }}</h1>
-    <span class="page-subtitle">{{ 'home.month_summary' | translate }}</span>
-  </div>
+  </header>
 
   <!-- Error -->
   <div *ngIf="error" class="error-banner">
     <mat-icon>error</mat-icon>
-    {{ error }}
+    {{ error | translate }}
   </div>
 
   <!-- KPIs del mes -->
   <div class="kpi-grid" *ngIf="summary">
-    <div class="stat-card stat-success">
-      <span class="stat-card__label">{{ 'home.kpi.income' | translate }}</span>
-      <span class="stat-card__value">{{ summary.income_vs_expense.total_income | number:'1.2-2' }} €</span>
+    <div class="dashboard-stat dashboard-stat--success">
+      <div class="dashboard-stat__heading">
+        <mat-icon aria-hidden="true">south_west</mat-icon>
+        <span>{{ 'home.kpi.income' | translate }}</span>
+      </div>
+      <span class="dashboard-stat__value">{{ summary.income_vs_expense.total_income | number:'1.2-2' }} €</span>
     </div>
-    <div class="stat-card stat-danger">
-      <span class="stat-card__label">{{ 'home.kpi.expense' | translate }}</span>
-      <span class="stat-card__value">{{ summary.income_vs_expense.total_expense | number:'1.2-2' }} €</span>
+    <div class="dashboard-stat dashboard-stat--danger">
+      <div class="dashboard-stat__heading">
+        <mat-icon aria-hidden="true">north_east</mat-icon>
+        <span>{{ 'home.kpi.expense' | translate }}</span>
+      </div>
+      <span class="dashboard-stat__value">{{ summary.income_vs_expense.total_expense | number:'1.2-2' }} €</span>
     </div>
-    <div class="stat-card" [class.stat-success]="summary.income_vs_expense.net >= 0"
-                           [class.stat-danger]="summary.income_vs_expense.net < 0">
-      <span class="stat-card__label">{{ 'home.kpi.net' | translate }}</span>
-      <span class="stat-card__value">{{ summary.income_vs_expense.net | number:'1.2-2' }} €</span>
+    <div class="dashboard-stat dashboard-stat--net" [class.dashboard-stat--danger]="summary.income_vs_expense.net < 0">
+      <div class="dashboard-stat__heading">
+        <mat-icon aria-hidden="true">account_balance_wallet</mat-icon>
+        <span>{{ 'home.kpi.net' | translate }}</span>
+      </div>
+      <span class="dashboard-stat__value">{{ summary.income_vs_expense.net | number:'1.2-2' }} €</span>
     </div>
-    <div class="stat-card stat-accent">
-      <span class="stat-card__label">{{ 'home.kpi.invested' | translate }}</span>
-      <span class="stat-card__value">{{ investmentTotal | number:'1.2-2' }} €</span>
+    <div class="dashboard-stat">
+      <div class="dashboard-stat__heading">
+        <mat-icon aria-hidden="true">show_chart</mat-icon>
+        <span>{{ 'home.kpi.invested' | translate }}</span>
+      </div>
+      <span class="dashboard-stat__value">{{ investmentTotal | number:'1.2-2' }} €</span>
     </div>
   </div>
 

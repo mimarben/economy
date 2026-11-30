@@ -1,4 +1,5 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { TranslateService } from '@ngx-translate/core';
+import { inject, Component, OnInit, ChangeDetectorRef } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { forkJoin } from 'rxjs';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
@@ -14,6 +15,7 @@ import { InvestmentService } from '@investments_services/investment.service';
 import { FormFactoryService } from '@app/core/factories/form-factory.service';
 import { MetaService } from '@core_services/meta.service';
 import { UtilsService } from '@app/utils/utils.service';
+import { withTradeCalculation } from './trade-calculation';
 
 @Component({
   selector: 'app-investments-log',
@@ -22,6 +24,8 @@ import { UtilsService } from '@app/utils/utils.service';
   styleUrl: './investments-log.component.css'
 })
 export class InvestmentsLogComponent implements OnInit {
+  private readonly translate = inject(TranslateService);
+
   investmentlogs: InvestmentLog[] = [];
   filterValue = '';
   isLoading = false;
@@ -57,30 +61,38 @@ export class InvestmentsLogComponent implements OnInit {
           (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
         );
 
-        this.investmentMap = Object.fromEntries(
-          investments.response.map((i: Investment) => [i.id as number, i.description])
-        );
+        const names = new Map(investments.response.map(i => [i.id, i.description]));
+        this.investmentMap = Object.fromEntries(investments.response.map((i: Investment) => [
+          i.id, [
+            i.parent_investment_id ? names.get(i.parent_investment_id) : null,
+            i.description,
+            i.isin,
+          ].filter(Boolean).join(' · '),
+        ]));
 
         const relationOptions = {
-          investment: investments.response.map((i: Investment) => ({ value: i.id as number, label: i.description })),
+          investment: investments.response.map((i: Investment) => ({ value: i.id as number, label: this.investmentMap[i.id!] })),
         };
 
-        this.formFields = this.formFactory.enrichMetadataFields(meta.fields, relationOptions);
+        this.formFields = this.formFactory.enrichMetadataFields(meta.fields, relationOptions).map(field =>
+          field.key === 'action' ? {
+            ...field,
+            options: field.options?.map(option => option.value === 'deposit'
+              ? { ...option, label: 'investments_log.contribution' }
+              : option),
+          } : field
+        );
         const baseCols = this.formFactory.getTableColumnsFromMetadata<InvestmentLog>(this.formFields);
         this.columns = baseCols.map((col) => {
           if (col.key === 'investment_id') return { ...col, formatter: (v: number) => this.investmentMap[v] ?? String(v) };
           if (col.key === 'date') return { ...col, formatter: (v: string) => this.utilsService.formatDateShortStr(v) };
-          // Campos numéricos con posible precisión cripto
-          if (col.key === 'quantity') {
+          if (col.key === 'quantity' || col.key === 'price_per_unit' || col.key === 'invested_amount') {
             return {
               ...col,
-              formatter: (v: number) => v != null ? v.toFixed(8).replace(/0+$/, '').replace(/\.$/, '') : '—',
-            };
-          }
-          if (col.key === 'price_per_unit') {
-            return {
-              ...col,
-              formatter: (v: number) => v != null ? v.toFixed(8).replace(/0+$/, '').replace(/\.$/, '') : '—',
+              formatter: (v: number) => v == null ? '—' : new Intl.NumberFormat(
+                this.translate.getCurrentLang() === 'es' ? 'es-ES' : 'en',
+                { minimumFractionDigits: col.key === 'quantity' ? 0 : 2, maximumFractionDigits: 8 },
+              ).format(v),
             };
           }
           return col;
@@ -90,7 +102,7 @@ export class InvestmentsLogComponent implements OnInit {
         this.cdr.detectChanges();
       },
       error: () => {
-        this.errorMessage = 'Error loading investment logs';
+        this.errorMessage = 'crud.load_investment_log';
         this.isLoading = false;
       },
     });
@@ -99,8 +111,9 @@ export class InvestmentsLogComponent implements OnInit {
   openDialog(data?: Partial<InvestmentLog>): void {
     const dialogRef = this.dialog.open(GenericDialogComponent, {
       data: {
-        title: data?.id ? 'Edit Investment Log' : 'New Investment Log',
-        fields: this.formFields,
+        title: data?.id ? 'dialogs.edit_investment_log' : 'dialogs.new_investment_log',
+        description: 'investments_log.trade_calculation_hint',
+        fields: withTradeCalculation(this.formFields, data),
         initialData: data || { date: new Date() },
       },
     });
@@ -126,14 +139,14 @@ export class InvestmentsLogComponent implements OnInit {
   }
 
   deleteLog(investmentlog: InvestmentLog): void {
-    if (!confirm('Delete this investment log entry?')) return;
+    if (!confirm(this.translate.instant('confirm.delete_investment_log'))) return;
     this.investmentlogService.delete(investmentlog.id!).subscribe({
       next: () => {
         this.investmentlogs = this.investmentlogs.filter(l => l.id !== investmentlog.id);
         this.cdr.detectChanges();
       },
       error: (err) => {
-        this.toastService.showToast(err.error as ApiResponse<string>, environment.toastType.Error, {});
+        this.toastService.showError(err);
       },
     });
   }
@@ -151,7 +164,7 @@ export class InvestmentsLogComponent implements OnInit {
         this.cdr.detectChanges();
       },
       error: (err) => {
-        this.toastService.showToast(err.error as ApiResponse<string>, environment.toastType.Error, {});
+        this.toastService.showError(err);
       },
     });
   }
@@ -165,7 +178,7 @@ export class InvestmentsLogComponent implements OnInit {
         this.cdr.detectChanges();
       },
       error: (err) => {
-        this.toastService.showToast(err.error as ApiResponse<string>, environment.toastType.Error, {});
+        this.toastService.showError(err);
       },
     });
   }

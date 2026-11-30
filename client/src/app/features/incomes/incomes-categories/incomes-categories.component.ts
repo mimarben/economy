@@ -29,7 +29,7 @@ export class IncomesCategoriesComponent implements OnInit {
     this.metaService.getMeta('income-category').subscribe(meta => {
       this.formFields = meta.fields;
       this.columns = [
-        { key: 'id', label: 'Id', sortable: true },
+        { key: 'id', label: 'labels.id', sortable: true },
         ...this.formFactory.getTableColumnsFromMetadata(meta.fields)
       ];
       this.loadIncomesCategories();
@@ -52,7 +52,7 @@ export class IncomesCategoriesComponent implements OnInit {
         this.isLoading = false;
       },
       error: (err) => {
-        this.errorMessage = 'Error loading accounts';
+        this.errorMessage = 'crud.load_accounts';
         this.isLoading = false;
       },
     });
@@ -67,7 +67,7 @@ export class IncomesCategoriesComponent implements OnInit {
   openDialog(data?: IncomeCategory): void {
       const dialogRef = this.dialog.open(GenericDialogComponent, {
         data: {
-          title: data ? 'Edit Income Category' : 'New Income Category',
+          title: data ? 'dialogs.edit_income_category' : 'dialogs.new_income_category',
           fields: this.formFields,
           initialData: data || {},
         },
@@ -100,11 +100,7 @@ export class IncomesCategoriesComponent implements OnInit {
         error: (error) => {
           console.error('Error updating income categories:', error.error);
           this.isLoading = false;
-          this.toastService.showToast(
-            error.error as ApiResponse<string>,
-            environment.toastType.Error,
-            {}
-          );
+          this.toastService.showError(error);
         },
       });
     }
@@ -126,12 +122,8 @@ export class IncomesCategoriesComponent implements OnInit {
         error: (error) => {
           console.error('Error creating income category:', error.error);
           this.isLoading = false;
-          this.errorMessage = 'Failed to create income category.';
-          this.toastService.showToast(
-            error.error as ApiResponse<string>,
-            environment.toastType.Error,
-            {}
-          );
+          this.errorMessage = 'crud.create_income_category';
+          this.toastService.showError(error);
         },
       });
     }

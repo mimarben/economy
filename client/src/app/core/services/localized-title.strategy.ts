@@ -1,8 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import { Title } from '@angular/platform-browser';
-import { RouterStateSnapshot, TitleStrategy } from '@angular/router';
+import { PRIMARY_OUTLET, RouterStateSnapshot, TitleStrategy } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
-import { combineLatest } from 'rxjs';
+import { Subscription, combineLatest } from 'rxjs';
 
 /**
  * Título de documento localizado.
@@ -17,25 +17,22 @@ import { combineLatest } from 'rxjs';
 export class LocalizedTitleStrategy extends TitleStrategy {
   private readonly title = inject(Title);
   private readonly translate = inject(TranslateService);
-  private lastState?: RouterStateSnapshot;
-
-  constructor() {
-    super();
-    this.translate.onLangChange.subscribe(() => {
-      if (this.lastState) {
-        this.updateTitle(this.lastState);
-      }
-    });
-  }
+  private titleSubscription?: Subscription;
 
   override updateTitle(snapshot: RouterStateSnapshot): void {
-    this.lastState = snapshot;
-    const key = snapshot.root.data['title'];
+    this.titleSubscription?.unsubscribe();
+    let key: unknown;
+    for (let route = snapshot.root; route; ) {
+      key = route.data['title'] ?? key;
+      const child = route.children.find((candidate) => candidate.outlet === PRIMARY_OUTLET);
+      if (!child) break;
+      route = child;
+    }
     if (typeof key !== 'string' || key.length === 0) {
       this.title.setTitle('Economy');
       return;
     }
-    combineLatest([
+    this.titleSubscription = combineLatest([
       this.translate.stream('app.title'),
       this.translate.stream(key),
     ]).subscribe(([app, label]) => {

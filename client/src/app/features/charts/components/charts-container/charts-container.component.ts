@@ -100,7 +100,7 @@ export class ChartsContainerComponent implements OnInit, OnDestroy {
     const endDate = this.filterForm.get('endDate')?.value;
 
     if (!startDate || !endDate) {
-      this.error = 'Please select both start and end dates';
+      this.error = 'charts.dates_required';
       return;
     }
 
@@ -117,7 +117,7 @@ export class ChartsContainerComponent implements OnInit, OnDestroy {
           this.error = null;
         },
         error: (err) => {
-          this.error = err.error?.error || 'Failed to load summary';
+          this.error = 'charts.load_error';
           this.loading = false;
         },
       });
@@ -134,7 +134,7 @@ export class ChartsContainerComponent implements OnInit, OnDestroy {
           this.error = null;
         },
         error: (err) => {
-          this.error = err.error?.error || 'Failed to load today summary';
+          this.error = 'charts.load_error';
           this.loading = false;
         },
       });
@@ -151,7 +151,7 @@ export class ChartsContainerComponent implements OnInit, OnDestroy {
           this.error = null;
         },
         error: (err) => {
-          this.error = err.error?.error || 'Failed to load week summary';
+          this.error = 'charts.load_error';
           this.loading = false;
         },
       });
@@ -168,7 +168,7 @@ export class ChartsContainerComponent implements OnInit, OnDestroy {
           this.error = null;
         },
         error: (err) => {
-          this.error = err.error?.error || 'Failed to load month summary';
+          this.error = 'charts.load_error';
           this.loading = false;
         },
       });
@@ -185,7 +185,7 @@ export class ChartsContainerComponent implements OnInit, OnDestroy {
           this.error = null;
         },
         error: (err) => {
-          this.error = err.error?.error || 'Failed to load year summary';
+          this.error = 'charts.load_error';
           this.loading = false;
         },
       });

@@ -31,7 +31,6 @@ import { ImportOriginBase as ImportOrigin } from '@app/models/import/import-orig
 import { ImportProfileBase as ImportProfile } from '@app/models/import/import-profileBase';
 import { ImportPreviewComponent } from '../preview/import-preview/import-preview.component';
 
-import { AppTranslateService } from '@utils/app-translate.service';
 import { TranslateModule } from '@ngx-translate/core';
 import { MATERIAL_IMPORTS } from '@utils/material.imports';
 import { FormsModule } from '@angular/forms';
@@ -81,7 +80,6 @@ export class ExcelImportComponent implements OnInit {
   constructor(
     private bankService: BankService,
     private toastService: ToastService,
-    private translateService: AppTranslateService,
     private incomeCategoryService: IncomeCategoryService,
     private expenseCategoryService: ExpenseCategoryService,
     private ruleCategorizerService: RuleCategorizerService,
@@ -103,9 +101,7 @@ export class ExcelImportComponent implements OnInit {
         this.banks = res.response;
       },
       error: (error) => {
-        this.toastService.error(
-          this.translateService.translateKey('ERROR_LOAD_BANKS'),
-        );
+        this.toastService.showError(error, 'ERROR_LOAD_BANKS');
       },
     });
 
@@ -114,9 +110,7 @@ export class ExcelImportComponent implements OnInit {
         this.accounts = res.response;
       },
       error: (error) => {
-        this.toastService.error(
-          this.translateService.translateKey('ERROR_LOAD_ACCOUNTS'),
-        );
+        this.toastService.showError(error, 'ERROR_LOAD_ACCOUNTS');
       },
     });
 
@@ -125,9 +119,7 @@ export class ExcelImportComponent implements OnInit {
         this.sources = res.response;
       },
       error: (error) => {
-        this.toastService.error(
-          this.translateService.translateKey('ERROR_LOAD_SOURCES'),
-        );
+        this.toastService.showError(error, 'ERROR_LOAD_SOURCES');
       },
     });
 
@@ -135,8 +127,8 @@ export class ExcelImportComponent implements OnInit {
       next: (res) => {
         this.users = res.response ?? [];
       },
-      error: () => {
-        this.toastService.error('No se pudieron cargar los usuarios');
+      error: (error) => {
+        this.toastService.showError(error, 'crud.load_users');
       },
     });
 
@@ -145,9 +137,7 @@ export class ExcelImportComponent implements OnInit {
         this.incomeCategories = res.response;
       },
       error: (error) => {
-        this.toastService.error(
-          this.translateService.translateKey('ERROR_LOAD_INCOMES_CATEGORIES'),
-        );
+        this.toastService.showError(error, 'ERROR_LOAD_INCOMES_CATEGORIES');
       },
     });
     this.expenseCategoryService.getAll().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
@@ -155,9 +145,7 @@ export class ExcelImportComponent implements OnInit {
         this.expenseCategories = res.response;
       },
       error: (error) => {
-        this.toastService.error(
-          this.translateService.translateKey('ERROR_LOAD_EXPENSES_CATEGORIES'),
-        );
+        this.toastService.showError(error, 'ERROR_LOAD_EXPENSES_CATEGORIES');
       },
     });
     this.cardService.getAll().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
@@ -165,25 +153,23 @@ export class ExcelImportComponent implements OnInit {
         this.cards = res.response;
       },
       error: (error) => {
-        this.toastService.error(
-          this.translateService.translateKey('ERROR_LOAD_CARDS'),
-        );
+        this.toastService.showError(error, 'ERROR_LOAD_CARDS');
       },
     });
     this.importOriginsService.getOrigins().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res) => {
         this.importOrigins = (res.response ?? []).filter((origin) => origin.active !== false);
       },
-      error: () => {
-        this.toastService.error('No se pudieron cargar los orígenes de importación');
+      error: (error) => {
+        this.toastService.showError(error, 'excel_import.load_origins_error');
       },
     });
     this.importProfilesService.getProfiles().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (res) => {
         this.importProfiles = (res.response ?? []).filter((profile) => profile.active !== false);
       },
-      error: () => {
-        this.toastService.error('No se pudieron cargar los perfiles de importación');
+      error: (error) => {
+        this.toastService.showError(error, 'excel_import.load_profiles_error');
       },
     });
   }
@@ -195,9 +181,7 @@ export class ExcelImportComponent implements OnInit {
     const bank = this.banks.find((b) => b.id === id);
     if (!bank) {
       console.warn('Bank not found');
-      this.toastService.success(
-        this.translateService.translateKey('BANK.NOT_FOUND'),
-      );
+      this.toastService.error('BANK.NOT_FOUND');
       return;
     }
     this.selectedBank = bank;
@@ -325,9 +309,7 @@ export class ExcelImportComponent implements OnInit {
         'Import profile not found for bank',
         this.selectedBank?.name,
       );
-      this.toastService.error(
-        this.translateService.translateKey('BANK.PROFILE_NOT_FOUND'),
-      );
+      this.toastService.error('BANK.PROFILE_NOT_FOUND');
       return;
     }
 
@@ -360,16 +342,14 @@ export class ExcelImportComponent implements OnInit {
 
       if (!parsed) {
         console.error('Column detection failed', this.excelHeaders);
-        this.toastService.error('Excel format not recognized');
+        this.toastService.error('excel_import.invalid_format');
         return;
       }
 
       const tempTransactions: ImportTransaction[] = parsed.transactions;
       const droppedRows = parsed.dataRows.length - tempTransactions.length;
       if (droppedRows > 0) {
-        this.toastService.warning(
-          `${droppedRows} filas sin importe válido fueron descartadas del fichero.`
-        );
+        this.toastService.warning('excel_import.dropped_rows', { count: droppedRows });
       }
 
       // Titular detection: match the holder name from the file metadata
@@ -380,13 +360,11 @@ export class ExcelImportComponent implements OnInit {
         if (titularUser?.id) {
           this.selectedUserId = titularUser.id;
           tempTransactions.forEach((t) => (t.user_id = titularUser.id));
-          this.toastService.success(
-            `Titular detectado en el fichero: ${titularUser.name} ${titularUser.surname1 ?? ''}`.trim()
-          );
+          this.toastService.success('excel_import.holder_found', {
+            name: `${titularUser.name} ${titularUser.surname1 ?? ''}`.trim(),
+          });
         } else {
-          this.toastService.warning(
-            `Titular del fichero "${parsed.titularName}" no coincide con ningún usuario: revísalo.`
-          );
+          this.toastService.warning('excel_import.holder_unmatched', { name: parsed.titularName });
         }
       }
 
@@ -397,17 +375,13 @@ export class ExcelImportComponent implements OnInit {
       const categorized = await this.categorizeTransactions(tempTransactions);
       const uncategorized = categorized.filter(t => !t.suggestedCategoryId);
       if (uncategorized.length > 0) {
-        this.toastService.warning(
-          `${uncategorized.length} transacciones sin categoría: revísalas antes de importar.`
-        );
+        this.toastService.warning('excel_import.uncategorized_rows', { count: uncategorized.length });
       }
 
       // Reconciliation: flag rows that break the statement's balance chain.
       const mismatches = this.validateBalanceChain(categorized);
       if (mismatches > 0) {
-        this.toastService.warning(
-          `${mismatches} filas no cuadran con el saldo del extracto (ver filtro "Saldo ✗").`
-        );
+        this.toastService.warning('excel_import.balance_mismatches', { count: mismatches });
       }
 
       this.transactions = categorized;
@@ -494,7 +468,7 @@ export class ExcelImportComponent implements OnInit {
     // Only process transactions marked as importable (selected: true)
     const importable = this.transactions.filter((t) => t.selected);
     if (!importable.length) {
-      this.toastService.warning('No hay transacciones marcadas para importar');
+      this.toastService.warning('excel_import.nothing_selected');
       return;
     }
 
@@ -502,7 +476,7 @@ export class ExcelImportComponent implements OnInit {
     const validTransactions = importable.filter((t) => t.suggestedCategoryId);
     const excludedNoCategory = importable.length - validTransactions.length;
     if (!validTransactions.length) {
-      this.toastService.warning('Las transacciones marcadas no tienen categoría asignada');
+      this.toastService.warning('excel_import.no_categories');
       return;
     }
 
@@ -547,20 +521,16 @@ export class ExcelImportComponent implements OnInit {
         const duplicates = res.response?.duplicates ?? 0;
 
         if (excludedNoCategory > 0) {
-          this.toastService.warning(
-            `Importadas ${inserted}, duplicados ${duplicates}. ATENCIÓN: ${excludedNoCategory} filas quedaron SIN importar por no tener categoría.`
-          );
+          this.toastService.warning('excel_import.partial_success', { inserted, duplicates, excluded: excludedNoCategory });
         } else {
-          this.toastService.success(
-            `¡Éxito! ${inserted} transacciones importadas. ${duplicates} duplicados ignorados.`
-          );
+          this.toastService.success('excel_import.completed', { inserted, duplicates });
         }
         this.transactions = [];
         this.excelRows = [];
       },
       error: (err) => {
         console.error('Error importing atomic transactions:', err);
-        this.toastService.error('Error durante la importación. Ningún dato fue guardado.');
+        this.toastService.showError(err, 'excel_import.failed');
       }
     });
   }

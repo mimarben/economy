@@ -6,9 +6,9 @@
       appearance="outline"
       *ngIf="(field.type === 'text' || field.type === 'number' || field.type === 'email') && !isColumnsField(field)"
       class="full-width">
-      <mat-label>{{ field.label }}</mat-label>
+      <mat-label>{{ field.label | translate }}</mat-label>
       <input matInput [type]="field.type" [formControlName]="field.key" [id]="field.key"
-        [attr.aria-describedby]="field.key + '-error'" [placeholder]="field.label"
+        [attr.aria-describedby]="field.key + '-error'" [placeholder]="field.label | translate"
         [attr.step]="field.type === 'number' ? 'any' : null">
       <mat-error *ngIf="form.get(field.key)?.touched && form.get(field.key)?.invalid" [id]="field.key + '-error'">
         {{ getErrorMessage(field) }}
@@ -16,10 +16,10 @@
     </mat-form-field>
 
     <mat-form-field appearance="outline" *ngIf="isColumnsField(field)" class="full-width">
-      <mat-label>{{ field.label }}</mat-label>
+      <mat-label>{{ field.label | translate }}</mat-label>
       <div class="columns-grid">
-        <div class="columns-grid-header">Campo</div>
-        <div class="columns-grid-header">Sinónimos (separados por comas)</div>
+        <div class="columns-grid-header">{{ 'labels.field' | translate }}</div>
+        <div class="columns-grid-header">{{ 'labels.synonyms' | translate }}</div>
         <div></div>
 
         <ng-container *ngFor="let row of columnsRows; let i = index; trackBy: trackByColumnRowIndex">
@@ -39,7 +39,7 @@
               [(ngModel)]="row.aliases"
               [ngModelOptions]="{ standalone: true, updateOn: 'blur' }"
               (blur)="onColumnsRowChange()"
-              placeholder="valor, fecha">
+              [placeholder]="'labels.synonyms_example' | translate">
           </mat-form-field>
 
           <button
@@ -62,12 +62,12 @@
 
     <!-- Select Field -->
     <mat-form-field appearance="outline" *ngIf="field.type === 'select'" class="full-width">
-      <mat-label>{{ field.label }}</mat-label>
+      <mat-label>{{ field.label | translate }}</mat-label>
       <mat-select [formControlName]="field.key" [id]="field.key"
         [multiple]="field.multiple === true"
         [attr.aria-describedby]="field.key + '-error'">
         <mat-option *ngFor="let option of field.options" [value]="option.value">
-          {{ option.label }}
+          {{ option.label | translate }}
         </mat-option>
       </mat-select>
       <mat-error *ngIf="form.get(field.key)?.touched && form.get(field.key)?.invalid" [id]="field.key + '-error'">
@@ -77,14 +77,14 @@
 
     <!-- Date Field -->
     <mat-form-field appearance="outline" *ngIf="field.type === 'date'" class="full-width">
-      <mat-label>{{ field.label }}</mat-label>
+      <mat-label>{{ field.label | translate }}</mat-label>
       <input
         matInput
         [matDatepicker]="datePicker"
         [formControlName]="field.key"
         [id]="field.key"
         [attr.aria-describedby]="field.key + '-error'"
-        [placeholder]="field.label">
+        [placeholder]="field.label | translate">
       <mat-datepicker-toggle matSuffix [for]="datePicker"></mat-datepicker-toggle>
       <mat-datepicker #datePicker></mat-datepicker>
       <mat-error *ngIf="form.get(field.key)?.touched && form.get(field.key)?.invalid" [id]="field.key + '-error'">
@@ -95,7 +95,7 @@
     <!-- Checkbox Field -->
     <div *ngIf="field.type === 'checkbox'">
       <mat-checkbox [formControlName]="field.key" [id]="field.key" class="checkbox">
-        {{ field.label }}
+        {{ field.label | translate }}
       </mat-checkbox>
     </div>
   </div>

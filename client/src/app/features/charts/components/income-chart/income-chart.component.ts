@@ -1,3 +1,4 @@
+import { TranslateModule } from '@ngx-translate/core';
 import { Component, Input, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { BaseChartDirective } from 'ng2-charts';
@@ -10,7 +11,7 @@ import { ChartExportService } from '@app/services/export/chart-export.service';
   selector: 'app-income-chart',
   templateUrl: './income-chart.component.html',
   styleUrls: ['./income-chart.component.scss'],
-  imports: [CommonModule, ...MATERIAL_IMPORTS, BaseChartDirective],
+  imports: [TranslateModule, CommonModule, ...MATERIAL_IMPORTS, BaseChartDirective],
   standalone: true
 })
 export class IncomeChartComponent implements OnInit {

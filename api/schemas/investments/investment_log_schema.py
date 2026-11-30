@@ -9,26 +9,44 @@ from schemas.core.audit_schema import AuditFields
 
 
 class InvestmentLogBase(BaseModel):
-    """Base schema for InvestmentLog aligned with ORM model."""
+    """One movement or valuation of a position.
 
-    date: DateType = Field(...)
-    current_value: Optional[Decimal] = Field(None, gt=0)
-    price_per_unit: Optional[Decimal] = Field(None, gt=0)
-    quantity: Optional[Decimal] = Field(None)
+    Per action the user enters:
+    - buy / sell: quantity, price_per_unit, optional fees
+      → invested_amount = quantity × price_per_unit ± fees (auto-calculated)
+      When the bank charges a different total, set invested_amount directly.
+    - transfer: quantity (positive = in, negative = out), optional price_per_unit
+    - deposit: invested_amount (contribution to a managed portfolio, no units)
+    - dividend / fee: invested_amount (no units)
+    - hold: current_value (bank valuation), optional quantity and price_per_unit
+
+    ``invested_amount`` is what the bank charged (buy) or paid (sell). When
+    omitted, the service calculates it from quantity, price and fees.
+    ``current_value`` is ONLY for the ``hold`` action (bank statement valuation).
+    """
+
+    date: DateType = Field(default_factory=DateType.today)
     action: ActionEnum = Field(...)
-    note: Optional[str] = Field(None)
+    investment_id: int = Field(..., gt=0, json_schema_extra={"ui_type": "select", "relation": "investment"})
+    quantity: Optional[Decimal] = Field(None, description="Units of this movement (signed for transfer)")
+    price_per_unit: Optional[Decimal] = Field(None, gt=0, description="Price per unit")
+    fees: Optional[Decimal] = Field(None, ge=0, description="Commission charged by the bank")
     invested_amount: Optional[Decimal] = Field(
-        None, gt=0, description="Money contributed (buy/deposit actions)"
+        None, gt=0, description="Money paid (buy) or received (sell); auto-calculated when omitted"
     )
+    current_value: Optional[Decimal] = Field(
+        None, gt=0, description="Bank valuation — ONLY for the 'hold' action"
+    )
+    note: Optional[str] = Field(None)
     origin: LogOriginEnum = Field(
         LogOriginEnum.MANUAL, description="manual | provider"
     )
     currency: Optional[str] = Field(None, min_length=3, max_length=8)
-    investment_id: int = Field(..., gt=0, json_schema_extra={"ui_type": "select", "relation": "investment"})
 
 
 class InvestmentLogRead(InvestmentLogBase, AuditFields):
     """Response schema for InvestmentLog."""
+
     id: int
 
     class Config:
@@ -55,12 +73,13 @@ class InvestmentLogUpdate(BaseModel):
     """Schema for updating InvestmentLog - all fields optional."""
 
     date: Optional[DateType] = Field(None)
-    current_value: Optional[Decimal] = Field(None, gt=0)
-    price_per_unit: Optional[Decimal] = Field(None, gt=0)
-    quantity: Optional[Decimal] = Field(None)
     action: Optional[ActionEnum] = Field(None)
-    note: Optional[str] = Field(None)
+    quantity: Optional[Decimal] = Field(None)
+    price_per_unit: Optional[Decimal] = Field(None, gt=0)
+    fees: Optional[Decimal] = Field(None, ge=0)
     invested_amount: Optional[Decimal] = Field(None, gt=0)
+    current_value: Optional[Decimal] = Field(None, gt=0)
+    note: Optional[str] = Field(None)
     origin: Optional[LogOriginEnum] = Field(None)
     currency: Optional[str] = Field(None, min_length=3, max_length=8)
     investment_id: Optional[int] = Field(None, gt=0)

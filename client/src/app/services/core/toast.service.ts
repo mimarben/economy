@@ -1,181 +1,142 @@
-import { Injectable } from '@angular/core';
-import { HotToastService, ToastOptions } from '@ngxpert/hot-toast';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, Injectable, inject } from '@angular/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { HotToastRef, HotToastService, ToastOptions } from '@ngxpert/hot-toast';
+import { take } from 'rxjs';
 import { environment } from '@env/environment';
-import { ApiResponse } from '@app/models/core/APIResponse';
+
+type ToastType = 'success' | 'error' | 'info' | 'warning';
+type Params = Record<string, unknown>;
+type DisplayData = { text: string; dismissible: boolean; closeStyle?: Record<string, string> };
+type DisplayOptions = Omit<ToastOptions<DisplayData>, 'data'>;
+
+@Component({
+  imports: [TranslateModule],
+  template: `
+    <span class="whitespace-pre-line">{{ ref.data.text }}</span>
+    @if (ref.data.dismissible) {
+      <button type="button" class="hot-toast-close-btn" [style]="ref.data.closeStyle"
+        [attr.aria-label]="'toasts.close' | translate" (click)="ref.close({ dismissedByAction: true })"></button>
+    }
+  `,
+})
+export class LocalizedToastComponent {
+  protected readonly ref = inject<HotToastRef<DisplayData>>(HotToastRef);
+}
+
+function isRecord(value: unknown): value is Params {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function messageKey(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  if (/^[A-Z][A-Z0-9_]*$/.test(value) && value !== 'NONE') return `api.${value}`;
+  if (/^[a-z]\w*(?:\.[\w-]+)+$/i.test(value)) return value;
+  return undefined;
+}
 
 @Injectable({ providedIn: 'root' })
 export class ToastService {
-  constructor(private toast: HotToastService) {}
+  private readonly toast = inject(HotToastService);
+  private readonly translate = inject(TranslateService);
 
-  showToast<T>(
-    message: ApiResponse<T>,
-    type: 'success' | 'error' | 'info' | 'warning' = 'info',
-    options?: ToastOptions<string>
-  ) {
-    // Transformar ApiResponse<T> al formato esperado por formatMessage
-    const toastMessage = this.createToastMessage(message, type);
-    // Formatear el mensaje como string
-    const formattedMessage = this.formatMessage(toastMessage, type);
-    const className = this.getClassName(type);
+  showToast(payload: unknown, type: ToastType = 'info', options?: DisplayOptions): void {
+    this.showApiMessage(payload, type, `toasts.${type}`, options);
+  }
 
-    const baseOptions: ToastOptions<string> = {
-      duration: 4000,
-      dismissible: true,
-      className,
-      ...options,
-    };
-
-    switch (type) {
-      case environment.toastType.Success:
-        this.toast.success(formattedMessage, baseOptions);
-        break;
-      case environment.toastType.Error:
-        this.toast.error(formattedMessage, baseOptions);
-        break;
-      case environment.toastType.Warning:
-        this.toast.warning(formattedMessage, baseOptions);
-        break;
-      case environment.toastType.Info:
-      default:
-        this.toast.info(formattedMessage, baseOptions);
-        break;
+  showError(error: unknown, fallbackKey = 'toasts.error'): void {
+    if (error instanceof HttpErrorResponse) {
+      this.showApiMessage(error.error, 'error', fallbackKey, undefined, `toasts.http_${error.status}`);
+    } else {
+      this.showApiMessage(error, 'error', fallbackKey);
     }
   }
 
-  /**
-   * Convenience method to show error toast with a simple string message
-   */
-  error(message: string, options?: ToastOptions<string>): void {
-    const className = this.getClassName('error');
-    const baseOptions: ToastOptions<string> = {
-      duration: 4000,
-      dismissible: true,
-      className,
-      ...options,
-    };
-    this.toast.error(message, baseOptions);
+  error(key: string, params?: Params): void {
+    this.showLocalMessage('error', key, params);
   }
 
-  /**
-   * Convenience method to show success toast with a simple string message
-   */
-  success(message: string, options?: ToastOptions<string>): void {
-    const className = this.getClassName('success');
-    const baseOptions: ToastOptions<string> = {
-      duration: 4000,
-      dismissible: true,
-      className,
-      ...options,
-    };
-    this.toast.success(message, baseOptions);
+  success(key: string, params?: Params): void {
+    this.showLocalMessage('success', key, params);
   }
 
-  /**
-   * Convenience method to show info toast with a simple string message
-   */
-  info(message: string, options?: ToastOptions<string>): void {
-    const className = this.getClassName('info');
-    const baseOptions: ToastOptions<string> = {
-      duration: 4000,
-      dismissible: true,
-      className,
-      ...options,
-    };
-    this.toast.info(message, baseOptions);
+  warning(key: string, params?: Params): void {
+    this.showLocalMessage('warning', key, params);
   }
 
-  /**
-   * Convenience method to show warning toast with a simple string message
-   */
-  warning(message: string, options?: ToastOptions<string>): void {
-    const className = this.getClassName('warning');
-    const baseOptions: ToastOptions<string> = {
-      duration: 4000,
-      dismissible: true,
-      className,
-      ...options,
-    };
-    this.toast.warning(message, baseOptions);
+  info(key: string, params?: Params): void {
+    this.showLocalMessage('info', key, params);
   }
 
-  // Transformar ApiResponse<T> a { response?: string; details?: string }
-  private createToastMessage<T>(
-    message: ApiResponse<T>,
-    type: 'success' | 'error' | 'info' | 'warning'
-  ): { response?: string; details?: string } {
-    if (typeof message.response === 'string') {
-      return {
-        details: message.details, // Ej: "ERROR_DNI_DUPLICATED"
-        response: message.response, // Ej: "DNI already exists"
+  private showLocalMessage(type: ToastType, key: string, params?: Params): void {
+    this.showTranslated(type, [key], `toasts.${type}`, params);
+  }
+
+  private showApiMessage(
+    payload: unknown,
+    type: ToastType,
+    fallbackKey: string,
+    options?: DisplayOptions,
+    statusKey?: string,
+  ): void {
+    const body = isRecord(payload) ? payload : {};
+    const keys = [body['message'], body['response'], body['code'], body['detail'], body['details']]
+      .map(messageKey)
+      .filter((key): key is string => key !== undefined);
+    if (statusKey) keys.push(statusKey);
+    const params = isRecord(body['message_params']) ? body['message_params'] : undefined;
+    const validation = Array.isArray(body['validation'])
+      ? body['validation'].flatMap((entry: unknown) => {
+          if (!isRecord(entry) || typeof entry['field'] !== 'string') return [];
+          const key = messageKey(entry['message']);
+          const field = entry['field'].split('.').reverse().find((part) => /^[a-z][a-z0-9_]*$/i.test(part));
+          return key ? [{ key, fieldKey: field ? `fields.${field}` : undefined }] : [];
+        })
+      : [];
+    this.showTranslated(type, keys, fallbackKey, params, options, validation);
+  }
+
+  private showTranslated(
+    type: ToastType,
+    keys: string[],
+    fallbackKey: string,
+    params?: Params,
+    options?: DisplayOptions,
+    validation: { key: string; fieldKey?: string }[] = [],
+  ): void {
+    const generic = `toasts.${type}`;
+    const validationKeys = validation.flatMap(({ key, fieldKey }) => fieldKey ? [key, fieldKey] : [key]);
+    const requested = [...new Set([...keys, fallbackKey, generic, ...validationKeys])];
+    this.translate.get(requested, params).pipe(take(1)).subscribe((translations) => {
+      const lookup = (key: string) => {
+        const text: unknown = translations[key];
+        return typeof text === 'string' && text !== key && text.trim() ? text : undefined;
       };
-    }
-
-    if (typeof message.response === 'object' && message.response !== null) {
-      const obj = message.response as any;
-      let responseMessage = 'Operation completed successfully';
-
-      // Intentar extraer una propiedad representativa
-      if (obj.name) {
-        responseMessage = `${obj.name} updated successfully`;
-      } else if (obj.id) {
-        responseMessage = `Item with ID ${obj.id} updated successfully`;
-      } else if (obj.title) {
-        responseMessage = `${obj.title} updated successfully`;
-      } else if (obj.email) {
-        responseMessage = `Item with email ${obj.email} updated successfully`;
-      } else {
-        responseMessage = `Item updated successfully`;
+      const selected = keys.map(lookup).find((text) => text !== undefined);
+      if (!selected && keys.length && !environment.production) {
+        console.warn('Unrecognized notification translation keys:', keys);
       }
-
-      return {
-        details: message.details, // Ej: "USER_UPDATED"
-        response: responseMessage,
-      };
-    }
-
-    return {
-      details: message.details || 'UNKNOWN',
-      response: 'Operation completed',
-    };
-  }
-
-  // Obtener el nombre de la clase CSS
-  private getClassName(type: string): string {
-    switch (type) {
-      case environment.toastType.Success:
-        return 'toast-success';
-      case environment.toastType.Error:
-        return 'toast-error';
-      case environment.toastType.Warning:
-        return 'toast-warning';
-      case environment.toastType.Info:
-        return 'toast-info';
-      default:
-        return 'toast-info';
-    }
-  }
-
-  // Formatear el mensaje, siempre devuelve string
-  private formatMessage(
-    message: string | { response?: string; details?: string },
-    type: 'success' | 'error' | 'info' | 'warning' = 'info'
-  ): string {
-    console.log('Formatting message:', type + ' of type ' + typeof type);
-    console.log('Message:', message + ' of type ' + typeof message);
-    if (typeof message === 'string') {
-      return message;
-    } else if (typeof message === 'object') {
-      const lines = [];
-      if (type === 'success') {
-        console.log('Success message:', message.response);
-        if (message.response) lines.push(`<strong>${message.response}</strong>`);
-        if (message.details) lines.push(`${message.details}`);
-      } else if (type === 'error') {
-        if (message.response) lines.push(`<strong>Error:</strong> ${message.response}`);
-        if (message.details) lines.push(`Details: ${message.details}`);
+      const text = selected ?? lookup(fallbackKey) ?? lookup(generic);
+      if (!text) {
+        console.error('Notification translation unavailable:', generic);
+        return;
       }
-      return lines.join('<br>');
-    }
-    return '';
+      const details = validation.flatMap(({ key, fieldKey }) => {
+        const detail = lookup(key);
+        const field = fieldKey ? lookup(fieldKey) : undefined;
+        return detail ? [field ? `${field}: ${detail}` : detail] : [];
+      });
+      this.toast[type](LocalizedToastComponent, {
+        duration: 4000,
+        className: `toast-${type}`,
+        ...options,
+        dismissible: false,
+        data: {
+          text: [text, ...details].join('\n'),
+          dismissible: options?.dismissible ?? true,
+          closeStyle: options?.closeStyle,
+        },
+      });
+    });
   }
 }

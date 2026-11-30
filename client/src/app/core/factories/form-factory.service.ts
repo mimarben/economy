@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { TranslateService } from '@ngx-translate/core';
 import { FormFieldConfig } from '@shared/generic-form/form-config';
 import { TableColumn } from '@shared/generic-table/generic-table.component';
 import { RoleEnum } from '@core/const/Role.enum';
@@ -9,6 +10,7 @@ type ModelType = 'account' | 'bank' | 'card' | "houseHold" | 'houseHoldMember' |
 
 @Injectable({ providedIn: 'root' })
 export class FormFactoryService {
+  constructor(private readonly translate: TranslateService) {}
   /**
    * Campos técnicos que normalmente ya llegan en meta pero
    * no queremos renderizar en formularios/tablas CRUD.
@@ -110,7 +112,7 @@ private getFormatter(
 ): ((value: any) => string) | undefined {
   
   if (type === 'checkbox') {
-    return (value: boolean) => value ? 'Yes' : 'No';
+    return (value: boolean) => value ? 'labels.yes' : 'labels.no';
   }
 
   if (type === 'number') {
@@ -121,7 +123,10 @@ private getFormatter(
     return (value: any) => {
       if (Array.isArray(value)) {
         return value
-          .map((item) => options.find((o) => o.value === item)?.label ?? item)
+          .map((item) => {
+            const label = options.find((o) => o.value === item)?.label;
+            return label ? this.translate.instant(label) : item;
+          })
           .join(', ');
       }
       const match = options.find(o => o.value === value);
@@ -146,7 +151,7 @@ private getFormatter(
   ];
     return roles.map(role => ({
       value: role,
-      label: role.charAt(0).toUpperCase() + role.slice(1),  // Capitalizing first letter for display
+      label: `enum.role.${role}`,
     }));
   }
   getCurrencyOptions(){
@@ -169,7 +174,7 @@ private getFormatter(
     ];
     return currencies.map(currencies => ({
       value: currencies,
-      label: currencies.charAt(0).toUpperCase() + currencies.slice(1),  // Capitalizing first letter for display
+      label: currencies,
     }));
   }
 
@@ -184,7 +189,7 @@ private getFormatter(
     ];
     return actions.map(actions => ({
       value: actions,
-      label: actions.charAt(0).toUpperCase() + actions.slice(1),
+      label: `enum.action.${actions}`,
     }));
   }
   getSourceOptions(){
@@ -197,7 +202,7 @@ private getFormatter(
     ];
     return sources.map(sources => ({
       value: sources,
-      label: sources.charAt(0).toUpperCase() + sources.slice(1),
+      label: `enum.type.${sources}`,
     }));
   }
 
@@ -223,7 +228,14 @@ private getFormatter(
     return fields
     .filter((field) => this.isMetaFieldVisible(field))
     .map((field) => {
-      let enriched: FormFieldConfig = { ...field };
+      let enriched: FormFieldConfig = {
+        ...field,
+        label: `fields.${field.key}`,
+        options: field.options?.map((option) => ({
+          ...option,
+          label: field.key === 'currency' ? String(option.value) : `enum.${field.key}.${option.value}`,
+        })),
+      };
 
       if (enriched.type === 'date' && enriched.defaultValue === undefined) {
         enriched = { ...enriched, defaultValue: new Date() };

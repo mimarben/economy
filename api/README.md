@@ -9,6 +9,24 @@ documentation is available at:
 The existing `/api` endpoints and their response envelope remain in place.
 FastAPI validates request bodies with Pydantic and serves the OpenAPI docs.
 
+## Localized response messages
+
+Responses keep `response` (data or the legacy error code) and `details`
+(localized text for older clients). `message` is the stable translation key
+for the web client. Depending on the response, `message_params` supplies
+interpolation values and `validation` supplies entries with `field` and
+`message` keys. HTTP 204 responses still have no body. Do not send exception
+strings or request values as message keys or interpolation values.
+
+The API uses `?lang=` when supplied, then `Accept-Language`. After changing
+the `.po` catalogs, regenerate the web assets from the repository root with
+the API Python environment:
+
+```bash
+python api/scripts/sync_web_i18n.py
+python api/scripts/sync_web_i18n.py --check
+```
+
 # Documentation
 
 [Pydantic and SqlAlchemi](https://medium.com/@melthaw/using-pydantic-for-data-validation-with-sqlalchemy-b15e4497cfb4)

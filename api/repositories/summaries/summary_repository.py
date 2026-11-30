@@ -3,7 +3,8 @@ from datetime import date, datetime, timedelta
 from typing import Dict, List, Tuple
 from sqlalchemy.orm import Session
 from sqlalchemy import func, and_, or_, Date, select
-from models import Expense, Income, Investment
+from models import Expense, Income, Investment, InvestmentLog
+from models.core.enums import ActionEnum
 from models.expenses.expense_category_model import ExpensesCategory
 from models.incomes.income_category_model import IncomesCategory
 from models.investments.investment_category_model import InvestmentsCategory
@@ -74,18 +75,22 @@ class SummaryRepository:
                 for cat_id, cat_name, total in incomes
             ])
 
-        # Investments aggregation
+        # Investments aggregation: purchases and contributions.
         if category_type is None or category_type == 'investment':
             investments = self.db.execute(
                 select(
                     Investment.category_id,
                     InvestmentsCategory.name.label('category_name'),
-                    func.sum(Investment.amount).label('total')
-                ).join(InvestmentsCategory).where(
+                    func.sum(InvestmentLog.invested_amount).label('total')
+                ).join(InvestmentsCategory).join(
+                    InvestmentLog, InvestmentLog.investment_id == Investment.id
+                ).where(
                     and_(
-                        Investment.date >= start_date,
-                        Investment.date <= end_date,
-                        Investment.deleted_at.is_(None)
+                        InvestmentLog.date >= start_date,
+                        InvestmentLog.date <= end_date,
+                        InvestmentLog.action.in_((ActionEnum.BUY, ActionEnum.DEPOSIT)),
+                        InvestmentLog.deleted_at.is_(None),
+                        Investment.deleted_at.is_(False)
                     )
                 ).group_by(Investment.category_id, InvestmentsCategory.name)
             ).all()
@@ -151,18 +156,22 @@ class SummaryRepository:
         for inc_date, total in incomes:
             daily_totals[inc_date]['income'] = float(total)
 
-        # Investments by date
+        # Investments by date: purchases and contributions.
         investments = self.db.execute(
             select(
-                func.cast(Investment.date, Date).label('date'),
-                func.sum(Investment.amount).label('total')
+                func.cast(InvestmentLog.date, Date).label('date'),
+                func.sum(InvestmentLog.invested_amount).label('total')
             ).where(
                 and_(
-                    Investment.date >= start_date,
-                    Investment.date <= end_date,
-                    Investment.deleted_at.is_(None)
+                    InvestmentLog.date >= start_date,
+                    InvestmentLog.date <= end_date,
+                    InvestmentLog.action.in_((ActionEnum.BUY, ActionEnum.DEPOSIT)),
+                    InvestmentLog.deleted_at.is_(None),
+                    InvestmentLog.investment_id.in_(
+                        select(Investment.id).where(Investment.deleted_at.is_(None))
+                    )
                 )
-            ).group_by(func.cast(Investment.date, Date))
+            ).group_by(func.cast(InvestmentLog.date, Date))
         ).all()
 
         for inv_date, total in investments:

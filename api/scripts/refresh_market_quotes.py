@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Refresh the market_quotes cache for every ISIN in the portfolio.
+"""Refresh the market_quotes cache for every active catalog instrument.
 
-Meant to be scheduled (cron, systemd timer, Docker cron...) so the cache is
-warm before anyone opens the dashboard and Yahoo's rate limits are only
-touched once a night, off-peak:
+Optional. The app never calls the market data provider on its own: quotes are
+fetched when the user presses "update". Run this only if a warm cache is
+wanted before opening the app, and keep the provider's monthly quota in mind
+(each instrument costs 1 request by ticker or 2 by ISIN):
 
     # crontab -e  (every day at 06:30, Europe/Madrid)
     30 6 * * * cd /srv/economy/api && uv run python scripts/refresh_market_quotes.py
@@ -16,10 +17,7 @@ from pathlib import Path
 # Allow `uv run python scripts/refresh_market_quotes.py` from api/
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from sqlalchemy import select  # noqa: E402
-
 from db.database import SessionFactory  # noqa: E402
-from models import Investment  # noqa: E402
 from services.investments.market_quote_service import MarketQuoteService  # noqa: E402
 from services.logs.logger_service import setup_logger  # noqa: E402
 
@@ -29,19 +27,10 @@ logger = setup_logger("refresh_market_quotes")
 def main() -> int:
     db = SessionFactory()
     try:
-        stmt = (
-            select(Investment.isin)
-            .where(Investment.deleted_at.is_(None), Investment.isin.isnot(None))
-            .distinct()
-        )
-        isins = [row[0] for row in db.execute(stmt).all()]
-        if not isins:
-            logger.info("No investments with ISIN found; nothing to refresh")
+        quotes = MarketQuoteService(db).sync_all(force_refresh=True)
+        if not quotes:
+            logger.info("No instruments to refresh")
             return 0
-
-        logger.info("Refreshing %d ISINs", len(isins))
-        service = MarketQuoteService(db)
-        quotes = service.get_quotes(isins, force_refresh=True)
 
         ok = sum(1 for q in quotes if q.status == "ok")
         stale = sum(1 for q in quotes if q.status == "stale")
@@ -52,7 +41,7 @@ def main() -> int:
         )
         for quote in quotes:
             if quote.status != "ok":
-                logger.warning("  %s -> %s", quote.isin, quote.status)
+                logger.warning("  instrument %s -> %s", quote.instrument_id, quote.status)
         return 0
     finally:
         db.close()

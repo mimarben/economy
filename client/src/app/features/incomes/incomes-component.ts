@@ -95,7 +95,7 @@ export class IncomesComponent implements OnInit {
         this.cdr.detectChanges();
       },
       error: () => {
-        this.errorMessage = 'Error loading income data.';
+        this.errorMessage = 'crud.load_income';
         this.isLoading = false;
       },
     });
@@ -104,7 +104,7 @@ export class IncomesComponent implements OnInit {
   openDialog(data?: Income): void {
     const dialogRef = this.dialog.open(GenericDialogComponent, {
       data: {
-        title: data ? 'Edit Income' : 'New Income',
+        title: data ? 'dialogs.edit_income' : 'dialogs.new_income',
         fields: this.formFields,
         initialData: data || {},
       },
@@ -138,7 +138,7 @@ export class IncomesComponent implements OnInit {
         this.cdr.detectChanges();
       },
       error: (err) => {
-        this.toastService.showToast(err.error as ApiResponse<string>, environment.toastType.Error, {});
+        this.toastService.showError(err);
       },
     });
   }
@@ -152,7 +152,7 @@ export class IncomesComponent implements OnInit {
         this.cdr.detectChanges();
       },
       error: (err) => {
-        this.toastService.showToast(err.error as ApiResponse<string>, environment.toastType.Error, {});
+        this.toastService.showError(err);
       },
     });
   }

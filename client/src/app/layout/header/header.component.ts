@@ -49,7 +49,7 @@ export class HeaderComponent implements OnDestroy {
     private router: Router
   ){
     this.userEmail = this.authService.getUserEmail() ?? '';
-    this.userLabel = this.userEmail.split('@')[0] || 'usuario';
+    this.userLabel = this.userEmail.split('@')[0];
     this.userInitial = this.userLabel.charAt(0).toUpperCase();
     this.currentLanguage = this.appTranslate.getCurrentLanguage();
     this.langSubscription = this.appTranslate.onLangChange()

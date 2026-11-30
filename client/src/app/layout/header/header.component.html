@@ -2,7 +2,7 @@
   <button mat-icon-button
           class="menu-button"
           (click)="toggleMenu()"
-          aria-label="Toggle menu"
+          [attr.aria-label]="'header.toggle_menu' | translate"
           [matTooltip]="'header.toggle_menu' | translate">
     <mat-icon>menu</mat-icon>
   </button>
@@ -72,18 +72,20 @@
       }
     </mat-menu>
 
+    <mat-divider vertical class="profile-divider" aria-hidden="true"></mat-divider>
+
     <!-- User -->
     <button mat-icon-button
             class="profile-button"
             [matMenuTriggerFor]="userMenu"
             [attr.aria-label]="'profile.title' | translate">
-      <span class="user-avatar">{{ userInitial }}</span>
+      <span class="user-avatar">{{ userInitial || ('header.user' | translate | slice:0:1) }}</span>
     </button>
     <mat-menu #userMenu="matMenu">
       <div class="user-panel">
-        <span class="user-avatar">{{ userInitial }}</span>
+        <span class="user-avatar">{{ userInitial || ('header.user' | translate | slice:0:1) }}</span>
         <div class="user-info">
-          <span class="user-name">{{ userLabel }}</span>
+          <span class="user-name">{{ userLabel || ('header.user' | translate) }}</span>
           <span class="user-email">{{ userEmail }}</span>
         </div>
       </div>

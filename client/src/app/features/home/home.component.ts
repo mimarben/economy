@@ -56,7 +56,7 @@ export class HomeComponent implements OnInit {
         this.loading = false;
       },
       error: () => {
-        this.error = 'No se pudo cargar el resumen del mes.';
+        this.error = 'home.load_error';
         this.loading = false;
       }
     });

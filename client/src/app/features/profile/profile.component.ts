@@ -97,7 +97,7 @@ export class ProfileComponent {
       },
       error: (error: any) => {
         this.savingProfile.set(false);
-        this.toastService.showToast(error.error as ApiResponse<string>, environment.toastType.Error, {});
+        this.toastService.showError(error);
       },
     });
   }
@@ -116,7 +116,7 @@ export class ProfileComponent {
       },
       error: (error: any) => {
         this.savingPassword.set(false);
-        this.toastService.showToast(error.error as ApiResponse<string>, environment.toastType.Error, {});
+        this.toastService.showError(error);
       },
     });
   }

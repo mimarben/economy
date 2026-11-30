@@ -1,621 +1,325 @@
-<div class="dashboard">
-
-  <div class="page-header">
+<section class="investment-dashboard flex flex-col gap-5">
+  <header class="flex flex-wrap items-start justify-between gap-3">
     <div>
-      <h1>{{ 'investments_dashboard.title' | translate }}</h1>
-      <span class="page-subtitle">{{ 'investments_dashboard.subtitle' | translate }}</span>
+      <h1 class="page-title">{{ 'investments_dashboard.title' | translate }}</h1>
+      <p class="muted">{{ 'investments_dashboard.subtitle' | translate }}</p>
     </div>
-    <div class="header-actions">
-      @if (dashboard(); as data) {
-        <span class="last-updated-hint">
-          {{ 'investments_dashboard.updated_at' | translate }}: {{ data.generated_at | date:'dd/MM/yy HH:mm' }}
-        </span>
-      }
-      <button mat-stroked-button color="primary" (click)="refresh()" [disabled]="isRefreshing()">
-        <mat-icon [class.spin]="isRefreshing()">refresh</mat-icon>
-        {{ 'investments_dashboard.refresh' | translate }}
-      </button>
-    </div>
-  </div>
+    <button mat-flat-button type="button" [disabled]="busy()" (click)="load(true)">
+      <mat-icon>refresh</mat-icon>
+      {{ 'investments_dashboard.refresh' | translate }}
+    </button>
+  </header>
 
-  <!-- Error -->
-  @if (errorMessage()) {
-    <div class="error-banner">
-      <mat-icon>error</mat-icon>
-      {{ errorMessage() }}
-    </div>
+  @if (error()) {
+    <p class="error" role="alert">{{ error() | translate }}</p>
+  }
+  @if (busy()) {
+    <p class="muted" role="status">{{ 'investments_dashboard.loading' | translate }}</p>
   }
 
-  <!-- Loading -->
-  @if (isLoading()) {
-    <div class="loading-container">
-      <mat-spinner diameter="42"></mat-spinner>
-    </div>
-  }
-
-  @if (!isLoading() && dashboard(); as data) {
-
-    <!-- KPIs -->
-    <div class="kpi-grid">
-      <div class="stat-card stat-accent">
-        <span class="stat-card__label">{{ 'investments_dashboard.kpi.total_contributed' | translate }}</span>
-        <span class="stat-card__value">
-          @if (currencyTotals().length <= 1) {
-            {{ data.total_contributed | number:'1.2-2' }} {{ data.entries[0]?.currency || 'EUR' }}
-          } @else {
-            —
-          }
-        </span>
-      </div>
-      <div class="stat-card stat-accent">
-        <span class="stat-card__label">{{ 'investments_dashboard.kpi.market_value' | translate }}</span>
-        <span class="stat-card__value">
-          @if (totalValuedValue() !== null) {
-            {{ totalValuedValue() | number:'1.2-2' }} {{ data.entries[0]?.currency || 'EUR' }}
-          } @else {
-            —
-          }
-        </span>
-        @if (data.total_reported_value !== null && data.total_reported_value !== undefined) {
-          <span class="stat-card__hint" [matTooltip]="'investments_dashboard.kpi.manual_value_hint' | translate">
-            {{ 'investments_dashboard.kpi.manual_value' | translate }}: {{ data.total_reported_value | number:'1.2-2' }}
-          </span>
-        }
-      </div>
-      <div class="stat-card"
-           [class.stat-success]="(totalValuedPl() ?? 0) > 0"
-           [class.stat-danger]="(totalValuedPl() ?? 0) < 0">
-        <span class="stat-card__label">{{ 'investments_dashboard.kpi.unrealized_pl' | translate }}</span>
-        <span class="stat-card__value">
-          @if (totalValuedPl() !== null) {
-            {{ totalValuedPl() | number:'1.2-2' }} {{ data.entries[0]?.currency || 'EUR' }}
-          } @else {
-            —
-          }
-        </span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-card__label">{{ 'investments_dashboard.kpi.positions' | translate }}</span>
-        <span class="stat-card__value">{{ totalPositions() }}</span>
-      </div>
-      <div class="stat-card" [class.stat-warning]="(data.without_isin_count ?? 0) > 0">
-        <span class="stat-card__label">{{ 'investments_dashboard.kpi.without_isin' | translate }}</span>
-        <span class="stat-card__value">{{ data.without_isin_count }}</span>
-        @if ((data.without_isin_count ?? 0) > 0) {
-          <span class="stat-card__hint">{{ data.without_isin_amount | number:'1.2-2' }} {{ data.entries[0]?.currency || 'EUR' }}</span>
-        }
-      </div>
-      </div>
-
-    @if (currencyTotals().length > 1) {
-      <div class="currency-total-grid">
-        @for (item of currencyTotals(); track item[0]) {
-          <div class="currency-total-card">
-            <strong>{{ item[0] }}</strong>
-            <span>{{ formatCurrency(item[1].current_value, item[0]) }}</span>
-            <small>{{ 'investments_dashboard.kpi.total_contributed' | translate }}:
-              {{ formatCurrency(item[1].total_invested, item[0]) }}</small>
-          </div>
-        }
-      </div>
-    }
-
-    <!-- Toolbar de filtros y búsqueda -->
-    <div class="table-toolbar">
-      <mat-form-field appearance="outline" class="search-field">
-        <mat-label>{{ 'investments_dashboard.search.label' | translate }}</mat-label>
-        <input matInput 
-               (input)="onSearchInput($event)"
-               [placeholder]="'investments_dashboard.search.placeholder' | translate">
-        <button mat-button *ngIf="searchQuery()" matSuffix (click)="clearSearch()" aria-label="Clear">
-          <mat-icon>close</mat-icon>
-        </button>
-      </mat-form-field>
-
-      <mat-form-field appearance="outline" class="filter-field">
-        <mat-label>{{ 'investments_dashboard.filter.category' | translate }}</mat-label>
-        <mat-select [value]="selectedCategory()" (selectionChange)="onCategoryChange($event.value)">
-          <mat-option value="ALL">{{ 'investments_dashboard.filter.all' | translate }}</mat-option>
-          @for (category of categoryOptions(); track category) {
-            <mat-option [value]="category">
-              {{ category }}
-            </mat-option>
-          }
-        </mat-select>
-      </mat-form-field>
-
-      <mat-form-field appearance="outline" class="filter-field">
-        <mat-label>{{ 'investments_dashboard.filter.status' | translate }}</mat-label>
-        <mat-select [value]="selectedStatus()" (selectionChange)="onStatusChange($event.value)">
-          <mat-option value="ALL">{{ 'investments_dashboard.filter.all' | translate }}</mat-option>
-          <mat-option value="ACTIVE">{{ 'investments_dashboard.status.ACTIVE' | translate }}</mat-option>
-          <mat-option value="CLOSED">{{ 'investments_dashboard.status.CLOSED' | translate }}</mat-option>
-        </mat-select>
-      </mat-form-field>
-
-      <button mat-stroked-button color="secondary" (click)="toggleShowClosedPositions()">
-        <mat-icon>history</mat-icon>
-        {{ showClosedPositions() ? 'investments_dashboard.view.active' : 'investments_dashboard.view.historical' | translate }}
-      </button>
-    </div>
-
-    <!-- Holdings table -->
-    @if (hasEntries(); as hasEntries) {
-      <div class="table-container">
-        <table mat-table [dataSource]="dataSource()" matSort matSortActive="name" matSortDirection="asc">
-
-          <!-- Columna Expandir (composición subyacente, si existe) -->
-          <ng-container matColumnDef="expand">
-            <th mat-header-cell *matHeaderCellDef class="cell-expand"></th>
-            <td mat-cell *matCellDef="let entry" class="cell-expand">
-              @if (hasComposition(entry)) {
-                <button mat-icon-button
-                        (click)="toggleExpand(entryKey(entry))"
-                        [attr.aria-expanded]="isExpanded(entryKey(entry))"
-                        [matTooltip]="'investments_dashboard.composition.tooltip' | translate">
-                  <mat-icon [class.rotate-180]="isExpanded(entryKey(entry))">expand_more</mat-icon>
-                </button>
-              }
-            </td>
-          </ng-container>
-
-          <!-- Columna Categoría con badge coloreado -->
-          <ng-container matColumnDef="category">
-            <th mat-header-cell *matHeaderCellDef mat-sort-header>
-              {{ 'investments_dashboard.col.category' | translate }}
-            </th>
-            <td mat-cell *matCellDef="let entry">
-              @if (entry.category_name) {
-                <span class="category-badge category-badge-default">{{ entry.category_name }}</span>
-              } @else {
-                <span class="category-badge category-badge-default">—</span>
-              }
-            </td>
-          </ng-container>
-
-          <!-- Columna Nombre con ISIN/ticker -->
-          <ng-container matColumnDef="name">
-            <th mat-header-cell *matHeaderCellDef mat-sort-header>
-              {{ 'investments_dashboard.col.fund' | translate }}
-            </th>
-            <td mat-cell *matCellDef="let entry" class="cell-name">
-              <button mat-button color="primary" (click)="navigateToInstrumentDetail(entry)" class="name-link">
-                <span class="entry-name" [matTooltip]="entry.symbol || entry.isin">{{ displayName(entry) }}</span>
-              </button>
-              @if (entry.isin) {
-                <span class="entry-isin" [matTooltip]="'investments_dashboard.isin_tooltip' | translate">ISIN: {{ entry.isin }}</span>
-              }
-              @if (entry.symbol && entry.symbol !== entry.isin) {
-                <span class="entry-symbol" [matTooltip]="'investments_dashboard.ticker_tooltip' | translate">Ticker: {{ entry.symbol }}</span>
-              }
-            </td>
-          </ng-container>
-
-          <!-- Columna Cantidad -->
-          <ng-container matColumnDef="units">
-            <th mat-header-cell *matHeaderCellDef class="cell-numeric" mat-sort-header>
-              {{ 'investments_dashboard.col.units' | translate }}
-            </th>
-            <td mat-cell *matCellDef="let entry" class="cell-numeric">
-              @if (entry.units !== null && entry.units !== undefined) {
-                <span [matTooltip]="unitsTooltip(entry)">
-                  {{ formatUnits(entry.units, entry.currency) }}
-                </span>
-                @if (entry.units_partial) {
-                  <mat-icon inline class="units-warning">warning_amber</mat-icon>
-                }
-              } @else {
-                <span>—</span>
-              }
-            </td>
-          </ng-container>
-
-          <!-- Columna Precio -->
-          <ng-container matColumnDef="price">
-            <th mat-header-cell *matHeaderCellDef class="cell-numeric" mat-sort-header>
-              {{ 'investments_dashboard.col.price' | translate }}
-            </th>
-            <td mat-cell *matCellDef="let entry" class="cell-numeric">
-              @if (entry.last_price !== null && entry.last_price !== undefined) {
-                {{ formatPrice(entry.last_price, entry.currency) }}
-                @if (entry.last_price !== undefined) {
-                  <span class="currency-symbol" [matTooltip]="'investments_dashboard.currency_tooltip' | translate">
-                    {{ entry.currency || 'EUR' }}
-                  </span>
-                }
-              } @else {
-                <span>—</span>
-              }
-            </td>
-          </ng-container>
-
-          <!-- Columna Moneda -->
-          <ng-container matColumnDef="currency">
-            <th mat-header-cell *matHeaderCellDef class="cell-numeric">
-              {{ 'investments_dashboard.col.currency' | translate }}
-            </th>
-            <td mat-cell *matCellDef="let entry" class="cell-numeric">
-              @if (entry.currency) {
-                <span class="currency-badge">{{ entry.currency }}</span>
-              } @else {
-                <span>—</span>
-              }
-            </td>
-          </ng-container>
-
-          <!-- Columna Valor de Mercado -->
-          <ng-container matColumnDef="market_value">
-            <th mat-header-cell *matHeaderCellDef class="cell-numeric" mat-sort-header>
-              {{ 'investments_dashboard.col.market_value' | translate }}
-            </th>
-            <td mat-cell *matCellDef="let entry" class="cell-numeric">
-              @if (entry.market_value !== null && entry.market_value !== undefined) {
-                {{ formatCurrency(entry.market_value, entry.currency) }}
-              } @else if (entry.reported_value !== null && entry.reported_value !== undefined) {
-                <span [matTooltip]="'investments_dashboard.reported_value' | translate">
-                  {{ formatCurrency(entry.reported_value, entry.currency) }} *
-                </span>
-              } @else {
-                <span>—</span>
-              }
-            </td>
-          </ng-container>
-
-          <!-- Columna Coste (total_contributed) -->
-          <ng-container matColumnDef="cost">
-            <th mat-header-cell *matHeaderCellDef class="cell-numeric" mat-sort-header>
-              {{ 'investments_dashboard.col.contributed' | translate }}
-            </th>
-            <td mat-cell *matCellDef="let entry" class="cell-numeric">
-              {{ formatCurrency(entry.total_contributed, entry.currency) }}
-            </td>
-          </ng-container>
-
-          <!-- Columna P/L (Unrealized P/L) -->
-          <ng-container matColumnDef="pl">
-            <th mat-header-cell *matHeaderCellDef class="cell-numeric" mat-sort-header>
-              {{ 'investments_dashboard.col.unrealized_pl' | translate }}
-            </th>
-            <td mat-cell *matCellDef="let entry" class="cell-numeric">
-              @if (entry.unrealized_pl !== null && entry.unrealized_pl !== undefined) {
-                <span class="change {{ changeClass(entry.unrealized_pl) }}">
-                  <mat-icon inline>{{ changeIcon(entry.unrealized_pl) }}</mat-icon>
-                  {{ formatCurrency(entry.unrealized_pl, entry.currency) }}
-                  @if (entry.unrealized_pl_pct !== null && entry.unrealized_pl_pct !== undefined) {
-                    ({{ formatPercentage(entry.unrealized_pl_pct) }})
-                  }
-                </span>
-              } @else {
-                <span>—</span>
-              }
-            </td>
-          </ng-container>
-
-          <!-- Columna Información de cotización (hora/tipo/frescura) -->
-          <ng-container matColumnDef="quote_info">
-            <th mat-header-cell *matHeaderCellDef class="cell-info">
-              {{ 'investments_dashboard.col.quote_info' | translate }}
-            </th>
-            <td mat-cell *matCellDef="let entry" class="cell-info">
-              <div class="quote-info">
-                <span class="quote-status" [class]="entry.quote_status">
-                  {{ 'investments_dashboard.status.' + entry.quote_status | translate }}
-                </span>
-                @if (entry.price_type) {
-                  <span class="price-type" [matTooltip]="'investments_dashboard.price_type_tooltip' | translate">
-                    {{ entry.price_type }}
-                  </span>
-                }
-              @if (entry.quoted_at) {
-                  <span class="quote-date" [matTooltip]="'investments_dashboard.quote_date_tooltip' | translate">
-                    {{ entry.quoted_at | date:'dd/MM HH:mm' }}
-                  </span>
-                } @else if (entry.last_log_date) {
-                  <span class="quote-date" [matTooltip]="'investments_dashboard.quote_date_tooltip' | translate">
-                    {{ entry.last_log_date | date:'dd/MM HH:mm' }}
-                  </span>
-                }
-                @if (entry.price_type) {
-                  <span class="price-type" [matTooltip]="'investments_dashboard.price_type_tooltip' | translate">
-                    {{ entry.price_type }}
-                  </span>
-                }
-                @if (entry.last_quote_source) {
-                  <span class="quote-source" [matTooltip]="'investments_dashboard.quote_source_tooltip' | translate">
-                    {{ entry.last_quote_source }}
-                  </span>
-                }
-                @if (entry.instrument_id && entry.units !== null && entry.units !== undefined && entry.quote_status !== 'unavailable') {
-                  <button mat-icon-button
-                          (click)="syncValuation(entry)"
-                          [matTooltip]="'investments_dashboard.sync_valuation' | translate">
-                    <mat-icon>sync_alt</mat-icon>
-                  </button>
-                }
-                @if (entry.instrument_id) {
-                  <button mat-icon-button
-                          (click)="loadInvestmentHistory(entry)"
-                          [matTooltip]="'investments_dashboard.history_chart_label' | translate: { name: entry.name }">
-                    <mat-icon>timeline</mat-icon>
-                  </button>
-                }
+  @if (listing(); as data) {
+    <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      @for (total of data.totals; track total.currency) {
+        <mat-card appearance="outlined" class="summary-card">
+          <mat-card-content>
+            <header class="flex items-center justify-between gap-3">
+              <h2>{{ total.currency }}</h2>
+              <span class="muted">{{ 'investments_dashboard.kpi.positions' | translate }}: {{ total.positions }}</span>
+            </header>
+            <dl class="summary-grid grid grid-cols-2 gap-3">
+              <div>
+                <dt>{{ 'investments_dashboard.kpi.market_value' | translate }}</dt>
+                <dd>{{ (total.market_value | number:'1.2-2') ?? '—' }}</dd>
               </div>
-            </td>
-          </ng-container>
+              <div>
+                <dt>{{ 'investments_dashboard.kpi.manual_value' | translate }}</dt>
+                <dd>{{ (total.bank_value | number:'1.2-2') ?? '—' }}</dd>
+              </div>
+              <div>
+                <dt>{{ 'investments_dashboard.kpi.total_contributed' | translate }}</dt>
+                <dd>{{ total.net_contributed | number:'1.2-2' }}</dd>
+              </div>
+              <div>
+                <dt>{{ 'investments_dashboard.kpi.unrealized_pl' | translate }}</dt>
+                <dd [class.positive]="(total.unrealized_pl ?? 0) > 0" [class.negative]="(total.unrealized_pl ?? 0) < 0">
+                  {{ (total.unrealized_pl | number:'1.2-2') ?? '—' }}
+                </dd>
+              </div>
+            </dl>
+            @if (total.unvalued) {
+              <p class="muted">{{ 'investments_dashboard.unvalued' | translate: { count: total.unvalued } }}</p>
+            }
+          </mat-card-content>
+        </mat-card>
+      }
+    </div>
 
-          <!-- Columna Estado (ACTIVE/CLOSED) -->
-          <ng-container matColumnDef="status">
-            <th mat-header-cell *matHeaderCellDef class="cell-status" mat-sort-header>
-              {{ 'investments_dashboard.col.status' | translate }}
-            </th>
-            <td mat-cell *matCellDef="let entry" class="cell-status">
-              @if (entry.position_status) {
-                <span class="status-badge" [class]="'status-' + entry.position_status">
-                  {{ 'investments_dashboard.status.' + entry.position_status | translate }}
-                </span>
-              } @else {
-                <span class="status-badge status-unknown">—</span>
+    <mat-card appearance="outlined">
+      <mat-card-content>
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <h2>{{ 'investments_dashboard.kpi.positions' | translate }}</h2>
+          <p class="muted">{{ 'investments_dashboard.updated_at' | translate }}: {{ data.generated_at | date:'short' }}</p>
+        </div>
+
+        <div class="filters flex flex-wrap items-baseline gap-3">
+          <mat-form-field appearance="outline">
+            <mat-label>{{ 'investments_dashboard.search.label' | translate }}</mat-label>
+            <input #search matInput type="search" [value]="query()" (input)="query.set(search.value)"
+              [placeholder]="'investments_dashboard.search.placeholder' | translate">
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>{{ 'investments_dashboard.filter.category' | translate }}</mat-label>
+            <mat-select [value]="category()" (valueChange)="category.set($event)">
+              <mat-option value="">{{ 'investments_dashboard.filter.all' | translate }}</mat-option>
+              @for (name of categories(); track name) {
+                <mat-option [value]="name">{{ name }}</mat-option>
               }
-            </td>
-          </ng-container>
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>{{ 'investments_dashboard.filter.status' | translate }}</mat-label>
+            <mat-select [value]="status()" (valueChange)="status.set($event)">
+              <mat-option value="">{{ 'investments_dashboard.filter.all' | translate }}</mat-option>
+              <mat-option value="ACTIVE">{{ 'investments_dashboard.status.ACTIVE' | translate }}</mat-option>
+              <mat-option value="CLOSED">{{ 'investments_dashboard.status.CLOSED' | translate }}</mat-option>
+            </mat-select>
+          </mat-form-field>
+          <button mat-button type="button" (click)="toggleClosed()">
+            <mat-icon>history</mat-icon>
+            {{ (showClosed() ? 'investments_dashboard.view.active' : 'investments_dashboard.view.historical') | translate }}
+          </button>
+        </div>
 
-          <!-- Fila de detalle: composición subyacente (exposición analítica) -->
-          <ng-container matColumnDef="detailRow">
-            <td mat-cell *matCellDef="let entry" [attr.colspan]="displayedColumns.length" class="detail-cell">
-              <div class="composition-panel">
-                <div class="composition-header">
-                  <mat-icon inline>layers</mat-icon>
-                  <span class="composition-title">{{ 'investments_dashboard.composition.title' | translate }}</span>
-                  <span class="composition-hint">{{ 'investments_dashboard.composition.hint' | translate }}</span>
-                  <button mat-stroked-button (click)="manageComposition(entry)">
-                    <mat-icon>edit</mat-icon>
+        <div class="table-scroll" tabindex="0" role="region" [attr.aria-label]="'investments_dashboard.kpi.positions' | translate">
+          <table mat-table [dataSource]="dataSource" matSort multiTemplateDataRows>
+            <caption class="sr-only">{{ 'investments_dashboard.kpi.positions' | translate }}</caption>
+            <ng-container matColumnDef="expand">
+              <th mat-header-cell *matHeaderCellDef scope="col">
+                <span class="sr-only">{{ 'investments_dashboard.composition.title' | translate }}</span>
+              </th>
+              <td mat-cell *matCellDef="let row">
+                @if (row.has_composition || row.has_members) {
+                  <button mat-icon-button type="button" (click)="toggleComposition(row)"
+                    [attr.aria-expanded]="expanded() === row.investment_id"
+                    [attr.aria-label]="(row.has_members ? 'investments_dashboard.group.funds' : 'investments_dashboard.composition.tooltip') | translate">
+                    <mat-icon>{{ expanded() === row.investment_id ? 'expand_less' : 'expand_more' }}</mat-icon>
+                  </button>
+                }
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="name">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col">{{ 'investments_dashboard.position' | translate }}</th>
+              <td mat-cell *matCellDef="let row">
+                <strong>{{ row.name }}</strong>
+                @if (row.instrument_name && row.instrument_name !== row.name) {
+                  <small>{{ row.instrument_name }}</small>
+                }
+                @if (row.isin || row.ticker || row.quote_symbol || row.exchange) {
+                  <small>{{ row.isin }} {{ row.ticker || row.quote_symbol }} {{ row.exchange }}</small>
+                }
+                @if (row.account_name) { <small>{{ row.account_name }}</small> }
+                @if (!row.has_members) {
+                  <button mat-button type="button" class="purchase-link" (click)="openPurchases(row)">{{ 'investments_dashboard.purchases' | translate }}</button>
+                }
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="category_name">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col">{{ 'investments_dashboard.col.category' | translate }}</th>
+              <td mat-cell *matCellDef="let row">{{ row.category_name || '—' }}</td>
+            </ng-container>
+            <ng-container matColumnDef="units">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col">{{ 'investments_dashboard.col.units' | translate }}</th>
+              <td mat-cell *matCellDef="let row" class="numeric">
+                {{ (row.units | number:'1.0-8') ?? '—' }}
+                @if (row.incomplete_count) { <small>{{ 'investments_dashboard.incomplete' | translate }}</small> }
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="avg_price">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col">{{ 'investments_dashboard.avg_price' | translate }}</th>
+              <td mat-cell *matCellDef="let row" class="numeric">
+                @if (row.avg_price != null) { {{ row.avg_price | number:'1.2-8' }} {{ row.currency }} } @else { — }
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="last_price">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col">{{ 'investments_dashboard.latest_price' | translate }}</th>
+              <td mat-cell *matCellDef="let row" class="numeric">
+                @if (row.last_price != null) {
+                  {{ row.last_price | number:'1.2-8' }} {{ row.quote_currency }}
+                  <small>{{ row.quoted_at | date:'mediumDate':'+0000' }} {{ row.quote_source }} {{ row.price_type }}</small>
+                }
+                @if (row.quote_status !== 'ok') { <small>{{ 'investments_dashboard.status.' + row.quote_status | translate }}</small> }
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="value">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col">{{ 'investments_dashboard.kpi.market_value' | translate }}</th>
+              <td mat-cell *matCellDef="let row" class="numeric">
+                @if (row.has_members && row.value != null) {
+                  {{ row.value | currency:row.currency:'symbol':'1.2-2':(translate.getCurrentLang() === 'es' ? 'es' : 'en') }}
+                } @else if (row.valuation_source === 'market' && row.value != null) {
+                  {{ row.value | number:'1.2-2' }} {{ row.currency }}
+                  @if (row.managed_portfolio; as ledger) {
+                    <small>{{ ledger.valuation_date | date:'mediumDate':'+0000' }}</small>
+                  }
+                } @else if (row.managed_portfolio?.funds_value != null) {
+                  {{ row.managed_portfolio?.funds_value | number:'1.2-2' }} {{ row.currency }}
+                  <small>{{ 'managed_portfolio.funds_only' | translate }} · {{ row.managed_portfolio?.valuation_date | date:'mediumDate':'+0000' }}</small>
+                } @else if (row.estimated_market_value != null) {
+                  {{ row.estimated_market_value | number:'1.2-2' }} {{ row.currency }}
+                  <small>{{ 'investments_dashboard.composition.market_estimate' | translate }} · {{ row.estimated_market_date | date:'mediumDate' }}</small>
+                } @else { — }
+                @if (row.bank_value != null) {
+                  <small>{{ 'investments_dashboard.kpi.manual_value' | translate }}: {{ row.bank_value | number:'1.2-2' }} {{ row.currency }}</small>
+                  <small>{{ row.bank_date | date:'mediumDate' }}</small>
+                }
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="net_contributed">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col">{{ 'investments_dashboard.col.contributed' | translate }}</th>
+              <td mat-cell *matCellDef="let row" class="numeric">
+                @if (row.has_members) {
+                  {{ row.cash_in | currency:row.currency:'symbol':'1.2-2':(translate.getCurrentLang() === 'es' ? 'es' : 'en') }}
+                  <small>{{ 'investments_dashboard.group.invested' | translate }}</small>
+                } @else {
+                  {{ row.net_contributed | number:'1.2-2' }} {{ row.currency }}
+                }
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="unrealized_pl">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col">{{ 'investments_dashboard.kpi.unrealized_pl' | translate }}</th>
+              <td mat-cell *matCellDef="let row" class="numeric" [class.positive]="row.unrealized_pl > 0" [class.negative]="row.unrealized_pl < 0">
+                @if (row.managed_portfolio; as ledger) {
+                  {{ (ledger.gain | number:'1.2-2') ?? '—' }} {{ row.currency }}
+                  <small>{{ 'managed_portfolio.gain' | translate }}</small>
+                } @else if (row.unrealized_pl != null) {
+                  {{ row.unrealized_pl | number:'1.2-2' }} {{ row.currency }}
+                  @if (row.asset_class === 'MANAGED_PORTFOLIO' && row.pl_pct != null) {
+                    <small>{{ row.pl_pct | number:'1.2-2' }} %</small>
+                  }
+                } @else {
+                  —
+                  @if (row.asset_class === 'MANAGED_PORTFOLIO' && row.bank_value != null) {
+                    <small>{{ (row.cash_in > 0
+                      ? 'investments_dashboard.composition.bank_value_outdated'
+                      : 'investments_dashboard.composition.contributions_missing') | translate }}</small>
+                  }
+                }
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="status">
+              <th mat-header-cell *matHeaderCellDef mat-sort-header="position_status" scope="col">{{ 'investments_dashboard.col.status' | translate }}</th>
+              <td mat-cell *matCellDef="let row">{{ 'investments_dashboard.status.' + row.position_status | translate }}</td>
+            </ng-container>
+            <ng-container matColumnDef="actions">
+              <th mat-header-cell *matHeaderCellDef scope="col"><span class="sr-only">{{ 'investments_dashboard.refresh' | translate }}</span></th>
+              <td mat-cell *matCellDef="let row" class="actions">
+                @if (row.isin || row.ticker || row.has_composition || row.has_members) {
+                  <button mat-icon-button type="button" [disabled]="busy()" (click)="load(true, row.investment_id)"
+                    [attr.aria-label]="'investments_dashboard.refresh' | translate">
+                    <mat-icon>refresh</mat-icon>
+                  </button>
+                }
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="detail">
+              <td mat-cell *matCellDef="let row" [attr.colspan]="columns.length" class="composition">
+                @if (row.has_members) {
+                  @let locale = translate.getCurrentLang() === 'es' ? 'es' : 'en';
+                  <div class="overflow-auto" tabindex="0" role="region" [attr.aria-label]="row.name">
+                    <table class="w-full whitespace-nowrap text-left">
+                      <thead>
+                        <tr>
+                          <th scope="col" class="p-2">{{ 'investments_dashboard.group.funds' | translate }}</th>
+                          <th scope="col" class="p-2 text-right">{{ 'investments_dashboard.group.units' | translate }}</th>
+                          <th scope="col" class="p-2 text-right">{{ 'investments_dashboard.group.average' | translate }}</th>
+                          <th scope="col" class="p-2 text-right">{{ 'investments_dashboard.group.invested' | translate }}</th>
+                          <th scope="col" class="p-2 text-right">{{ 'investments_dashboard.kpi.market_value' | translate }}</th>
+                          <th scope="col" class="p-2"><span class="sr-only">{{ 'common.actions' | translate }}</span></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (fund of membersByParent().get(row.investment_id); track fund.investment_id) {
+                          <tr class="border-t border-slate-200">
+                            <th scope="row" class="p-2 font-normal">{{ fund.name }} <small>{{ fund.isin }}</small></th>
+                            <td class="p-2 text-right">{{ (fund.units | number:'1.0-8':locale) ?? '—' }}</td>
+                            <td class="p-2 text-right">{{ (fund.avg_price | currency:(fund.currency ?? row.currency):'symbol':'1.2-2':locale) ?? '—' }}</td>
+                            <td class="p-2 text-right">{{ fund.cash_in | currency:(fund.currency ?? row.currency):'symbol':'1.2-2':locale }}</td>
+                            <td class="p-2 text-right">{{ (fund.value | currency:(fund.currency ?? row.currency):'symbol':'1.2-2':locale) ?? '—' }}</td>
+                            <td class="p-2">
+                              <button mat-button type="button" (click)="openPurchases(fund)">{{ 'investments_dashboard.purchases' | translate }}</button>
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                } @else if (row.composition.length) {
+                <div class="flex flex-wrap items-baseline justify-between gap-2">
+                  <div>
+                    <h3>{{ 'investments_dashboard.composition.title' | translate }}</h3>
+                    <p class="muted">{{ 'investments_dashboard.composition.hint' | translate }}</p>
+                    @if (row.asset_class === 'MANAGED_PORTFOLIO' && row.bank_value != null) {
+                      <p class="muted">{{ 'investments_dashboard.composition.estimate_hint' | translate }}</p>
+                      @if (row.estimated_market_value == null) {
+                        <p class="muted">{{ 'investments_dashboard.composition.market_estimate_pending' | translate }}</p>
+                      }
+                    }
+                  </div>
+                  <button mat-stroked-button type="button" (click)="editComposition(row)">
                     {{ 'investments_dashboard.composition.manage' | translate }}
                   </button>
                 </div>
-                @if (historyChart(entry.instrument_id); as chart) {
-                  <div class="history-chart">
-                    <canvas baseChart role="img"
-                                  [attr.aria-label]="'investments_dashboard.history_chart_label' | translate: { name: entry.name }"
-                                  [data]="chart.data" [options]="chart.options" type="line"></canvas>
+                <button mat-button type="button" (click)="componentSort.set('weight')">{{ 'investments_dashboard.composition.sort.weight' | translate }}</button>
+                <button mat-button type="button" (click)="componentSort.set('name')">{{ 'investments_dashboard.composition.sort.name' | translate }}</button>
+                <ul class="composition-list">
+                  @for (part of sortedComposition(row); track part.instrument_id) {
+                    <li class="flex flex-wrap items-center justify-between gap-2">
+                      <span>{{ part.name }} <small>{{ part.isin }}</small></span>
+                      <span>
+                        {{ part.weight | number:'1.0-4' }} %
+                        @if (part.estimated_value != null) {
+                          · {{ 'investments_dashboard.composition.estimated_value' | translate }}:
+                          {{ part.estimated_value | number:'1.2-2' }} {{ row.currency }}
+                        }
+                        @if (part.estimated_market_value != null) {
+                          <small>{{ 'investments_dashboard.composition.market_estimate' | translate }}:
+                            {{ part.estimated_market_value | number:'1.2-2' }} {{ row.currency }}</small>
+                        }
+                      </span>
+                      <span>
+                        @if (part.last_price != null) {
+                          {{ 'investments_dashboard.latest_price' | translate }}:
+                          {{ part.last_price | number:'1.2-8' }} {{ part.quote_currency }}
+                          @if (part.quoted_at) { <small>{{ part.quoted_at | date:'mediumDate':'+0000' }}</small> }
+                        }
+                        @if (part.quote_status !== 'ok') { <small>{{ 'investments_dashboard.status.' + part.quote_status | translate }}</small> }
+                      </span>
+                      @if (part.isin) {
+                        <button mat-button type="button" [disabled]="seriesLoading()" (click)="loadComponentHistory(part.instrument_id, part.name, row.investment_id)">
+                          {{ 'investments_dashboard.history' | translate }}
+                        </button>
+                      }
+                    </li>
+                  }
+                </ul>
+                }
+                @if (seriesLoading()) { <p class="muted" role="status">{{ 'investments_dashboard.loading' | translate }}</p> }
+                @if (seriesError()) { <p class="muted" role="status">{{ 'investments_dashboard.no_quote_history' | translate }}</p> }
+                @if (series(); as chart) {
+                  <div class="component-chart">
+                    <canvas baseChart type="line" [data]="chart" [options]="seriesOptions" role="img"
+                      [attr.aria-label]="'investments_dashboard.history_chart_label' | translate: { name: chart.datasets[0].label }"></canvas>
                   </div>
                 }
-                <div class="composition-visual">
-                  <div class="composition-donut" [style.background]="compositionGradient(entry.composition)"></div>
-                  <div class="composition-total">
-                    <strong>{{ entry.composition.length }}</strong>
-                    <span>{{ 'investments_dashboard.composition.components' | translate }}</span>
-                  </div>
-                  <div class="composition-sort">
-                    <button mat-button (click)="entry.composition = sortComposition(entry.composition, 'weight')">
-                      {{ 'investments_dashboard.composition.sort.weight' | translate }}
-                    </button>
-                    <button mat-button (click)="entry.composition = sortComposition(entry.composition, 'name')">
-                      {{ 'investments_dashboard.composition.sort.name' | translate }}
-                    </button>
-                    <button mat-button (click)="entry.composition = sortComposition(entry.composition, 'change_pct')">
-                      {{ 'investments_dashboard.composition.sort.return' | translate }}
-                    </button>
-                  </div>
-                </div>
-                <table class="composition-table">
-                  <thead>
-                    <tr>
-                      <th>{{ 'investments_dashboard.composition.col.name' | translate }}</th>
-                      <th>{{ 'investments_dashboard.composition.col.isin' | translate }}</th>
-                      <th>{{ 'investments_dashboard.composition.col.asset_class' | translate }}</th>
-                      <th class="cell-numeric">{{ 'investments_dashboard.composition.col.weight' | translate }}</th>
-                      <th>{{ 'investments_dashboard.composition.col.currency' | translate }}</th>
-                      <th class="cell-numeric">{{ 'investments_dashboard.composition.col.price' | translate }}</th>
-                      <th class="cell-numeric">{{ 'investments_dashboard.composition.col.return' | translate }}</th>
-                      <th>{{ 'investments_dashboard.composition.col.status' | translate }}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (item of entry.composition; track item.instrument_id) {
-                      <tr>
-                        <td>
-                          <button mat-button color="primary" (click)="loadComponentHistory(item)">
-                            {{ item.name }}
-                          </button>
-                        </td>
-                        <td class="composition-isin">{{ item.isin || '—' }}</td>
-                        <td>
-                          <span class="category-badge"
-                                [style.background]="getCategoryColor(compositionCategory(item)).background"
-                                [style.color]="getCategoryColor(compositionCategory(item)).color">
-                            {{ getCategoryLabel(compositionCategory(item)) }}
-                          </span>
-                        </td>
-                        <td class="cell-numeric">{{ formatPercentage(item.weight ?? null) }}</td>
-                        <td class="cell-numeric">{{ item.currency || '—' }}</td>
-                        <td class="cell-numeric">{{ formatCurrency(item.last_price, item.currency) }}</td>
-                        <td class="cell-numeric">{{ formatPercentage(item.change_pct) }}</td>
-                        <td>
-                          <span class="quote-status" [class]="item.quote_status">
-                            {{ 'investments_dashboard.status.' + (item.quote_status || 'unavailable') | translate }}
-                          </span>
-                        </td>
-                      </tr>
-                      @if (historyChart(item.instrument_id); as chart) {
-                        <tr>
-                          <td colspan="8">
-                            <div class="history-chart">
-                              <canvas baseChart role="img"
-                                      [attr.aria-label]="'investments_dashboard.history_chart_label' | translate: { name: item.name }"
-                                      [data]="chart.data" [options]="chart.options" type="line"></canvas>
-                            </div>
-                          </td>
-                        </tr>
-                      }
-                    }
-                  </tbody>
-                </table>
-              </div>
-            </td>
-          </ng-container>
-
-          <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
-          <tr mat-row *matRowDef="let row; columns: displayedColumns;"></tr>
-          <tr mat-row *matRowDef="let row; columns: ['detailRow']; when: isDetailRow" class="detail-row"></tr>
-        </table>
-
-        <!-- Paginador -->
-        <mat-paginator [pageSize]="10" [pageSizeOptions]="[5, 10, 25, 50]" showFirstLastButtons>
-        </mat-paginator>
-      </div>
-    } @else {
-      <!-- Empty state -->
-      <div class="empty-state">
-        <mat-icon>pie_chart</mat-icon>
-        <p>{{ 'investments_dashboard.empty' | translate }}</p>
-      </div>
-    }
-
-    <!-- Posiciones sin ISIN (carteras gestionadas, cripto): valoración manual -->
-    @if (hasUnquoted()) {
-      <div class="table-container unquoted-section">
-        <div class="unquoted-header">
-          <h2>{{ 'investments_dashboard.unquoted.title' | translate }}</h2>
-          <span class="page-subtitle">{{ 'investments_dashboard.unquoted.subtitle' | translate }}</span>
+              </td>
+            </ng-container>
+            <tr mat-header-row *matHeaderRowDef="columns"></tr>
+            <tr mat-row *matRowDef="let row; columns: columns"></tr>
+            <tr mat-row *matRowDef="let row; columns: ['detail']; when: isDetailRow"></tr>
+            <tr *matNoDataRow><td [attr.colspan]="columns.length" class="empty">{{ 'investments_dashboard.empty' | translate }}</td></tr>
+          </table>
         </div>
-        <table mat-table [dataSource]="unquotedEntries()">
-
-          <ng-container matColumnDef="expand">
-            <th mat-header-cell *matHeaderCellDef class="cell-expand"></th>
-            <td mat-cell *matCellDef="let entry" class="cell-expand">
-              @if (hasComposition(entry)) {
-                <button mat-icon-button
-                        (click)="toggleExpand(entryKey(entry))"
-                        [attr.aria-expanded]="isExpanded(entryKey(entry))"
-                        [matTooltip]="'investments_dashboard.composition.tooltip' | translate">
-                  <mat-icon [class.rotate-180]="isExpanded(entryKey(entry))">expand_more</mat-icon>
-                </button>
-              }
-            </td>
-          </ng-container>
-
-          <ng-container matColumnDef="name">
-            <th mat-header-cell *matHeaderCellDef>{{ 'investments_dashboard.unquoted.col.name' | translate }}</th>
-            <td mat-cell *matCellDef="let entry" class="cell-name">
-              <span class="entry-name">{{ entry.name }}</span>
-            </td>
-          </ng-container>
-
-          <ng-container matColumnDef="units">
-            <th mat-header-cell *matHeaderCellDef class="cell-numeric">{{ 'investments_dashboard.col.units' | translate }}</th>
-            <td mat-cell *matCellDef="let entry" class="cell-numeric">
-              @if (entry.units !== null && entry.units !== undefined) {
-                {{ formatUnits(entry.units, entry.currency) }}
-              } @else {
-                <span>—</span>
-              }
-            </td>
-          </ng-container>
-
-          <ng-container matColumnDef="value">
-            <th mat-header-cell *matHeaderCellDef class="cell-numeric">{{ 'investments_dashboard.unquoted.col.value' | translate }}</th>
-            <td mat-cell *matCellDef="let entry" class="cell-numeric">
-              @if (entry.value !== null && entry.value !== undefined) {
-                {{ formatCurrency(entry.value, entry.currency) }} *
-              } @else {
-                <span>—</span>
-              }
-            </td>
-          </ng-container>
-
-          <ng-container matColumnDef="cost">
-            <th mat-header-cell *matHeaderCellDef class="cell-numeric">{{ 'investments_dashboard.col.contributed' | translate }}</th>
-            <td mat-cell *matCellDef="let entry" class="cell-numeric">
-              {{ formatCurrency(entry.total_contributed, entry.currency) }}
-            </td>
-          </ng-container>
-
-          <ng-container matColumnDef="pl">
-            <th mat-header-cell *matHeaderCellDef class="cell-numeric">{{ 'investments_dashboard.col.unrealized_pl' | translate }}</th>
-            <td mat-cell *matCellDef="let entry" class="cell-numeric">
-              @if (entry.unrealized_pl !== null && entry.unrealized_pl !== undefined) {
-                <span class="change {{ changeClass(entry.unrealized_pl) }}">
-                  <mat-icon inline>{{ changeIcon(entry.unrealized_pl) }}</mat-icon>
-                  {{ formatCurrency(entry.unrealized_pl, entry.currency) }}
-                  @if (entry.unrealized_pl_pct !== null && entry.unrealized_pl_pct !== undefined) {
-                    ({{ formatPercentage(entry.unrealized_pl_pct) }})
-                  }
-                </span>
-              } @else {
-                <span>—</span>
-              }
-            </td>
-          </ng-container>
-
-          <ng-container matColumnDef="currency">
-            <th mat-header-cell *matHeaderCellDef class="cell-numeric">{{ 'investments_dashboard.col.currency' | translate }}</th>
-            <td mat-cell *matCellDef="let entry" class="cell-numeric">
-              @if (entry.currency) {
-                <span class="currency-badge">{{ entry.currency }}</span>
-              } @else {
-                <span>—</span>
-              }
-            </td>
-          </ng-container>
-
-          <ng-container matColumnDef="updated">
-            <th mat-header-cell *matHeaderCellDef>{{ 'investments_dashboard.unquoted.col.updated' | translate }}</th>
-            <td mat-cell *matCellDef="let entry" class="cell-numeric">
-              @if (entry.last_log_date) {
-                {{ entry.last_log_date | date:'dd/MM/yy' }}
-              } @else {
-                <span>—</span>
-              }
-            </td>
-          </ng-container>
-
-          <!-- Fila de detalle: composición subyacente (exposición analítica) -->
-          <ng-container matColumnDef="detailRow">
-            <td mat-cell *matCellDef="let entry" [attr.colspan]="unquotedColumns.length" class="detail-cell">
-              <div class="composition-panel">
-                <div class="composition-header">
-                  <mat-icon inline>layers</mat-icon>
-                  <span class="composition-title">{{ 'investments_dashboard.composition.title' | translate }}</span>
-                  <span class="composition-hint">{{ 'investments_dashboard.composition.hint' | translate }}</span>
-                </div>
-                <table class="composition-table">
-                  <thead>
-                    <tr>
-                      <th>{{ 'investments_dashboard.composition.col.name' | translate }}</th>
-                      <th>{{ 'investments_dashboard.composition.col.isin' | translate }}</th>
-                      <th>{{ 'investments_dashboard.composition.col.asset_class' | translate }}</th>
-                      <th class="cell-numeric">{{ 'investments_dashboard.composition.col.weight' | translate }}</th>
-                      <th>{{ 'investments_dashboard.composition.col.currency' | translate }}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (item of entry.composition; track item.instrument_id) {
-                      <tr>
-                        <td>{{ item.name }}</td>
-                        <td class="composition-isin">{{ item.isin || '—' }}</td>
-                        <td>
-                          <span class="category-badge"
-                                [style.background]="getCategoryColor(compositionCategory(item)).background"
-                                [style.color]="getCategoryColor(compositionCategory(item)).color">
-                            {{ getCategoryLabel(compositionCategory(item)) }}
-                          </span>
-                        </td>
-                        <td class="cell-numeric">{{ formatPercentage(item.weight ?? null) }}</td>
-                        <td class="cell-numeric">{{ item.currency || '—' }}</td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
-            </td>
-          </ng-container>
-
-          <tr mat-header-row *matHeaderRowDef="unquotedColumns"></tr>
-          <tr mat-row *matRowDef="let row; columns: unquotedColumns;"></tr>
-          <tr mat-row *matRowDef="let row; columns: ['detailRow']; when: isDetailRow" class="detail-row"></tr>
-        </table>
-      </div>
-    }
-
+        <mat-paginator [pageSize]="10" [pageSizeOptions]="[5, 10, 25, 50]" showFirstLastButtons />
+      </mat-card-content>
+    </mat-card>
   }
-</div>
+</section>

@@ -128,7 +128,7 @@ export class ExpensesComponent implements OnInit {
           },
           error: (err: any) => {
               console.error('Error loading data:', err);
-              this.errorMessage = 'Error loading expense data or related entities (Users, Categories, Sources, Accounts).';
+              this.errorMessage = 'crud.load_expenses';
               this.isLoading = false;
           },
       });
@@ -207,7 +207,7 @@ export class ExpensesComponent implements OnInit {
       // Open dialog using enriched config
       const dialogRef = this.dialog.open(GenericDialogComponent, {
         data: {
-          title: data ? 'Edit Expense' : 'New Expense',
+          title: data ? 'dialogs.edit_expense' : 'dialogs.new_expense',
           fields: enrichedConfig,
           initialData: data || {},
         },
@@ -223,7 +223,7 @@ export class ExpensesComponent implements OnInit {
       this.cdr.detectChanges();
     },
     error: (error) => {
-      this.errorMessage = 'Error loading expenses data or related entities (Users, Categories, Sources, Accounts).';
+      this.errorMessage = 'crud.load_expenses';
       this.isLoading = false;
     },
   });
@@ -255,11 +255,7 @@ export class ExpensesComponent implements OnInit {
         this.cdr.detectChanges();
       },
       error: (err) => {
-        this.toastService.showToast(
-          err.error as ApiResponse<string>,
-          environment.toastType.Error,
-          {}
-        );
+        this.toastService.showError(err);
       },
     });
   }
@@ -277,11 +273,7 @@ export class ExpensesComponent implements OnInit {
         this.cdr.detectChanges();
       },
       error: (err: any) => {
-        this.toastService.showToast(
-          err.error as ApiResponse<string>,
-          environment.toastType.Error,
-          {}
-        );
+        this.toastService.showError(err);
       },
     });
   }

@@ -5,6 +5,8 @@ No network: _get_json / _open_json are replaced with canned payloads.
 from decimal import Decimal
 from urllib.error import HTTPError
 
+import pytest
+
 from services.investments.yahoo_market_provider import (
     YahooMarketProvider,
     _mirror_url,
@@ -103,6 +105,51 @@ class TestFetchQuote:
         assert quote is not None
         assert quote.symbol == SYMBOL
         assert calls == ["chart", "search", "chart"]
+
+    def test_ticker_and_market_quote_that_listing_only(self):
+        provider = YahooMarketProvider()
+        calls = []
+        search = {"quotes": [
+            {"symbol": "SGLD.L", "isin": "IE00B579F325", "quoteType": "ETF"},
+            {"symbol": "8PSG.DE", "isin": "IE00B579F325", "quoteType": "ETF"},
+        ]}
+        chart = {
+            "chart": {"result": [{"meta": {
+                "symbol": "8PSG.DE", "currency": "EUR",
+                "regularMarketPrice": 319.12, "chartPreviousClose": 318.0,
+            }}]}
+        }
+
+        def get_json(url):
+            calls.append(url)
+            return search if "search?" in url else chart
+
+        provider._get_json = get_json
+
+        quote = provider.fetch_quote("IE00B579F325", ticker="8psg", exchange="XETR")
+
+        assert quote is not None
+        assert quote.symbol == "8PSG.DE"
+        assert quote.last_price == Decimal("319.12")
+        assert quote.currency == "EUR"
+        assert len(calls) == 2
+        assert calls[1].endswith("/chart/8PSG.DE?range=5d&interval=1d")
+
+    def test_ticker_without_verified_isin_does_not_fetch_a_fallback_quote(self):
+        provider = YahooMarketProvider()
+        calls = []
+        provider._get_json = lambda url: calls.append(url) or {"quotes": [
+            {"symbol": "8PSG.DE", "quoteType": "ETF"},
+            {"symbol": "SGLD.L", "isin": "IE00B579F325", "quoteType": "ETF"},
+        ]}
+        assert provider.fetch_quote("IE00B579F325", ticker="8PSG", exchange="XETR") is None
+        assert len(calls) == 1 and "search?" in calls[0]
+
+    def test_unknown_market_with_a_ticker_makes_no_request(self):
+        provider = YahooMarketProvider()
+        provider._get_json = lambda url: pytest.fail("no request may be made")
+
+        assert provider.fetch_quote("IE00B579F325", ticker="8PSG", exchange="XXXX") is None
 
     def test_unsupported_instrument_types_skipped(self):
         provider = YahooMarketProvider()

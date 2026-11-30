@@ -1,6 +1,7 @@
 import { Component, Inject, ViewChild } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MatDialogModule } from '@angular/material/dialog';
+import { TranslateModule } from '@ngx-translate/core';
 
 import { FormFieldConfig } from '../generic-form/form-config';
 import { GenericFormComponent } from '../generic-form/generic-form.component';
@@ -10,7 +11,7 @@ import { MATERIAL_IMPORTS } from '@app/utils/material.imports';
   selector: 'app-generic-dialog',
   styleUrl: './generic-dialog.component.css',
   templateUrl: './generic-dialog.component.html',
-  imports: [GenericFormComponent, MatDialogModule, ...MATERIAL_IMPORTS]
+  imports: [GenericFormComponent, MatDialogModule, TranslateModule, ...MATERIAL_IMPORTS]
 })
 export class GenericDialogComponent {
   @ViewChild(GenericFormComponent) genericFormComponent!: GenericFormComponent;
@@ -20,6 +21,7 @@ export class GenericDialogComponent {
     public dialogRef: MatDialogRef<GenericDialogComponent>,
     @Inject(MAT_DIALOG_DATA) public data: {
       title: string;
+      description?: string;
       fields: FormFieldConfig[];
       initialData: any;
     }

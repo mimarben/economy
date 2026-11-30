@@ -1,3 +1,4 @@
+import { TranslateModule } from '@ngx-translate/core';
 import { Component, Input, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { BaseChartDirective } from 'ng2-charts';
@@ -19,7 +20,7 @@ const USER_COLORS = [
   selector: 'app-expense-by-user-chart',
   templateUrl: './expense-by-user-chart.component.html',
   styleUrls: ['./expense-by-user-chart.component.scss'],
-  imports: [CommonModule, ...MATERIAL_IMPORTS, BaseChartDirective],
+  imports: [TranslateModule, CommonModule, ...MATERIAL_IMPORTS, BaseChartDirective],
   standalone: true
 })
 export class ExpenseByUserChartComponent implements OnInit {

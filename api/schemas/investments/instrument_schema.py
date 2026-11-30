@@ -34,12 +34,43 @@ class InstrumentBase(BaseModel):
         max_length=20,
         description="ISIN (or ticker for crypto) — unique among active instruments, nullable for managed portfolios",
     )
+    ticker: Optional[str] = Field(
+        None,
+        max_length=32,
+        description="Ticker of the listing the broker shows (e.g. 8PSG)",
+    )
+    exchange: Optional[str] = Field(
+        None,
+        max_length=8,
+        description="Market of that listing, MIC code (XETR, XNAS, XLON...)",
+    )
+    quote_currency: Optional[str] = Field(
+        None,
+        max_length=8,
+        description="Currency of that listing (EUR, USD...)",
+    )
     is_active: Optional[bool] = True
 
     @field_validator("isin", mode="before")
     @classmethod
     def normalize_isin(cls, value: object) -> object:
         return _normalize_isin(value)
+
+    @field_validator("ticker", mode="before")
+    @classmethod
+    def normalize_ticker(cls, value: object) -> object:
+        if isinstance(value, str):
+            normalized = "".join(value.split()).upper()
+            return normalized or None
+        return value
+
+    @field_validator("exchange", "quote_currency", mode="before")
+    @classmethod
+    def normalize_code(cls, value: object) -> object:
+        if isinstance(value, str):
+            normalized = "".join(value.split()).upper()
+            return normalized or None
+        return value
 
 
 class InstrumentRead(InstrumentBase, AuditFields):
@@ -70,9 +101,28 @@ class InstrumentUpdate(BaseModel):
         max_length=20,
         description="ISIN (or ticker for crypto) — unique among active instruments, nullable for managed portfolios",
     )
+    ticker: Optional[str] = Field(None, max_length=32)
+    exchange: Optional[str] = Field(None, max_length=8)
+    quote_currency: Optional[str] = Field(None, max_length=8)
     is_active: Optional[bool] = None
 
     @field_validator("isin", mode="before")
     @classmethod
     def normalize_isin(cls, value: object) -> object:
         return _normalize_isin(value)
+
+    @field_validator("ticker", mode="before")
+    @classmethod
+    def normalize_ticker(cls, value: object) -> object:
+        if isinstance(value, str):
+            normalized = "".join(value.split()).upper()
+            return normalized or None
+        return value
+
+    @field_validator("exchange", "quote_currency", mode="before")
+    @classmethod
+    def normalize_code(cls, value: object) -> object:
+        if isinstance(value, str):
+            normalized = "".join(value.split()).upper()
+            return normalized or None
+        return value

@@ -3,10 +3,13 @@
   <!-- DATOS DEL PERFIL -->
   <mat-card class="profile-card">
     <mat-card-header>
-      <mat-card-title>My profile</mat-card-title>
+      <mat-card-title>{{ 'profile.title' | translate }}</mat-card-title>
       <mat-card-subtitle>
         @if (user(); as u) {
-          {{ u.name }} {{ u.surname1 }} — Role: {{ u.role }}
+          {{ u.name }} {{ u.surname1 }}
+          @if (u.role) {
+            — {{ 'profile.role' | translate: { role: ('enum.role.' + u.role | translate) } }}
+          }
         }
       </mat-card-subtitle>
     </mat-card-header>
@@ -20,51 +23,51 @@
         <form [formGroup]="profileForm">
           <div class="row-2">
             <mat-form-field appearance="fill">
-              <mat-label>Name</mat-label>
+              <mat-label>{{ 'labels.name' | translate }}</mat-label>
               <input matInput formControlName="name">
               @if (profileControls['name'].hasError('required')) {
-                <mat-error>Name is required</mat-error>
+                <mat-error>{{ 'AUTH.REGISTER.NAME.ERROR.REQUIRED' | translate }}</mat-error>
               }
               @if (profileControls['name'].hasError('minlength')) {
-                <mat-error>Name must be at least 2 characters</mat-error>
+                <mat-error>{{ 'AUTH.REGISTER.NAME.ERROR.MINLENGTH' | translate }}</mat-error>
               }
             </mat-form-field>
             <mat-form-field appearance="fill">
-              <mat-label>Surname 1</mat-label>
+              <mat-label>{{ 'labels.first_surname' | translate }}</mat-label>
               <input matInput formControlName="surname1">
               @if (profileControls['surname1'].hasError('required')) {
-                <mat-error>First surname is required</mat-error>
+                <mat-error>{{ 'AUTH.REGISTER.SURNAME1.ERROR.REQUIRED' | translate }}</mat-error>
               }
             </mat-form-field>
             <mat-form-field appearance="fill">
-              <mat-label>Surname 2</mat-label>
+              <mat-label>{{ 'labels.second_surname' | translate }}</mat-label>
               <input matInput formControlName="surname2">
             </mat-form-field>
           </div>
 
           <div class="row-2">
             <mat-form-field appearance="fill">
-              <mat-label>Email</mat-label>
+              <mat-label>{{ 'labels.email' | translate }}</mat-label>
               <input matInput formControlName="email">
               @if (profileControls['email'].hasError('required')) {
-                <mat-error>Email is required</mat-error>
+                <mat-error>{{ 'AUTH.REGISTER.EMAIL.ERROR.REQUIRED' | translate }}</mat-error>
               }
               @if (profileControls['email'].hasError('email')) {
-                <mat-error>Please enter a valid email address</mat-error>
+                <mat-error>{{ 'AUTH.REGISTER.EMAIL.ERROR.INVALID' | translate }}</mat-error>
               }
             </mat-form-field>
             <mat-form-field appearance="fill">
-              <mat-label>Telephone</mat-label>
+              <mat-label>{{ 'labels.telephone' | translate }}</mat-label>
               <input matInput formControlName="telephone">
               @if (profileControls['telephone'].hasError('pattern')) {
-                <mat-error>Please enter a valid 9-digit phone number</mat-error>
+                <mat-error>{{ 'AUTH.REGISTER.TELEPHONE.ERROR.PATTERN' | translate }}</mat-error>
               }
             </mat-form-field>
             <mat-form-field appearance="fill">
-              <mat-label>ID (DNI)</mat-label>
+              <mat-label>{{ 'labels.dni' | translate }}</mat-label>
               <input matInput formControlName="dni">
               @if (profileControls['dni'].hasError('invalidDNI')) {
-                <mat-error>Invalid DNI</mat-error>
+                <mat-error>{{ 'AUTH.REGISTER.DNI.ERROR.INVALID' | translate }}</mat-error>
               }
             </mat-form-field>
           </div>
@@ -80,7 +83,7 @@
         } @else {
           <mat-icon>save</mat-icon>
         }
-        Save
+        {{ 'common.save' | translate }}
       </button>
     </mat-card-actions>
   </mat-card>
@@ -88,15 +91,15 @@
   <!-- CAMBIO DE CONTRASEÑA -->
   <mat-card class="profile-card">
     <mat-card-header>
-      <mat-card-title>Change password</mat-card-title>
-      <mat-card-subtitle>Enter your current password and the new one</mat-card-subtitle>
+      <mat-card-title>{{ 'profile.change_password' | translate }}</mat-card-title>
+      <mat-card-subtitle>{{ 'profile.change_password_hint' | translate }}</mat-card-subtitle>
     </mat-card-header>
 
     <mat-card-content>
       <form [formGroup]="passwordForm">
         <div class="row-2">
           <mat-form-field appearance="fill">
-            <mat-label>Current password</mat-label>
+            <mat-label>{{ 'profile.current_password' | translate }}</mat-label>
             <input matInput formControlName="current_password" [type]="hideCurrent() ? 'password' : 'text'">
             <button mat-icon-button matSuffix type="button"
                     [attr.aria-label]="'AUTH.LOGIN.PASSWORD.TOGGLE' | translate"
@@ -104,14 +107,14 @@
               <mat-icon>{{ hideCurrent() ? 'visibility_off' : 'visibility' }}</mat-icon>
             </button>
             @if (passwordControls['current_password'].hasError('required')) {
-              <mat-error>Current password is required</mat-error>
+              <mat-error>{{ 'profile.current_required' | translate }}</mat-error>
             }
           </mat-form-field>
         </div>
 
         <div class="row-2">
           <mat-form-field appearance="fill">
-            <mat-label>New password</mat-label>
+            <mat-label>{{ 'profile.new_password' | translate }}</mat-label>
             <input matInput formControlName="new_password" [type]="hideNew() ? 'password' : 'text'">
             <button mat-icon-button matSuffix type="button"
                     [attr.aria-label]="'AUTH.LOGIN.PASSWORD.TOGGLE' | translate"
@@ -119,14 +122,14 @@
               <mat-icon>{{ hideNew() ? 'visibility_off' : 'visibility' }}</mat-icon>
             </button>
             @if (passwordControls['new_password'].hasError('required')) {
-              <mat-error>New password is required</mat-error>
+              <mat-error>{{ 'profile.new_required' | translate }}</mat-error>
             }
             @if (passwordControls['new_password'].hasError('strongPassword')) {
-              <mat-error>At least 8 characters with one uppercase letter, one lowercase letter, one number and one symbol</mat-error>
+              <mat-error>{{ 'AUTH.REGISTER.PASSWORD.ERROR.WEAK' | translate }}</mat-error>
             }
           </mat-form-field>
           <mat-form-field appearance="fill">
-            <mat-label>Confirm new password</mat-label>
+            <mat-label>{{ 'profile.confirm_password' | translate }}</mat-label>
             <input matInput formControlName="confirm_password" [type]="hideConfirm() ? 'password' : 'text'">
             <button mat-icon-button matSuffix type="button"
                     [attr.aria-label]="'AUTH.LOGIN.PASSWORD.TOGGLE' | translate"
@@ -134,7 +137,7 @@
               <mat-icon>{{ hideConfirm() ? 'visibility_off' : 'visibility' }}</mat-icon>
             </button>
             @if (passwordForm.hasError('passwordsMismatch') && passwordControls['confirm_password'].value) {
-              <mat-error>Passwords do not match</mat-error>
+              <mat-error>{{ 'AUTH.REGISTER.CONFIRM.ERROR.MISMATCH' | translate }}</mat-error>
             }
           </mat-form-field>
         </div>
@@ -149,7 +152,7 @@
         } @else {
           <mat-icon>vpn_key</mat-icon>
         }
-        Change password
+        {{ 'profile.change_password' | translate }}
       </button>
     </mat-card-actions>
   </mat-card>

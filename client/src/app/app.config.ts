@@ -5,8 +5,7 @@ import { provideHttpClient, HTTP_INTERCEPTORS, withInterceptorsFromDi } from '@a
 import { routes } from './app.routes';
 import { provideHotToastConfig } from '@ngxpert/hot-toast';
 
-import { provideTranslateService } from '@ngx-translate/core';
-import { provideTranslateHttpLoader } from '@ngx-translate/http-loader';
+import { provideTranslateLoader, provideTranslateService } from '@ngx-translate/core';
 
 import { provideCharts, withDefaultRegisterables } from 'ng2-charts';
 
@@ -15,6 +14,7 @@ import { HttpInterceptorService } from '@core_services/http.interceptor';
 import { ErrorHandlerService } from '@core_services/error-handler.service';
 import { provideMaterialDateConfig } from '@app/utils/material.imports';
 import { LocalizedTitleStrategy } from '@app/core/services/localized-title.strategy';
+import { AppTranslateLoader } from '@app/utils/app-translate.service';
 
 
 export const appConfig: ApplicationConfig = {
@@ -29,11 +29,8 @@ export const appConfig: ApplicationConfig = {
     { provide: TitleStrategy, useClass: LocalizedTitleStrategy },
 
     provideTranslateService({
-      defaultLanguage: environment.i18n.defaultLanguage,
-      loader: provideTranslateHttpLoader({
-        prefix: './assets/i18n/',
-        suffix: '.json'
-      })
+      fallbackLang: environment.i18n.defaultLanguage,
+      loader: provideTranslateLoader(AppTranslateLoader)
     }),
 
     provideHotToastConfig(),

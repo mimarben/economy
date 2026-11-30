@@ -8,7 +8,7 @@
     [class.sidenav--collapsed]="sidenavMode === 'side' && !sidenavExpanded">
     <app-side-menu
       [isExpanded]="sidenavExpanded || sidenavMode === 'over'"
-      (toggleExpand)="toggleSidebar()">
+      (toggleExpand)="toggleNavigation(sidenav)">
     </app-side-menu>
   </mat-sidenav>
 
@@ -24,6 +24,7 @@
         </div>
       </div>
 
+      <app-footer></app-footer>
     </div>
   </mat-sidenav-content>
 </mat-sidenav-container>

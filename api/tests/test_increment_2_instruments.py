@@ -15,6 +15,8 @@ import pytest
 from sqlalchemy import select
 
 from models import Investment, Instrument, InvestmentComposition
+from position_helpers import make_instrument, make_position
+from routers.investments.instrument_router import delete as delete_instrument
 from schemas.investments.instrument_schema import InstrumentCreate, InstrumentUpdate
 from schemas.investments.investment_composition_schema import CompositionUpsertRequest
 from services.investments.instrument_service import InstrumentService
@@ -95,6 +97,33 @@ class TestInstrumentCRUD:
         assert updated.name == "Updated Name"
         assert updated.description == "Updated description"
 
+    def test_delete_unused_instrument_keeps_the_row_but_hides_it_from_the_catalog(self, db_session):
+        service = InstrumentService(db_session)
+        instrument = make_instrument(db_session, "Unused instrument")
+
+        assert delete_instrument(instrument.id, db_session).status_code == 204
+        assert service.get_by_id(instrument.id) is None
+        assert db_session.get(Instrument, instrument.id).deleted_at is not None
+
+    def test_delete_rejects_instruments_referenced_by_positions_or_compositions(self, db_session):
+        held = make_instrument(db_session, "Held instrument")
+        parent = make_instrument(db_session, "Managed portfolio", asset_class="MANAGED_PORTFOLIO")
+        component = make_instrument(db_session, "Portfolio component")
+        make_position(db_session, held)
+        InvestmentCompositionService(db_session).upsert_composition(
+            parent.id,
+            CompositionUpsertRequest(
+                items=[{"component_instrument_id": component.id, "weight": 100}],
+                valid_from=date(2026, 11, 20),
+            ),
+        )
+
+        for instrument in (held, parent, component):
+            response = delete_instrument(instrument.id, db_session)
+            assert response.status_code == 409
+            assert b"INSTRUMENT_IN_USE" in response.body
+            assert instrument.deleted_at is None
+
 
 class TestInstrumentSearch:
     """Test instrument search by various criteria."""
@@ -166,7 +195,6 @@ class TestAttachInvestment:
             description="Test Investment",
             date=date(2026, 11, 20),
             currency="EUR",
-            amount=Decimal("1000.00"),
             account_id=1,
             category_id=1,
         )
@@ -194,7 +222,7 @@ class TestAttachInvestment:
 
 
 class TestInstrumentComposition:
-    """Investment composition is informational and anchored to a position."""
+    """Composition is informational and anchored to the instrument."""
 
     def test_create_composition(self, db_session):
         """Create a composition (parent-child relationship)."""
@@ -219,20 +247,8 @@ class TestInstrumentComposition:
         )
         child = instrument_service.create(child_data)
 
-        investment = Investment(
-            description="Managed portfolio",
-            date=date(2026, 11, 20),
-            currency="EUR",
-            amount=Decimal("1000"),
-            dedup_hash="hash-managed-portfolio",
-            account_id=1,
-            category_id=1,
-            instrument_id=parent.id,
-        )
-        db_session.add(investment)
-        db_session.commit()
         result = service.upsert_composition(
-            investment.id,
+            parent.id,
             CompositionUpsertRequest(
                 items=[{"component_instrument_id": child.id, "weight": 100}],
                 valid_from=date(2026, 11, 20),
@@ -242,25 +258,25 @@ class TestInstrumentComposition:
         assert result.components == 1
         assert result.total_weight == Decimal("100")
 
-    def test_composition_does_not_affect_totals(self, db_session):
-        """Compositions are informational only and should not affect investment totals."""
+    def test_composition_does_not_affect_positions(self, db_session):
+        """Compositions are informational only: no position or movement appears."""
+        from sqlalchemy import func
+
         investment_service = InvestmentService(db_session)
         instrument_service = InstrumentService(db_session)
         composition_service = InvestmentCompositionService(db_session)
 
-        # Create investment
+        # Create position
         inv_data = InvestmentCreateSchema(
             description="Test Investment",
             date=date(2026, 11, 20),
             currency="EUR",
-            amount=Decimal("1000.00"),
             account_id=1,
             category_id=1,
         )
         investment = investment_service.create(inv_data)
-        initial_total = investment.amount
 
-        # Create instrument and attach investment
+        # Create instrument and attach position
         instrument_data = InstrumentCreate(
             name="Test Instrument",
             asset_class="ETF",
@@ -270,7 +286,7 @@ class TestInstrumentComposition:
         instrument = instrument_service.create(instrument_data)
         instrument_service.attach_investment(instrument.id, investment.id)
 
-        # Create composition (should not affect total)
+        # Create composition (must not create any movement)
         child_data = InstrumentCreate(
             name="Child",
             asset_class="STOCK",
@@ -283,14 +299,17 @@ class TestInstrumentComposition:
             items=[{"component_instrument_id": child.id, "weight": 100}],
             valid_from=date(2026, 11, 20),
         )
-        composition_service.upsert_composition(investment.id, comp_data)
+        composition_service.upsert_composition(instrument.id, comp_data)
 
-        # Verify investment total unchanged
         stmt = select(Investment).where(Investment.id == investment.id)
         updated = db_session.execute(stmt).scalars().one()
-        assert updated.amount == initial_total
+        assert updated.instrument_id == instrument.id
+        from models import InvestmentLog
+        assert db_session.execute(
+            select(func.count()).select_from(InvestmentLog)
+        ).scalar_one() == 0
 
-    def test_get_composition_by_parent(self, db_session):
+    def test_get_composition_by_instrument(self, db_session):
         """Get all compositions for a parent instrument."""
         composition_service = InvestmentCompositionService(db_session)
         instrument_service = InstrumentService(db_session)
@@ -303,18 +322,6 @@ class TestInstrumentComposition:
             currency="EUR",
         )
         parent = instrument_service.create(parent_data)
-        investment = Investment(
-            description="Parent Fund Position",
-            date=date(2026, 11, 20),
-            currency="EUR",
-            amount=Decimal("1000"),
-            dedup_hash="hash-parent-fund-position",
-            account_id=1,
-            category_id=1,
-            instrument_id=parent.id,
-        )
-        db_session.add(investment)
-        db_session.commit()
 
         # Create multiple children
         children = []
@@ -329,7 +336,7 @@ class TestInstrumentComposition:
             children.append(child)
 
         composition_service.upsert_composition(
-            investment.id,
+            parent.id,
             CompositionUpsertRequest(
                 items=[
                     {
@@ -345,6 +352,6 @@ class TestInstrumentComposition:
             ),
         )
 
-        # Get compositions by parent
-        compositions = composition_service.get_current(investment.id)
+        # Get compositions by instrument
+        compositions = composition_service.get_current(parent.id)
         assert len(compositions) == 3

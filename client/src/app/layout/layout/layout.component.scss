@@ -1,3 +1,15 @@
+:host {
+  --shell-bar-height: 64px;
+  --shell-surface: var(--bg-surface);
+  --shell-divider: var(--app-border);
+}
+
+@media (max-width: 600px) {
+  :host {
+    --shell-bar-height: 56px;
+  }
+}
+
 .app-layout-container {
   height: 100vh;
   height: 100dvh;
@@ -15,8 +27,8 @@
   height: 100%;
   margin: 0;
   padding: 0;
-  background: var(--sidebar-bg);
-  border-right: 1px solid var(--app-border);
+  background: var(--shell-surface);
+  border-right: 1px solid var(--shell-divider);
   transition: width 0.24s ease;
 }
 

@@ -22,6 +22,7 @@ import { AuthService } from '../auth/auth.service';
 import { Router } from '@angular/router';
 import { environment } from '@env/environment';
 import { Injector } from '@angular/core';
+import { TranslateService } from '@ngx-translate/core';
 
 @Injectable()
 export class HttpInterceptorService implements HttpInterceptor {
@@ -71,6 +72,10 @@ export class HttpInterceptorService implements HttpInterceptor {
    */
   private addHeaders(request: HttpRequest<unknown>): HttpRequest<unknown> {
     let headers = request.headers;
+    if (request.url.startsWith(`${environment.apiUrl}/`) && !headers.has('Accept-Language')) {
+      const locale = this.injector.get(TranslateService);
+      headers = headers.set('Accept-Language', locale.getCurrentLang() || environment.i18n.defaultLanguage);
+    }
 
     // Add Content-Type if not already set and it's a POST/PATCH request
     if (!headers.has('Content-Type') && ['POST', 'PATCH'].includes(request.method)) {

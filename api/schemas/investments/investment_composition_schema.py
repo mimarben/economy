@@ -1,4 +1,4 @@
-"""Schemas for investment compositions (investment -> component instruments)."""
+"""Schemas for instrument compositions (instrument -> component instruments)."""
 from datetime import date as DateType, datetime
 from decimal import Decimal
 from typing import List, Optional
@@ -11,8 +11,8 @@ from schemas.core.audit_schema import AuditFields
 class InvestmentCompositionBase(BaseModel):
     """Base schema for InvestmentComposition aligned with ORM model."""
 
-    parent_investment_id: int = Field(
-        ..., gt=0, json_schema_extra={"ui_type": "select", "relation": "investment"}
+    instrument_id: int = Field(
+        ..., gt=0, json_schema_extra={"ui_type": "select", "relation": "instrument"}
     )
     component_instrument_id: int = Field(
         ..., gt=0, json_schema_extra={"ui_type": "select", "relation": "instrument"}
@@ -56,7 +56,7 @@ class InvestmentCompositionUpdate(BaseModel):
 
 
 # ======================
-# Whole-composition payloads (used by PUT /investments/{id}/composition)
+# Whole-composition payloads (used by PUT /instruments/{id}/composition)
 # ======================
 
 class CompositionComponentIn(BaseModel):
@@ -68,7 +68,7 @@ class CompositionComponentIn(BaseModel):
 
 
 class CompositionUpsertRequest(BaseModel):
-    """Replace the current composition of an investment with these components.
+    """Replace the current composition of an instrument with these components.
 
     The previous version is closed (valid_to) so history is preserved.
     """
@@ -84,7 +84,7 @@ class CompositionUpsertRequest(BaseModel):
 class CompositionSummary(BaseModel):
     """Composition state summary returned after an upsert."""
 
-    parent_investment_id: int
+    instrument_id: int
     total_weight: Decimal
     is_complete: bool
     components: int

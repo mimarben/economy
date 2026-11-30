@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, Numeric, DateTime, ForeignKey, String, Index
+from sqlalchemy import Column, Date, Integer, Numeric, DateTime, ForeignKey, String, Index
 from sqlalchemy.orm import relationship
 
 from ..core.base import Base, TimestampMixin
@@ -33,3 +33,16 @@ class MarketQuoteHistory(TimestampMixin, Base):
     # Relationships
     instrument = relationship('Instrument', back_populates='market_quote_history')
     investment_log = relationship('InvestmentLog')
+
+
+class MarketDailyClose(Base):
+    """Verified Eulerpool close for one listing and UTC market day."""
+
+    __tablename__ = "market_daily_closes"
+
+    instrument_id = Column(Integer, ForeignKey("instruments.id", ondelete="CASCADE"), primary_key=True)
+    listing = Column(String(64), primary_key=True)
+    day = Column(Date, primary_key=True)
+    quoted_at = Column(DateTime, nullable=False)
+    price = Column(Numeric(18, 10), nullable=False)
+    currency = Column(String(8), nullable=False)

@@ -56,7 +56,7 @@ export class BanksComponent implements OnInit {
         this.isLoading = false;
       },
       error: () => {
-        this.errorMessage = 'Error loading banks';
+        this.errorMessage = 'crud.load_banks';
         this.isLoading = false;
       },
     });
@@ -73,7 +73,7 @@ export class BanksComponent implements OnInit {
   openDialog(data?: Bank): void {
     const dialogRef = this.dialog.open(GenericDialogComponent, {
       data: {
-        title: data ? 'Edit Bank' : 'New Bank',
+        title: data ? 'dialogs.edit_bank' : 'dialogs.new_bank',
         fields: this.formFields,
         initialData: data || {},
       },
@@ -106,11 +106,7 @@ export class BanksComponent implements OnInit {
       error: (error: any) => {
         console.error('Error updating account:', error.error);
         this.isLoading = false;
-        this.toastService.showToast(
-          error.error as ApiResponse<string>,
-          environment.toastType.Error,
-          {}
-        );
+        this.toastService.showError(error);
       },
     });
   }
@@ -132,12 +128,8 @@ export class BanksComponent implements OnInit {
       error: (error: any) => {
         console.error('Error creating bank:', error.error);
         this.isLoading = false;
-        this.errorMessage = 'Failed to create bank.';
-        this.toastService.showToast(
-          error.error as ApiResponse<string>,
-          environment.toastType.Error,
-          {}
-        );
+        this.errorMessage = 'crud.create_bank';
+        this.toastService.showError(error);
       },
     });
   }

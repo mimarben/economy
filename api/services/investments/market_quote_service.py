@@ -1,7 +1,8 @@
 """Market-data orchestration, quote persistence and investment dashboard."""
-from datetime import date as DateType, datetime, time, timedelta
+from datetime import date as DateType, datetime, time, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 import inspect
+import re
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from sqlalchemy import select
@@ -16,6 +17,7 @@ from models import (
     MarketQuote,
     MarketQuoteHistory,
 )
+from models.investments.market_quote_history_model import MarketDailyClose
 from repositories.investments.investment_composition_repository import (
     InvestmentCompositionRepository,
 )
@@ -23,6 +25,7 @@ from repositories.investments.instrument_repository import InstrumentRepository
 from repositories.investments.investment_log_repository import InvestmentLogRepository
 from repositories.investments.investment_repository import InvestmentRepository
 from repositories.investments.market_quote_repository import MarketQuoteRepository
+from schemas.investments.investment_schema import ISIN_PATTERN
 from schemas.investments.market_quote_schema import (
     CompositionItem,
     DashboardEntry,
@@ -33,12 +36,20 @@ from schemas.investments.market_quote_schema import (
     MarketHistoryPointOut,
     MarketQuoteOut,
 )
-from schemas.investments.investment_log_schema import InvestmentLogRead
+from schemas.investments.position_schema import PositionOut, PositionTotals
 from services.investments.eulerpool_market_provider import EulerpoolMarketProvider
 from services.investments.market_provider import (
     HistoryPoint,
     MarketDataProvider,
     ProviderQuote,
+    listing_symbol,
+)
+from services.investments.position_calculator import (
+    CONTRIBUTION_ACTIONS,
+    DIVIDEND,
+    FEE,
+    SELL,
+    MovementLine,
 )
 from services.investments.yahoo_market_provider import YahooMarketProvider
 from services.logs.logger_service import setup_logger
@@ -48,14 +59,7 @@ logger = setup_logger("market_quote_service")
 STATUS_OK = "ok"
 STATUS_STALE = "stale"
 STATUS_UNAVAILABLE = "unavailable"
-ORDER_ACTIONS = {
-    ActionEnum.BUY,
-    ActionEnum.DEPOSIT,
-    ActionEnum.TRANSFER,
-    ActionEnum.SELL,
-    ActionEnum.WITHDRAW,
-}
-OUTFLOW_ACTIONS = {ActionEnum.SELL, ActionEnum.WITHDRAW}
+STATUS_CURRENCY_MISMATCH = "currency_mismatch"
 
 
 class MarketQuoteService:
@@ -129,34 +133,41 @@ class MarketQuoteService:
         self, instrument: Instrument, force_refresh: bool = False
     ) -> MarketQuoteOut:
         cached = self.repository.get_by_instrument_id(instrument.id)
-        # When NOT refreshing, return cached data even if stale — never call
-        # the external API on a normal page load.
+        isin = instrument.isin
+        ticker = getattr(instrument, "ticker", None)
+        exchange = getattr(instrument, "exchange", None)
+        if cached and (
+            cached.isin != isin or (ticker and cached.symbol != listing_symbol(ticker, exchange))
+        ):
+            cached = None
         if not force_refresh:
             return self._to_out(cached, instrument=instrument)
-
-        # A product is quoted by its ISIN; instruments without one (managed
-        # portfolios, pending components) have no market quote.
-        isin = instrument.isin
-        if isin is None:
+        # An instrument is quoted by its ISIN or by the listing the user
+        # chose (ticker + market); instruments with neither (managed
+        # portfolios, cash) have no market quote.
+        if isin is None and ticker is None:
             return self._to_out(cached, instrument=instrument)
 
         provider_quote = self._fetch_from_providers(
-            isin,
+            isin or ticker,
             cached.symbol if cached else None,
             _enum_value(instrument.asset_class),
+            ticker=ticker,
+            exchange=exchange,
         )
 
-        if provider_quote is None:
+        if provider_quote is None or provider_quote.last_price is None:
             logger.warning("No provider returned a quote for instrument %s", instrument.id)
             return self._to_out(cached, instrument=instrument)
 
+        currency = self._quote_currency(provider_quote, cached, instrument)
         cached = self.repository.upsert(MarketQuote(
             instrument_id=instrument.id,
             isin=isin,
             symbol=provider_quote.symbol,
             name=provider_quote.name or instrument.name,
             instrument_type=provider_quote.instrument_type or instrument.instrument_type,
-            currency=provider_quote.currency or _currency_code(instrument.currency),
+            currency=currency,
             last_price=provider_quote.last_price,
             previous_close=provider_quote.previous_close,
             source=provider_quote.source,
@@ -164,6 +175,26 @@ class MarketQuoteService:
             quoted_at=provider_quote.quoted_at,
             price_type=provider_quote.price_type or "EOD",
         ))
+        listing = verified_close_key(instrument)
+        matches_series = False
+        if listing and listing.startswith("NAV:"):
+            matches_series = (
+                provider_quote.price_type == "NAV" and provider_quote.currency is not None
+                and provider_quote.isin == instrument.isin
+            )
+        elif listing:
+            matches_series = provider_quote.symbol == listing_symbol(ticker, exchange)
+        if (
+            listing and provider_quote.source == "eulerpool" and matches_series
+            and provider_quote.quoted_at and provider_quote.is_daily_close
+            and provider_quote.last_price.is_finite() and provider_quote.last_price > 0
+            and currency and (not instrument.quote_currency or currency == instrument.quote_currency)
+        ):
+            instant = _utc_naive(provider_quote.quoted_at)
+            self.repository.upsert_daily_closes([MarketDailyClose(
+                instrument_id=instrument.id, listing=listing, day=instant.date(),
+                price=provider_quote.last_price, currency=currency, quoted_at=instant,
+            )])
         self.db.commit()
         return self._to_out(cached, instrument=instrument)
 
@@ -176,7 +207,11 @@ class MarketQuoteService:
     def sync_all(self, force_refresh: bool = False) -> List[MarketQuoteOut]:
         """Synchronize every active catalog instrument once."""
         instruments = self.instrument_repository.get_all_unpaginated()
-        unique: dict[int, Instrument] = {instrument.id: instrument for instrument in instruments}
+        unique: dict[int, Instrument] = {
+            instrument.id: instrument
+            for instrument in instruments
+            if instrument.is_active
+        }
         return [
             self.get_quote_for_instrument(instrument, force_refresh=force_refresh)
             for instrument in unique.values()
@@ -185,233 +220,36 @@ class MarketQuoteService:
     def get_dashboard(
         self, force_refresh: bool = False, user_id: Optional[int] = None
     ) -> DashboardResponse:
-        rows = self.investment_repository.get_dashboard_positions_for_user(user_id)
-        if not rows:
-            return DashboardResponse(entries=[], generated_at=datetime.utcnow())
+        """Positions with their movements added up (kept for the existing
+        endpoint; the positions endpoints return the same data)."""
+        from services.investments.position_service import PositionService
 
-        legacy_instruments = self.instrument_repository.get_by_isins(
-            [row.isin for row in rows if row.instrument_id is None and row.isin]
+        listing = PositionService(self.db, providers=self.providers).list_positions(
+            user_id=user_id, refresh=force_refresh
         )
-        instrument_ids = {
-            row.instrument_id or (legacy_instruments[row.isin].id if row.isin in legacy_instruments else None)
-            for row in rows
-        }
-        composition_rows = self.composition_repository.get_current_rows_for_parents(
-            [row.id for row in rows]
-        )
-        instrument_ids.update(row.component_instrument_id for row in composition_rows)
-        instruments = self.instrument_repository.get_by_ids_with_identifiers(
-            [instrument_id for instrument_id in instrument_ids if instrument_id is not None]
-        )
+        entries = [
+            dashboard_entry_from_position(position) for position in listing.positions
+            if position.parent_investment_id is None
+        ]
 
-        quotes = {
-            instrument_id: self.get_quote_for_instrument(
-                instrument, force_refresh=force_refresh
-            )
-            for instrument_id, instrument in instruments.items()
-        }
-        legacy_quotes = self.get_quotes(
-            [row.isin for row in rows if row.instrument_id is None and row.isin not in legacy_instruments],
-            force_refresh=force_refresh,
-        )
-        legacy_quote_map = {quote.isin: quote for quote in legacy_quotes}
-
-        compositions: dict[int, List[CompositionItem]] = {}
-        for row in composition_rows:
-            component_quote = quotes.get(row.component_instrument_id)
-            compositions.setdefault(row.parent_investment_id, []).append(CompositionItem(
-                instrument_id=row.component_instrument_id,
-                name=row.name,
-                isin=row.isin,
-                asset_class=_enum_value(row.asset_class),
-                currency=_currency_code(row.currency),
-                weight=float(row.weight),
-                note=row.note,
-                last_price=component_quote.last_price if component_quote else None,
-                change_pct=component_quote.change_pct if component_quote else None,
-                quote_status=component_quote.status if component_quote else STATUS_UNAVAILABLE,
-                fetched_at=component_quote.fetched_at if component_quote else None,
-            ))
-
-        entries: List[DashboardEntry] = []
-        totals_by_currency: Dict[str, dict[str, Decimal]] = {}
-        without_isin_count = 0
-        without_isin_amount = Decimal("0")
-        for row in rows:
-            instrument = instruments.get(row.instrument_id)
-            if instrument is None and row.isin in legacy_instruments:
-                instrument = legacy_instruments[row.isin]
-            quote = quotes.get(instrument.id) if instrument is not None else legacy_quote_map.get(row.isin)
-            units = _to_decimal(row.units)
-            reported_value = _to_decimal(row.reported_value)
-            market_value = _market_value(units, quote.last_price if quote else None)
-            total_invested = _to_decimal(row.total_invested) or Decimal("0")
-            current_value = reported_value if reported_value is not None else market_value
-            unrealized_pl = (
-                current_value - total_invested if current_value is not None else None
-            )
-            currency = _currency_code(row.currency) or "EUR"
-            item_composition = compositions.get(row.id, [])
-            isin = self._instrument_isin(instrument) if instrument else row.isin
-            if not isin:
-                without_isin_count += 1
-                without_isin_amount += total_invested
-
-            entry = DashboardEntry(
-                investment_id=row.id,
-                name=row.description,
-                category_name=row.category_name,
-                category_id=row.category_id,
-                currency=currency,
-                total_invested=total_invested,
-                total_contributed=total_invested,
-                contributions=int(row.contributions or 1),
-                last_contribution_date=row.last_contribution_date,
-                units=units,
-                reported_value=reported_value,
-                last_log_date=row.last_log_date,
-                current_value=current_value,
-                market_value=market_value,
-                value=current_value,
-                valuation_source=(
-                    "manual" if reported_value is not None
-                    else "market" if market_value is not None
-                    else "none"
-                ),
-                unrealized_pl=unrealized_pl,
-                unrealized_pl_pct=_change_pct(unrealized_pl, total_invested),
-                instrument_id=instrument.id if instrument else None,
-                isin=isin,
-                asset_class=_enum_value(instrument.asset_class) if instrument else None,
-                last_price=quote.last_price if quote else None,
-                previous_close=quote.previous_close if quote else None,
-                change_abs=quote.change_abs if quote else None,
-                change_pct=quote.change_pct if quote else None,
-                quote_source=quote.source if quote else None,
-                fetched_at=quote.fetched_at if quote else None,
-                quoted_at=quote.quoted_at if quote else None,
-                price_type=quote.price_type if quote else None,
-                quote_status=quote.status if quote else STATUS_UNAVAILABLE,
-                has_composition=bool(item_composition),
-                composition=item_composition,
-                position_status="CLOSED" if units is not None and units <= 0 else "ACTIVE",
-            )
-            entries.append(entry)
-            totals = totals_by_currency.setdefault(currency, {
-                "total_invested": Decimal("0"),
-                "current_value": Decimal("0"),
-                "unrealized_pl": Decimal("0"),
-                "valued_count": Decimal("0"),
-            })
-            totals["total_invested"] += total_invested
-            if current_value is not None:
-                totals["current_value"] += current_value
-                totals["unrealized_pl"] += unrealized_pl or Decimal("0")
-                totals["valued_count"] += 1
-
-        aggregate_currency = list(totals_by_currency)[0] if len(totals_by_currency) == 1 else "EUR"
-        single_currency = totals_by_currency.get(aggregate_currency)
+        total = listing.totals[0] if len(listing.totals) == 1 else None
         return DashboardResponse(
             entries=entries,
-            unquoted_entries=[entry for entry in entries if not entry.isin],
-            total_invested=(
-                single_currency["total_invested"]
-                if len(totals_by_currency) == 1
-                else Decimal("0")
-            ),
-            total_contributed=(
-                single_currency["total_invested"]
-                if len(totals_by_currency) == 1
-                else Decimal("0")
-            ),
-            total_market_value=(
-                single_currency["current_value"]
-                if len(totals_by_currency) == 1
-                and single_currency["valued_count"] > 0
-                else None
-            ),
-            total_unrealized_pl=(
-                single_currency["unrealized_pl"]
-                if len(totals_by_currency) == 1
-                and single_currency["valued_count"] > 0
-                else None
-            ),
-            total_reported_value=_sum_or_none(
-                [entry.value for entry in entries if not entry.isin]
-            ),
+            unquoted_entries=[entry for entry in entries if not entry.instrument_id],
+            total_invested=total.net_contributed if total else Decimal("0"),
+            total_contributed=total.net_contributed if total else Decimal("0"),
+            total_market_value=total.value if total else None,
+            total_unrealized_pl=total.unrealized_pl if total else None,
             total_reported_pl=_sum_or_none(
-                [entry.unrealized_pl for entry in entries if not entry.isin]
+                [entry.total_pl for entry in entries if entry.valuation_source == "bank"]
             ),
-            totals_by_currency=totals_by_currency,
-            without_isin_count=without_isin_count,
-            without_isin_amount=without_isin_amount,
+            totals_by_currency=_totals_by_currency(listing.totals),
+            without_isin_count=sum(1 for entry in entries if not entry.instrument_id),
+            without_isin_amount=_sum_or_none(
+                [entry.total_contributed for entry in entries if not entry.instrument_id]
+            ) or Decimal("0"),
             generated_at=datetime.utcnow(),
         )
-
-    def snapshot_quotes_for_log(
-        self,
-        investment_id: int,
-        log_id: int,
-        log_date: DateType,
-    ) -> int:
-        """Fetch market quotes for the investment (if it has an ISIN) and each
-        of its composition children, saving every successful one into
-        ``market_quote_history`` as a log-linked snapshot.
-
-        Returns how many instrument snapshots were saved. Does NOT commit (the
-        caller — the log router — is responsible for the transaction).
-        Non-ISIN investments (e.g. Cartera Red parent) do not raise; they
-        just produce 0 snapshots.
-        """
-        snapshot_count = 0
-        quoted_at = datetime.combine(log_date, time(23, 59, 59))
-
-        # 1. Instrument IDs to snapshot
-        investment = self.db.get(Investment, investment_id)
-        if investment is None:
-            return 0
-
-        instrument_ids: List[int] = []
-        # Parent instrument (if it has an ISIN — managed portfolios don't)
-        if investment.instrument_id is not None:
-            parent_instr = self.instrument_repository.get_by_id(
-                investment.instrument_id
-            )
-            if parent_instr is not None and parent_instr.isin:
-                instrument_ids.append(parent_instr.id)
-        # Children from the current composition
-        compositions = self.composition_repository.get_current_by_parent(
-            investment_id
-        )
-        for comp in compositions:
-            instrument_ids.append(comp.component_instrument_id)
-
-        for instr_id in instrument_ids:
-            instrument = self.instrument_repository.get_by_id(instr_id)
-            if instrument is None or not instrument.isin:
-                continue
-            # Try to get a provider quote for this instrument
-            quote = self.get_quote_for_instrument(
-                instrument, force_refresh=True
-            )
-            if quote.status == STATUS_UNAVAILABLE or quote.last_price is None:
-                logger.info(
-                    "No market quote for instrument %s on log %s",
-                    instr_id,
-                    log_id,
-                )
-                continue
-            self.repository.add_history_point(
-                instrument_id=instr_id,
-                price=quote.last_price,
-                quoted_at=quoted_at,
-                price_type=quote.price_type or "EOD",
-                source=quote.source or "provider",
-                currency=quote.currency or instrument.currency,
-                investment_log_id=log_id,
-            )
-            snapshot_count += 1
-        return snapshot_count
 
     def get_investment_history(
         self,
@@ -419,12 +257,11 @@ class MarketQuoteService:
         start: Optional[DateType] = None,
         end: Optional[DateType] = None,
     ) -> InvestmentHistoryResponse:
-        """Build the full history of an investment: parent contributed/value
-        series and child instrument price series.
+        """Evolution of a position: money in/out and value over time, plus the
+        price series of each component of its instrument.
 
-        The parent series comes from the investment logs (contribution
-        aggregation) and the market quote history (valuation points). Child
-        series come from market_quote_history for each composition member.
+        The parent series comes from the movements (net money contributed)
+        valued with the quote history (units x latest known price).
         """
         investment = self.db.get(Investment, investment_id)
         if investment is None or investment.deleted_at is not None:
@@ -434,44 +271,46 @@ class MarketQuoteService:
         start = start or investment.date
         end = end or today
 
-        # --- 1. Parent contribution/value series from logs ---
-        logs = self.investment_log_repository.get_by_investment_between(
-            investment_id, start, end
+        lines = _movement_lines(
+            self.investment_log_repository.get_by_investment(investment_id)
         )
-        parent_points = _build_value_series(investment, logs)
-
-        # --- 2. Composition & child history ---
-        compositions = self.composition_repository.get_current_by_parent(
-            investment_id
-        )
-        children: List[InvestmentChildHistory] = []
-        for comp in compositions:
-            child = comp.component_instrument
-            if child is None:
-                continue
-            history = self.repository.get_history_for_instruments(
-                [child.id], start, end
+        instrument = investment.instrument
+        prices: List[MarketQuoteHistory] = []
+        if instrument is not None and instrument.id is not None:
+            prices = self.repository.get_history_for_instruments(
+                [instrument.id], DateType(2000, 1, 1), end
             )
-            points = [
-                MarketHistoryPointOut(
-                    instrument_id=h.instrument_id,
-                    price=h.price,
-                    currency=h.currency,
-                    quoted_at=h.quoted_at,
-                    price_type=h.price_type,
-                    source=h.source,
-                    investment_log_id=h.investment_log_id,
+        parent_points = _build_value_series(investment, lines, prices, start, end)
+
+        children: List[InvestmentChildHistory] = []
+        if instrument is not None and instrument.id is not None:
+            for comp in self.composition_repository.get_current_by_instrument(instrument.id):
+                child = comp.component_instrument
+                if child is None:
+                    continue
+                history = self.repository.get_history_for_instruments(
+                    [child.id], start, end
                 )
-                for h in history
-            ]
-            children.append(InvestmentChildHistory(
-                instrument_id=child.id,
-                name=child.name,
-                isin=child.isin,
-                asset_class=_enum_value(child.asset_class),
-                weight=float(comp.weight),
-                points=points,
-            ))
+                points = [
+                    MarketHistoryPointOut(
+                        instrument_id=h.instrument_id,
+                        price=h.price,
+                        currency=h.currency,
+                        quoted_at=h.quoted_at,
+                        price_type=h.price_type,
+                        source=h.source,
+                        investment_log_id=h.investment_log_id,
+                    )
+                    for h in history
+                ]
+                children.append(InvestmentChildHistory(
+                    instrument_id=child.id,
+                    name=child.name,
+                    isin=child.isin,
+                    asset_class=_enum_value(child.asset_class),
+                    weight=float(comp.weight),
+                    points=points,
+                ))
 
         return InvestmentHistoryResponse(
             investment_id=investment_id,
@@ -481,54 +320,53 @@ class MarketQuoteService:
             children=children,
         )
 
-    def sync_investment_log(self, investment_id: int) -> InvestmentLog:
-        """Append a provider-originated valuation without overwriting history."""
-        position = next(
-            (
-                row
-                for row in self.investment_repository.get_dashboard_positions_for_user(None)
-                if row.id == investment_id
-            ),
-            None,
-        )
-        if position is None:
-            raise ValueError("INVESTMENT_NOT_FOUND")
-        if position.units is None:
-            raise ValueError("POSITION_QUANTITY_UNKNOWN")
-        instrument = (
-            self.instrument_repository.get_by_id(position.instrument_id)
-            if position.instrument_id is not None
-            else None
-        )
+    def daily_closes(
+        self, instrument_id: int, start: DateType, end: DateType, refresh: bool = False,
+    ) -> List[MarketDailyClose]:
+        if start > end or (end - start).days > 366:
+            raise ValueError("INVALID_DATE_RANGE")
+        instrument = self.instrument_repository.get_by_id(instrument_id)
         if instrument is None:
             raise ValueError("INSTRUMENT_NOT_FOUND")
-        quote = self.get_quote_for_instrument(instrument, force_refresh=False)
-        if quote.last_price is None:
-            raise ValueError("MARKET_QUOTE_UNAVAILABLE")
-        log_date = quote.fetched_at.date() if quote.fetched_at else DateType.today()
-        duplicate = self.db.execute(
-            select(InvestmentLog).where(
-                InvestmentLog.investment_id == investment_id,
-                InvestmentLog.date == log_date,
-                InvestmentLog.origin == "provider",
-                InvestmentLog.deleted_at.is_(None),
-            )
-        ).scalars().first()
-        if duplicate is not None:
-            return duplicate
-        log = InvestmentLog(
-            investment_id=investment_id,
-            date=log_date,
-            current_value=(position.units * quote.last_price).quantize(Decimal("0.01")),
-            quantity=position.units,
-            action="HOLD",
-            origin="provider",
-            currency=quote.currency or _currency_code(position.currency),
-            note=f"market valuation from {quote.source or 'provider'}",
-        )
-        self.db.add(log)
+        listing = _daily_listing(instrument) if refresh else verified_close_key(instrument)
+        if listing is None:
+            raise ValueError("MARKET_LISTING_REQUIRED")
+
+        if refresh:
+            self._backfill_daily_closes(instrument, listing, start, end)
+        closes = self.repository.get_daily_closes(instrument_id, listing, start, end)
+        return [row for row in closes if not instrument.quote_currency or row.currency == instrument.quote_currency]
+
+    def _backfill_daily_closes(
+        self, instrument: Instrument, listing: str, start: DateType, end: DateType,
+    ) -> None:
+        eulerpool = next((provider for provider in self.providers if provider.source_name == "eulerpool"), None)
+        points = eulerpool.fetch_history(
+            instrument.isin, start, end, asset_class=_enum_value(instrument.asset_class),
+            ticker=instrument.ticker, exchange=instrument.exchange,
+        ) if eulerpool else None
+        by_day: dict[DateType, MarketDailyClose] = {}
+        expected = instrument.quote_currency
+        for point in points or []:
+            instant = _utc_naive(point.quoted_at)
+            day = instant.date()
+            currency = point.currency or expected
+            if (
+                not start <= day <= end or point.price_type != "EOD" or not point.price.is_finite()
+                or not currency or (expected and currency != expected)
+            ):
+                continue
+            previous = by_day.get(day)
+            if previous is None or instant >= previous.quoted_at:
+                by_day[day] = MarketDailyClose(
+                    instrument_id=instrument.id, listing=listing, day=day,
+                    price=point.price, currency=currency, quoted_at=instant,
+                )
+        if not by_day:
+            logger.warning("Eulerpool returned no daily closes for instrument %s", instrument.id)
+            raise ValueError("MARKET_DATA_ERROR")
+        self.repository.upsert_daily_closes(list(by_day.values()))
         self.db.commit()
-        return log
 
     def history(
         self, instrument_id: int, start: DateType, end: DateType
@@ -549,39 +387,51 @@ class MarketQuoteService:
     def sync_history(
         self, instrument_id: int, start: DateType, end: DateType
     ) -> int:
+        """Backfill the price history of an instrument. Only history rows are
+        written: the cached current quote is left untouched."""
         instrument = self.instrument_repository.get_by_id(instrument_id)
         if instrument is None:
             raise ValueError("INSTRUMENT_NOT_FOUND")
-        inserted = 0
-        isin = instrument.isin
-        if isin is None:
+        ticker = getattr(instrument, "ticker", None)
+        exchange = getattr(instrument, "exchange", None)
+        identifier = instrument.isin or ticker
+        if identifier is None:
             return 0
+        currency = (
+            getattr(instrument, "quote_currency", None)
+            or _currency_code(instrument.currency)
+        )
         for provider in self.providers:
+            kwargs: dict = {}
             parameters = inspect.signature(provider.fetch_history).parameters
             if "asset_class" in parameters:
-                points = provider.fetch_history(
-                    isin,
-                    start,
-                    end,
-                    asset_class=_enum_value(instrument.asset_class),
-                )
-            else:
-                points = provider.fetch_history(isin, start, end)
+                kwargs["asset_class"] = _enum_value(instrument.asset_class)
+            if "ticker" in parameters and "exchange" in parameters:
+                kwargs["ticker"] = ticker
+                kwargs["exchange"] = exchange
+            points = provider.fetch_history(identifier, start, end, **kwargs)
             if not points:
                 continue
+            # Points already stored (same instant, source and type) are skipped
+            existing = {
+                (row.quoted_at, row.source, row.price_type, row.currency)
+                for row in self.history(instrument.id, start, end)
+            }
+            inserted = 0
             for point in points:
-                quote = MarketQuote(
+                key = (point.quoted_at, provider.source_name, point.price_type or "EOD", currency)
+                if key in existing:
+                    continue
+                self.repository.add_history_point(
                     instrument_id=instrument.id,
-                    isin=isin,
-                    last_price=point.price,
-                    currency=_currency_code(instrument.currency),
-                    source=provider.source_name,
-                    fetched_at=datetime.utcnow(),
+                    price=point.price,
                     quoted_at=point.quoted_at,
                     price_type=point.price_type or "EOD",
+                    source=provider.source_name,
+                    currency=currency,
                 )
-                self.repository.upsert(quote)
                 inserted += 1
+                existing.add(key)
             self.db.commit()
             return inserted
         return 0
@@ -591,18 +441,19 @@ class MarketQuoteService:
         identifier: str,
         known_symbol: Optional[str],
         asset_class: Optional[str],
+        ticker: Optional[str] = None,
+        exchange: Optional[str] = None,
     ) -> Optional[ProviderQuote]:
         for provider in self.providers:
             try:
                 parameters = inspect.signature(provider.fetch_quote).parameters
+                kwargs: dict = {}
                 if "asset_class" in parameters:
-                    quote = provider.fetch_quote(
-                        identifier,
-                        known_symbol=known_symbol,
-                        asset_class=asset_class,
-                    )
-                else:
-                    quote = provider.fetch_quote(identifier, known_symbol=known_symbol)
+                    kwargs["asset_class"] = asset_class
+                if "ticker" in parameters and "exchange" in parameters:
+                    kwargs["ticker"] = ticker
+                    kwargs["exchange"] = exchange
+                quote = provider.fetch_quote(identifier, known_symbol=known_symbol, **kwargs)
             except Exception as error:
                 logger.warning(
                     "Provider %s failed for identifier: %s",
@@ -610,15 +461,33 @@ class MarketQuoteService:
                     error,
                 )
                 continue
-            if quote is not None:
+            if quote is not None and quote.last_price is not None:
                 return quote
         return None
 
     @staticmethod
-    def _instrument_isin(instrument: Optional[Instrument]) -> Optional[str]:
-        if instrument is None:
+    def _quote_currency(
+        provider_quote: ProviderQuote,
+        cached: Optional[MarketQuote],
+        instrument: Instrument,
+    ) -> Optional[str]:
+        """Currency of the quote: whatever the provider says; else the
+        currency declared for the chosen listing; else the currency already
+        cached for the same symbol; else the instrument's own currency."""
+        if provider_quote.currency:
+            return provider_quote.currency
+        if getattr(instrument, "quote_currency", None):
+            return instrument.quote_currency
+        if (
+            cached is not None
+            and cached.currency
+            and provider_quote.symbol
+            and cached.symbol == provider_quote.symbol
+        ):
+            return cached.currency
+        if getattr(instrument, "ticker", None):
             return None
-        return instrument.isin
+        return _currency_code(instrument.currency)
 
     @staticmethod
     def _is_fresh(row: Optional[MarketQuote]) -> bool:
@@ -638,7 +507,7 @@ class MarketQuoteService:
         if row is None:
             return MarketQuoteOut(
                 instrument_id=instrument.id if instrument else None,
-                isin=isin or self._instrument_isin(instrument),
+                isin=isin or _instrument_isin(instrument),
                 status=STATUS_UNAVAILABLE,
             )
         change_abs = _change_abs(row.last_price, row.previous_close)
@@ -659,6 +528,159 @@ class MarketQuoteService:
             price_type=row.price_type,
             status=STATUS_OK if self._is_fresh(row) else STATUS_STALE,
         )
+
+
+def dashboard_entry_from_position(position: PositionOut) -> DashboardEntry:
+    """DashboardEntry (existing endpoint contract) built from a position."""
+    pct = (
+        (position.unrealized_pl / (position.units * position.avg_price) * 100).quantize(Decimal("0.01"))
+        if position.unrealized_pl is not None
+        and position.units and position.avg_price and position.units * position.avg_price != 0
+        else None
+    )
+    return DashboardEntry(
+        investment_id=position.investment_id,
+        name=position.name,
+        category_name=position.category_name,
+        category_id=position.category_id,
+        currency=position.currency,
+        total_invested=position.net_contributed,
+        total_contributed=position.net_contributed,
+        contributions=position.contribution_count,
+        last_contribution_date=position.last_contribution_date,
+        units=position.units,
+        reported_value=position.bank_value,
+        last_log_date=position.last_movement_date,
+        current_value=position.value,
+        market_value=position.value if position.valuation_source == "market" else None,
+        value=position.value,
+        valuation_source=position.valuation_source,
+        unrealized_pl=position.unrealized_pl,
+        unrealized_pl_pct=pct,
+        realized_pl=position.realized_pl,
+        total_pl=position.total_pl,
+        total_pl_pct=position.pl_pct,
+        dividends=position.dividends,
+        fees=position.fees,
+        cash_in=position.cash_in,
+        cash_out=position.cash_out,
+        avg_price=position.avg_price,
+        bank_value=position.bank_value,
+        bank_date=position.bank_date,
+        incomplete_count=position.incomplete_count,
+        instrument_id=position.instrument_id,
+        isin=position.isin,
+        ticker=position.ticker,
+        exchange=position.exchange,
+        asset_class=position.asset_class,
+        last_price=position.last_price,
+        previous_close=position.previous_close,
+        change_abs=position.change_abs,
+        change_pct=position.change_pct,
+        quote_source=position.quote_source,
+        fetched_at=position.fetched_at,
+        quoted_at=position.quoted_at,
+        price_type=position.price_type,
+        quote_status=position.quote_status,
+        quote_currency=position.quote_currency,
+        has_composition=position.has_composition,
+        composition=[
+            CompositionItem(
+                instrument_id=part.instrument_id,
+                name=part.name,
+                isin=part.isin,
+                asset_class=part.asset_class,
+                currency=part.currency,
+                weight=part.weight,
+                note=part.note,
+                last_price=part.last_price,
+                quote_status=part.quote_status,
+            )
+            for part in position.composition
+        ],
+        position_status=position.position_status,
+    )
+
+
+def _movement_lines(logs: Sequence[InvestmentLog]) -> List[MovementLine]:
+    from services.investments.position_calculator import calculate
+
+    return calculate(logs)[1]
+
+
+def _build_value_series(
+    investment: Investment,
+    lines: Sequence[MovementLine],
+    prices: Sequence[MarketQuoteHistory],
+    start: DateType,
+    end: DateType,
+) -> List[InvestmentHistoryPoint]:
+    """Chronological series of a position: net money contributed and value.
+
+    - ``contributed``: running cash in minus cash out (buys, sells,
+      dividends, fees).
+    - ``value``: the bank's valuation for a ``hold`` movement, otherwise the
+      units held times the latest price known up to that date.
+    - ``source``: ``bank`` | ``market`` | ``log`` (no price known).
+    """
+    points: List[InvestmentHistoryPoint] = []
+    contributed = Decimal("0")
+    known_price: Optional[Decimal] = None
+    units: Optional[Decimal] = None
+    price_index = 0
+    ordered_prices = sorted(prices, key=lambda row: row.quoted_at)
+
+    def price_known_up_to(day: DateType) -> Optional[Decimal]:
+        nonlocal known_price, price_index
+        while (
+            price_index < len(ordered_prices)
+            and ordered_prices[price_index].quoted_at.date() <= day
+        ):
+            known_price = ordered_prices[price_index].price
+            price_index += 1
+        return known_price
+
+    def point_for(day: DateType, value: Optional[Decimal], source: str) -> None:
+        if start <= day <= end:
+            points.append(InvestmentHistoryPoint(
+                date=day,
+                value=value,
+                contributed=contributed,
+                contributed_value=contributed,
+                source=source,
+            ))
+
+    if investment.date is not None:
+        point_for(investment.date, None, "log")
+
+    for line in lines:
+        movement = line.movement
+        day = movement.date
+        action = movement.action
+        amount = line.amount
+        if amount is not None:
+            if action in (*CONTRIBUTION_ACTIONS, FEE):
+                contributed += amount
+            elif action in (SELL, DIVIDEND):
+                contributed -= amount
+        units = line.units_after if line.units_after is not None else units
+        if action == ActionEnum.HOLD.value and movement.current_value is not None:
+            value, source = movement.current_value, "bank"
+        else:
+            price = price_known_up_to(day)
+            if units is not None and price is not None:
+                value, source = (units * price).quantize(Decimal("0.01")), "market"
+            else:
+                value, source = None, "log"
+        if day is not None:
+            point_for(day, value, source)
+
+    today = DateType.today()
+    if units is not None:
+        price_known_up_to(today)
+        if known_price is not None:
+            point_for(today, (units * known_price).quantize(Decimal("0.01")), "market")
+    return points
 
 
 def _enum_value(value) -> Optional[str]:
@@ -696,6 +718,32 @@ def _currency_code(value) -> Optional[str]:
     return str(raw) if raw else None
 
 
+def _daily_listing(instrument: Instrument) -> Optional[str]:
+    if not instrument.isin or not instrument.ticker or not instrument.exchange:
+        return None
+    isin = instrument.isin.strip().upper()
+    if not re.fullmatch(ISIN_PATTERN, isin) or isin == instrument.ticker.strip().upper():
+        return None
+    symbol = listing_symbol(instrument.ticker, instrument.exchange)
+    if not symbol:
+        return None
+    return f"{isin}:{symbol}@{instrument.exchange.strip().upper()}"
+
+
+def verified_close_key(instrument: Instrument) -> Optional[str]:
+    isin = instrument.isin or ""
+    if (
+        _enum_value(instrument.asset_class) == "FUND" and not instrument.ticker
+        and not instrument.exchange and re.fullmatch(ISIN_PATTERN, isin)
+    ):
+        return f"NAV:{isin}"
+    return _daily_listing(instrument)
+
+
+def _utc_naive(instant: datetime) -> datetime:
+    return instant.astimezone(timezone.utc).replace(tzinfo=None) if instant.tzinfo else instant
+
+
 def _market_value(units: Optional[Decimal], price: Optional[Decimal]) -> Optional[Decimal]:
     if units is None or price is None:
         return None
@@ -719,72 +767,21 @@ def _sum_or_none(values: Sequence[Optional[Decimal]]) -> Optional[Decimal]:
     return sum(present, Decimal("0")) if present else None
 
 
-def _build_value_series(
-    investment: Investment,
-    logs: Sequence[InvestmentLog],
-) -> List[InvestmentHistoryPoint]:
-    """Build an ordered value/contribution series from an investment's logs.
+def _totals_by_currency(totals: Sequence[PositionTotals]) -> Dict[str, Dict[str, Decimal]]:
+    result: Dict[str, Dict[str, Decimal]] = {}
+    for total in totals:
+        result[total.currency] = {
+            "total_invested": total.net_contributed,
+            "current_value": total.value if total.value is not None else Decimal("0"),
+            "unrealized_pl": (
+                total.total_pl if total.total_pl is not None else Decimal("0")
+            ),
+            "valued_count": Decimal(total.positions - total.unvalued),
+        }
+    return result
 
-    The series chronologically walks every log and computes:
-    - ``contributed``: running sum of invested amounts (DCA contributions)
-    - ``value``: estimated portfolio value at that point (latest snapshot
-      or, for action logs, cumulative contributed — no market quote applies
-      directly to a contribution)
-    - ``source``: ``"manual"`` when the log has a ``current_value``,
-      ``"log"`` otherwise (just a contribution entry)
 
-    For DCA orders (buy/deposit) the value after the order is:
-        previous_value + invested_amount — the contribution buys value.
-    For HOLD logs: the recorded ``current_value``.
-    """
-    from schemas.investments.market_quote_schema import InvestmentHistoryPoint
-
-    points: List[InvestmentHistoryPoint] = []
-    cumulative_contributed = Decimal("0")
-
-    # Seed with the investment's initial amount (the very first contribution)
-    cumulative_contributed = Decimal(str(investment.amount))
-
-    # The investment's purchase IS the initial contribution
-    points.append(InvestmentHistoryPoint(
-        date=investment.date,
-        contributed=cumulative_contributed,
-        contributed_value=cumulative_contributed,
-        source="log",
-    ))
-
-    # Walk logs chronologically
-    for log in sorted(
-        [l for l in logs if l.deleted_at is None],
-        key=lambda l: (l.date, l.id),
-    ):
-        action = log.action
-        if action is None:
-            continue
-
-        # Running contributed total
-        invested = log.invested_amount or Decimal("0")
-        if action in ORDER_ACTIONS and log.invested_amount is not None:
-            cumulative_contributed += invested
-
-        # Value estimation
-        if log.current_value is not None:
-            # Manual valuation snapshot (HOLD log)
-            value = log.current_value
-            source = "manual"
-            contributed_value = log.current_value if action == ActionEnum.HOLD else cumulative_contributed
-        else:
-            value = None
-            source = "log"
-            contributed_value = cumulative_contributed
-
-        point = InvestmentHistoryPoint(
-            date=log.date,
-            value=value,
-            contributed=cumulative_contributed,
-            contributed_value=contributed_value,
-            source=source,
-        )
-        points.append(point)
-
-    return points
+def _instrument_isin(instrument: Optional[Instrument]) -> Optional[str]:
+    if instrument is None:
+        return None
+    return instrument.isin

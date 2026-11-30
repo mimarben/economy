@@ -7,14 +7,14 @@
     </div>
 
     <mat-card-header>
-      <mat-card-title class="mat-headline-4">404 - Page Not Found</mat-card-title>
-      <mat-card-subtitle class="mat-headline-6">Oops! The page you are looking for has drifted into space.</mat-card-subtitle>
+      <mat-card-title class="mat-headline-4">{{ 'not_found.heading' | translate }}</mat-card-title>
+      <mat-card-subtitle class="mat-headline-6">{{ 'not_found.description' | translate }}</mat-card-subtitle>
     </mat-card-header>
 
     <mat-card-actions>
       <button mat-raised-button color="primary" routerLink="/" class="home-button">
         <mat-icon>home</mat-icon>
-        Return Home
+        {{ 'not_found.home' | translate }}
       </button>
     </mat-card-actions>
   </mat-card>

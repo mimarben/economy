@@ -1,3 +1,4 @@
+import { TranslateModule } from '@ngx-translate/core';
 import { Component, Inject } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { CommonModule } from '@angular/common';
@@ -12,7 +13,7 @@ import { ToastService } from '@core_services/toast.service';
 import { environment } from '@env/environment';
 @Component({
   selector: 'app-user-form-dialog',
-  imports: [CommonModule,
+  imports: [TranslateModule, CommonModule,
             ...MATERIAL_IMPORTS,
             ReactiveFormsModule],
   templateUrl: './user-form-dialog.component.html',
@@ -99,7 +100,7 @@ export class UserFromDialogComponent {
           error: (error: any) => {
             console.error('Error updating user:', error.error);
             this.isLoading = false;
-            this.toastService.showToast(error.error as ApiResponse<string>,environment.toastType.Error, {});
+            this.toastService.showError(error);
             this.dialogRef.close(this.userForm.value);
           }
         });
@@ -114,8 +115,8 @@ export class UserFromDialogComponent {
           error: (error: any) => {
             console.error('Error creating user:', error.error);
             this.isLoading = false;
-            this.errorMessage = 'Failed to create user.';
-            this.toastService.showToast(error.error as ApiResponse<string>, environment.toastType.Error, {});
+            this.errorMessage = 'crud.create_user';
+            this.toastService.showError(error);
           }
         });
       }
@@ -142,7 +143,7 @@ export class UserFromDialogComponent {
       },
       error: (error: any) => {
         this.isResetting = false;
-        this.toastService.showToast(error.error as ApiResponse<string>, environment.toastType.Error, {});
+        this.toastService.showError(error);
       }
     });
   }

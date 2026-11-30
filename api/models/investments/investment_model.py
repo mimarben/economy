@@ -6,6 +6,12 @@ from ..core.enums import CurrencyEnum
 
 
 class Investment(TimestampMixin, Base):
+    """A position the user holds: one market instrument in one account.
+
+    Money and units are NOT stored here: they live in the movements
+    (``investments_logs``) and are added up by ``position_calculator``.
+    """
+
     __tablename__ = 'investments'
     __table_args__ = (
         UniqueConstraint('account_id', 'dedup_hash', name='uq_investments_account_dedup_hash'),
@@ -15,14 +21,14 @@ class Investment(TimestampMixin, Base):
 
     id = Column(Integer, primary_key=True, nullable=False, autoincrement=True)
     description = Column(String, nullable=False)
-    date = Column(Date, nullable=False)
+    date = Column(Date, nullable=False)  # opening date
     currency = Column(SQLEnum(CurrencyEnum), nullable=False)
-    amount = Column(Numeric(18, 8), nullable=False)
     dedup_hash = Column(String(64), nullable=False, index=True)
-    isin = Column(String(12), nullable=True, index=True)  # legacy field, dual-write transition
-    
-    # New columns for better instrumentation and traceability
+
+    # The product this position holds (optional: positions valued only by the
+    # bank's statement may have no catalog instrument yet)
     instrument_id = Column(Integer, ForeignKey('instruments.id'), nullable=True)
+    parent_investment_id = Column(Integer, ForeignKey('investments.id', name='fk_investments_parent'), index=True)
     source_id = Column(Integer, ForeignKey('sources.id'), nullable=True)  # for import reconciliation
 
     # Foreign Keys
@@ -35,4 +41,7 @@ class Investment(TimestampMixin, Base):
     instrument = relationship('Instrument', back_populates='investments')
     source = relationship('Source', back_populates='investments')
     investment_logs = relationship('InvestmentLog', back_populates='investment')
-    compositions = relationship('InvestmentComposition', back_populates='parent_investment', cascade='all, delete-orphan')
+
+    @property
+    def isin(self) -> str | None:
+        return self.instrument.isin if self.instrument else None

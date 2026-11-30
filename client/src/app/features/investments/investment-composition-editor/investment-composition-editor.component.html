@@ -2,8 +2,12 @@
 <mat-dialog-content class="composition-editor">
   <p class="editor-subtitle">{{ data.investmentName }}</p>
 
-  @if (loading()) {
+  @if (data.instrumentId === null) {
+    <p class="validation-error">{{ 'investments_dashboard.composition.link_instrument_first' | translate }}</p>
+  } @else if (loading()) {
     <div class="loading"><mat-spinner diameter="36"></mat-spinner></div>
+  } @else if (loadFailed()) {
+    <p class="validation-error" role="alert">{{ 'investments_dashboard.composition.load_error' | translate }}</p>
   } @else {
     <div class="editor-summary" [class.complete]="isComplete()" [class.incomplete]="!isComplete()">
       <span>{{ 'investments_dashboard.composition.total' | translate }}</span>
@@ -26,7 +30,7 @@
                 <mat-option [value]="instrument.id">
                   {{ instrument.name }}
                   @if (!instrument.isin) {
-                    <span class="pending">— pendiente</span>
+                    <span class="pending"> — {{ 'labels.pending' | translate }} </span>
                   }
                 </mat-option>
               }
@@ -84,7 +88,7 @@
           <mat-label>{{ 'instruments.asset_class' | translate }}</mat-label>
           <mat-select [value]="newInstrumentAssetClass()" (selectionChange)="newInstrumentAssetClass.set($event.value)">
             @for (assetClass of ['ETF', 'FUND', 'STOCK', 'CRYPTO', 'BOND', 'OTHER']; track assetClass) {
-              <mat-option [value]="assetClass">{{ assetClass }}</mat-option>
+              <mat-option [value]="assetClass">{{ 'enum.asset_class.' + assetClass | translate }}</mat-option>
             }
           </mat-select>
         </mat-form-field>
@@ -110,8 +114,10 @@
 
 <mat-dialog-actions align="end">
   <button mat-button (click)="close()">{{ 'common.cancel' | translate }}</button>
-  <button mat-raised-button color="primary" (click)="save()"
-          [disabled]="loading() || saving() || !canSave() || hasDuplicateInstruments()">
-    {{ 'common.save' | translate }}
-  </button>
+  @if (data.instrumentId !== null && !loadFailed()) {
+    <button mat-raised-button color="primary" (click)="save()"
+            [disabled]="loading() || saving() || !canSave() || hasDuplicateInstruments()">
+      {{ 'common.save' | translate }}
+    </button>
+  }
 </mat-dialog-actions>

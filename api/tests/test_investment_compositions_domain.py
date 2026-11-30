@@ -1,15 +1,12 @@
-"""Regression coverage for the investment-composition domain."""
+"""Regression coverage for the instrument-composition domain."""
 from datetime import date, datetime
 from decimal import Decimal
+
+import pytest
 from sqlalchemy import func, select
 
-from models import (
-    Instrument,
-    Investment,
-    InvestmentComposition,
-    InvestmentLog,
-    MarketQuoteHistory,
-)
+from models import Investment, InvestmentComposition, InvestmentLog, MarketQuoteHistory
+from position_helpers import make_instrument, make_position
 from schemas.investments.investment_composition_schema import (
     CompositionUpsertRequest,
 )
@@ -17,43 +14,15 @@ from services.investments.investment_composition_service import (
     InvestmentCompositionService,
 )
 
-
-def _instrument(db_session, name, isin=None, asset_class="FUND"):
-    instrument = Instrument(
-        name=name,
-        asset_class=asset_class,
-        currency="EUR",
-        isin=isin,
-    )
-    db_session.add(instrument)
-    db_session.commit()
-    return instrument
-
-
-def _investment(db_session, name, instrument=None):
-    investment = Investment(
-        description=name,
-        date=date(2026, 1, 1),
-        currency="EUR",
-        amount=Decimal("10000"),
-        dedup_hash=f"hash-{name}",
-        account_id=1,
-        category_id=1,
-        instrument_id=instrument.id if instrument else None,
-        isin="ES0116396005" if instrument else None,
-    )
-    db_session.add(investment)
-    db_session.commit()
-    return investment
+D1 = date(2026, 1, 1)
 
 
 def test_fondo_naranja_supports_thirteen_components_including_unidentified(db_session):
-    main = _instrument(
+    main = make_instrument(
         db_session,
         "Fondo Naranja 75/25 ING",
         isin="ES0116396005",
     )
-    investment = _investment(db_session, main.name, main)
     weighted_names = [
         ("Invesco Physical Gold", "5.00"),
         ("Amundi Index Euro Corporate SRI DR", "2.00"),
@@ -71,20 +40,21 @@ def test_fondo_naranja_supports_thirteen_components_including_unidentified(db_se
     ]
     payload_items = []
     for name, weight in weighted_names:
-        component = _instrument(db_session, name)
+        component = make_instrument(db_session, name)
         payload_items.append({
             "component_instrument_id": component.id,
             "weight": weight,
         })
 
     summary = InvestmentCompositionService(db_session).upsert_composition(
-        investment.id,
+        main.id,
         CompositionUpsertRequest(
             items=payload_items,
-            valid_from=date(2026, 1, 1),
+            valid_from=D1,
         ),
     )
 
+    assert summary.instrument_id == main.id
     assert summary.components == 13
     assert summary.total_weight == Decimal("100.0000")
     assert summary.is_complete is True
@@ -95,7 +65,10 @@ def test_fondo_naranja_supports_thirteen_components_including_unidentified(db_se
 
 
 def test_cartera_red_components_are_not_portfolio_positions(db_session):
-    investment = _investment(db_session, "Cartera Red MyInvestor")
+    cartera = make_instrument(
+        db_session, "Cartera Red MyInvestor", asset_class="MANAGED_PORTFOLIO"
+    )
+    position = make_position(db_session, cartera, description="MyI: Cartera Red")
     components = [
         ("iShares Developed Real Estate", "IE00B83YJG36", "5"),
         ("Vanguard U.S. 500", "IE0032126645", "31"),
@@ -107,37 +80,63 @@ def test_cartera_red_components_are_not_portfolio_positions(db_session):
     ]
     items = []
     for name, isin, weight in components:
-        instrument = _instrument(db_session, name, isin)
+        instrument = make_instrument(db_session, name, isin)
         items.append({
             "component_instrument_id": instrument.id,
             "weight": weight,
         })
 
     InvestmentCompositionService(db_session).upsert_composition(
-        investment.id,
-        CompositionUpsertRequest(items=items, valid_from=date(2026, 1, 1)),
+        cartera.id,
+        CompositionUpsertRequest(items=items, valid_from=D1),
     )
 
     assert db_session.execute(select(func.count()).select_from(Investment)).scalar_one() == 1
     assert db_session.execute(
         select(func.count()).select_from(InvestmentComposition)
     ).scalar_one() == 7
-    assert investment.isin is None
-    assert investment.instrument_id is None
+    assert position.instrument_id == cartera.id
+    assert cartera.isin is None
 
 
-def test_component_quote_never_creates_investment_valuation(db_session):
-    component = _instrument(
+def test_the_instrument_must_exist(db_session):
+    component = make_instrument(db_session, "Vanguard U.S. 500", "IE0032126645")
+
+    with pytest.raises(ValueError, match="INSTRUMENT_NOT_FOUND"):
+        InvestmentCompositionService(db_session).upsert_composition(
+            999,
+            CompositionUpsertRequest(
+                items=[{"component_instrument_id": component.id, "weight": "100"}],
+                valid_from=D1,
+            ),
+        )
+
+
+def test_an_instrument_is_not_a_component_of_itself(db_session):
+    instrument = make_instrument(db_session, "Matryoshka ETF", "IE00B4L5Y983", asset_class="ETF")
+
+    with pytest.raises(ValueError, match="COMPONENT_IS_PARENT"):
+        InvestmentCompositionService(db_session).upsert_composition(
+            instrument.id,
+            CompositionUpsertRequest(
+                items=[{"component_instrument_id": instrument.id, "weight": "100"}],
+                valid_from=D1,
+            ),
+        )
+
+
+def test_component_quote_never_creates_a_movement(db_session):
+    component = make_instrument(
         db_session,
         "Vanguard U.S. 500",
         "IE0032126645",
     )
-    investment = _investment(db_session, "Cartera Red MyInvestor")
+    parent = make_instrument(db_session, "Cartera Red MyInvestor", asset_class="MANAGED_PORTFOLIO")
     db_session.add(InvestmentComposition(
-        parent_investment_id=investment.id,
+        instrument_id=parent.id,
         component_instrument_id=component.id,
         weight=Decimal("100"),
-        valid_from=date(2026, 1, 1),
+        valid_from=D1,
     ))
     db_session.add(MarketQuoteHistory(
         instrument_id=component.id,

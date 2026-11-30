@@ -3,13 +3,17 @@
 All tests run against the in-memory SQLite session from conftest and a
 fake provider, so no network access is involved.
 """
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+from unittest.mock import patch
 
+import pytest
 from sqlalchemy import select
 
-from models import Investment, InvestmentLog, MarketQuote
-from services.investments.market_provider import MarketDataProvider, ProviderQuote
+from models import Instrument, Investment, InvestmentLog, MarketQuote
+from position_helpers import make_instrument
+from services.investments.eulerpool_market_provider import EulerpoolMarketProvider
+from services.investments.market_provider import HistoryPoint, MarketDataProvider, ProviderQuote
 from services.investments.market_quote_service import MarketQuoteService
 
 ISIN_A = "IE00B83YJG36"   # iShares Developed Real Estate
@@ -51,6 +55,104 @@ def _service(db_session, quotes: dict | None = None) -> tuple[MarketQuoteService
     return MarketQuoteService(db_session, providers=[provider]), provider
 
 
+def test_fund_nav_requires_matching_isin_and_real_date_to_enter_history(db_session):
+    instrument = make_instrument(db_session, "Fund", ISIN_C)
+    provider = EulerpoolMarketProvider()
+    service = MarketQuoteService(db_session, providers=[provider])
+    day = date(2026, 3, 10)
+    profile = {"isin": ISIN_C, "name": "Fund", "currency": "EUR", "nav": "74.22"}
+
+    with patch.object(provider, "_get_json", side_effect=[
+        {**profile, "isin": ISIN_B, "navDate": day.isoformat()},
+        {**profile, "updated_at": day.isoformat()},
+        {**profile, "navDate": day.isoformat(), "latestQuotes": "1.25"},
+    ]):
+        assert service.sync_instrument(instrument.id).last_price is None
+        undated = service.sync_instrument(instrument.id)
+        assert undated.last_price == Decimal("74.22")
+        assert undated.quoted_at is None
+        assert service.repository.get_history_for_instruments([instrument.id], day, date.today()) == []
+        assert service.sync_instrument(instrument.id).quoted_at == datetime(2026, 3, 10)
+
+    rows = service.daily_closes(instrument.id, day, day)
+    assert [(row.price, row.currency) for row in rows] == [(Decimal("74.22"), "EUR")]
+    with pytest.raises(ValueError, match="MARKET_LISTING_REQUIRED"):
+        service.daily_closes(instrument.id, day, day, refresh=True)
+
+
+def test_daily_closes_keep_latest_per_utc_day_and_fill_gaps(db_session):
+    instrument = make_instrument(
+        db_session, "ETF", ISIN_A, "ETF", ticker="ABC", exchange="XETR", quote_currency="EUR",
+    )
+    provider = EulerpoolMarketProvider()
+    service = MarketQuoteService(db_session, providers=[provider])
+    start, end = date(2026, 3, 1), date(2026, 3, 3)
+
+    def close(at, price, currency="EUR"):
+        return HistoryPoint(datetime.fromisoformat(at), Decimal(price), "EOD", currency)
+
+    latest = close("2026-03-02T00:30:00+02:00", "110")
+    earlier = close("2026-03-01T10:00:00", "101")
+    with patch.object(provider, "fetch_history", side_effect=[
+        [latest, earlier, close("2026-03-02", "900", "USD"), close("2026-04-01", "900")],
+        [earlier, close("2026-03-03", "120")],
+        None,
+    ]) as fetch:
+        assert service.daily_closes(instrument.id, start, end) == []
+        fetch.assert_not_called()
+        rows = service.daily_closes(instrument.id, start, end, refresh=True)
+        assert [(row.day, row.price, row.currency) for row in rows] == [(start, Decimal("110"), "EUR")]
+        fetch.assert_called_once_with(ISIN_A, start, end, asset_class="ETF", ticker="ABC", exchange="XETR")
+        rows = service.daily_closes(instrument.id, start, end, refresh=True)
+        assert [(row.day, row.price) for row in rows] == [(start, Decimal("110")), (end, Decimal("120"))]
+        with pytest.raises(ValueError, match="MARKET_DATA_ERROR"):
+            service.daily_closes(instrument.id, start, end, refresh=True)
+        assert len(service.daily_closes(instrument.id, start, end)) == 2
+        instrument.exchange = "XLON"
+        db_session.commit()
+        assert service.daily_closes(instrument.id, start, end) == []
+        assert fetch.call_count == 3
+
+
+def test_quote_refresh_stores_only_verified_series_closes(db_session):
+    instrument = make_instrument(
+        db_session, "ETF", ISIN_A, "ETF", ticker="ABC", exchange="XETR",
+    )
+    provider = EulerpoolMarketProvider()
+    service = MarketQuoteService(db_session, providers=[provider])
+    day = date(2026, 3, 3)
+    instant = datetime(2026, 3, 3, 17, tzinfo=timezone.utc)
+    quote = dict(
+        isin=ISIN_A, symbol="ABC.DE", name="ETF", instrument_type="ETF",
+        currency="EUR", last_price=Decimal("100"), previous_close=None,
+        quoted_at=instant, price_type="EOD", source="eulerpool",
+    )
+    with patch.object(provider, "fetch_quote", return_value=ProviderQuote(**quote)):
+        service.sync_instrument(instrument.id)
+    assert service.daily_closes(instrument.id, day, day) == []
+
+    with patch.object(provider, "fetch_quote", return_value=ProviderQuote(**quote, is_daily_close=True)):
+        service.sync_instrument(instrument.id)
+        service.sync_instrument(instrument.id)
+    rows = service.daily_closes(instrument.id, day, day)
+    assert [(row.day, row.price, row.currency) for row in rows] == [(day, Decimal("100"), "EUR")]
+
+
+@pytest.mark.parametrize(("isin", "ticker", "exchange"), [
+    (ISIN_A, None, None),
+    ("BTC", "BTC", "XETR"),
+    (ISIN_A, ISIN_A, "XETR"),
+])
+def test_daily_closes_require_listing_and_bounded_interval(db_session, isin, ticker, exchange):
+    instrument = make_instrument(db_session, "ETF", isin, "ETF", ticker=ticker, exchange=exchange)
+    service, _ = _service(db_session)
+    start = date(2026, 3, 1)
+    with pytest.raises(ValueError, match="INVALID_DATE_RANGE"):
+        service.daily_closes(instrument.id, start, start + timedelta(days=367))
+    with pytest.raises(ValueError, match="MARKET_LISTING_REQUIRED"):
+        service.daily_closes(instrument.id, start, start)
+
+
 def _seed_market_quote(db_session, isin: str, last_price: str = "110.0",
                         prev_close: str = "100.0", source: str = "fake") -> MarketQuote:
     """Insert a cached quote directly (no provider call)."""
@@ -72,20 +174,30 @@ def _seed_market_quote(db_session, isin: str, last_price: str = "110.0",
     return row
 
 
-def _investment(db_session, isin: str | None, amount: str, when: date) -> Investment:
-    investment = Investment(
-        description=f"contribution {isin or 'cash'} {when}",
-        date=when,
+def _instrument(db_session, isin: str | None) -> Instrument:
+    """The catalog instrument with that ISIN (created once: the ISIN is unique)."""
+    if isin is not None:
+        existing = db_session.execute(
+            select(Instrument).where(Instrument.isin == isin)
+        ).scalars().first()
+        if existing is not None:
+            return existing
+    instrument = Instrument(
+        name=f"Fund {isin or 'cash'}",
+        asset_class="FUND",
         currency="EUR",
-        amount=Decimal(amount),
-        dedup_hash=f"hash-{isin}-{when}-{amount}",
         isin=isin,
-        account_id=1,
-        category_id=1,
     )
-    db_session.add(investment)
+    db_session.add(instrument)
     db_session.commit()
-    return investment
+    return instrument
+
+
+def _investment(db_session, isin: str | None, when: date, name: str | None = None) -> Investment:
+    """A position of the instrument with that ISIN."""
+    from position_helpers import make_position
+
+    return make_position(db_session, _instrument(db_session, isin), when=when, description=name)
 
 
 def _log(
@@ -93,19 +205,13 @@ def _log(
     investment: Investment,
     when: date,
     quantity: str,
-    current_value: str | None = None,
-    price_per_unit: str | None = None,
+    price: str | None = None,
+    action: str = "buy",
 ) -> None:
-    """Position snapshot log; the latest one per investment wins."""
-    db_session.add(InvestmentLog(
-        investment_id=investment.id,
-        date=when,
-        current_value=Decimal(current_value) if current_value else None,
-        price_per_unit=Decimal(price_per_unit) if price_per_unit else None,
-        quantity=Decimal(quantity),
-        action="HOLD",
-    ))
-    db_session.commit()
+    """A movement of the position."""
+    from position_helpers import add_movement
+
+    add_movement(db_session, investment, action, when, quantity=quantity, price=price)
 
 
 class TestGetQuotesCache:
@@ -214,57 +320,59 @@ class TestGetQuotesCache:
         assert quotes[0].last_price == Decimal("55.0")
 
 
+def _instrument_quote(db_session, isin: str, last_price: str, prev_close: str = "100.0") -> None:
+    """Cached quote attached to the instrument (what the dashboard reads)."""
+    from position_helpers import seed_quote
+
+    instrument = db_session.execute(
+        select(Instrument).where(Instrument.isin == isin)
+    ).scalars().one()
+    seed_quote(db_session, instrument, last_price, prev_close)
+
+
 class TestDashboard:
-    def test_grouping_and_totals(self, db_session):
-        _investment(db_session, ISIN_A, "1000.00", date(2026, 11, 1))
-        _investment(db_session, ISIN_A, "500.00", date(2026, 11, 10))
-        _investment(db_session, ISIN_B, "250.00", date(2026, 11, 15))
-        _investment(db_session, None, "999.00", date(2026, 11, 16))
-        # Seed cached quotes directly (no provider call needed)
-        _seed_market_quote(db_session, ISIN_A, last_price="21.5", prev_close="21.0")
-        _seed_market_quote(db_session, ISIN_B, last_price="200.0", prev_close="200.0")
+    def test_one_entry_per_position_with_totals(self, db_session):
+        first = _investment(db_session, ISIN_A, date(2026, 11, 1), name="TR: Real Estate")
+        second = _investment(db_session, ISIN_A, date(2026, 11, 10), name="MyI: Real Estate")
+        third = _investment(db_session, ISIN_B, date(2026, 11, 15), name="TR: Emerging")
+        _log(db_session, first, date(2026, 11, 1), "10", price="100")
+        _log(db_session, second, date(2026, 11, 10), "5", price="100")
+        _log(db_session, third, date(2026, 11, 15), "1.25", price="200")
+        _instrument_quote(db_session, ISIN_A, "107.5", "105.0")
+        _instrument_quote(db_session, ISIN_B, "200.0", "200.0")
         service, provider = _service(db_session, {})
 
         dashboard = service.get_dashboard()
 
         assert provider.calls == [], "no provider calls on normal dashboard load"
-        assert len(dashboard.entries) == 4
+        assert len(dashboard.entries) == 3
         same_isin = [entry for entry in dashboard.entries if entry.isin == ISIN_A]
-        assert len(same_isin) == 2
+        assert len(same_isin) == 2, "two positions of the same product stay separate"
         assert sum(entry.total_contributed for entry in same_isin) == Decimal("1500.00")
         assert same_isin[0].change_pct == Decimal("2.38")
 
-        second = next(entry for entry in dashboard.entries if entry.isin == ISIN_B)
-        assert second.isin == ISIN_B
-        assert second.total_contributed == Decimal("250.00")
-        assert second.change_abs == Decimal("0.0000")
+        other = next(entry for entry in dashboard.entries if entry.isin == ISIN_B)
+        assert other.total_contributed == Decimal("250.00")
+        assert other.change_abs == Decimal("0.00000000")
 
-        assert dashboard.total_contributed == Decimal("2749.00"), (
-            "total contributed must include investments without ISIN too"
-        )
-        assert dashboard.without_isin_count == 1
-        assert dashboard.without_isin_amount == Decimal("999.00")
-        assert len(dashboard.unquoted_entries) == 1
-        assert dashboard.unquoted_entries[0].total_contributed == Decimal("999.00")
+        assert dashboard.total_contributed == Decimal("1750.00")
+        assert dashboard.total_market_value == Decimal("1862.50")  # 15 x 107.5 + 250
+        assert dashboard.without_isin_count == 0
 
     def test_soft_deleted_excluded(self, db_session):
-        _investment(db_session, ISIN_A, "100.00", date(2026, 11, 1))
-        _investment(db_session, ISIN_B, "50.00", date(2026, 11, 2))
-        deleted = db_session.execute(
-            select(Investment).where(Investment.isin == ISIN_B)
-        ).scalars().one()
-        deleted.deleted_at = datetime.utcnow()
+        keep = _investment(db_session, ISIN_A, date(2026, 11, 1))
+        gone = _investment(db_session, ISIN_B, date(2026, 11, 2))
+        gone.deleted_at = datetime.utcnow()
         db_session.commit()
-        _seed_market_quote(db_session, ISIN_A)
         service, _ = _service(db_session, {})
 
         dashboard = service.get_dashboard()
 
-        assert [e.isin for e in dashboard.entries] == [ISIN_A]
+        assert [e.investment_id for e in dashboard.entries] == [keep.id]
         assert dashboard.without_isin_count == 0
 
-    def test_unresolvable_isin_flagged(self, db_session):
-        _investment(db_session, ISIN_C, "300.00", date(2026, 11, 1))
+    def test_unresolvable_instrument_flagged(self, db_session):
+        _investment(db_session, ISIN_C, date(2026, 11, 1))
         service, _ = _service(db_session, {})  # provider knows nothing
 
         dashboard = service.get_dashboard()
@@ -274,96 +382,67 @@ class TestDashboard:
 
 
 class TestDashboardPositions:
-    """P/L from investment logs (latest snapshot per contribution wins)."""
+    """Units and P/L are the sum of the movements."""
 
-    def test_units_market_value_and_pl(self, db_session):
-        investment = _investment(db_session, ISIN_A, "1000.00", date(2026, 11, 1))
-        _log(db_session, investment, date(2026, 11, 1), "10", current_value="1000.00")
-        _log(db_session, investment, date(2026, 11, 10), "12", current_value="1200.00")
-        _seed_market_quote(db_session, ISIN_A, last_price="110.0", prev_close="100.0")
+    def test_units_are_the_sum_of_purchases(self, db_session):
+        investment = _investment(db_session, ISIN_A, date(2026, 11, 1))
+        _log(db_session, investment, date(2026, 11, 1), "10", price="100")
+        _log(db_session, investment, date(2026, 11, 10), "2", price="120")
+        _log(db_session, investment, date(2026, 11, 11), "3", price="130")
+        _instrument_quote(db_session, ISIN_A, "110.0")
+        service, _ = _service(db_session, {})
+
+        entry = service.get_dashboard().entries[0]
+
+        assert entry.units == Decimal("15")
+        assert entry.contributions == 3
+        assert entry.avg_price.quantize(Decimal("0.01")) == Decimal("108.67")
+        assert entry.market_value == Decimal("1650.00")  # 15 x 110
+        assert entry.valuation_source == "market"
+        assert entry.total_contributed == Decimal("1630.00")
+        assert entry.total_pl == Decimal("20.00")
+
+    def test_never_moved_is_unknown_not_zero(self, db_session):
+        _investment(db_session, ISIN_A, date(2026, 11, 1))
+        _instrument_quote(db_session, ISIN_A, "110.0")
         service, _ = _service(db_session, {})
 
         dashboard = service.get_dashboard()
 
         entry = dashboard.entries[0]
-        assert entry.units == Decimal("12"), "latest log snapshot must win"
-        assert entry.market_value == Decimal("1320.00")  # 12 x 110
-        assert entry.valuation_source == "manual"
-        assert entry.unrealized_pl == Decimal("200.00")
-        assert entry.unrealized_pl_pct == Decimal("20.00")
-        assert entry.reported_value == Decimal("1200.00")
-        assert dashboard.total_market_value == Decimal("1200.00")
-        assert dashboard.total_unrealized_pl == Decimal("200.00")
-
-    def test_partial_units_flagged(self, db_session):
-        logged = _investment(db_session, ISIN_A, "1000.00", date(2026, 11, 1))
-        _investment(db_session, ISIN_A, "500.00", date(2026, 11, 5))
-        _log(db_session, logged, date(2026, 11, 1), "5", current_value="1000.00")
-        _seed_market_quote(db_session, ISIN_A, last_price="110.0", prev_close="100.0")
-        service, _ = _service(db_session, {})
-
-        dashboard = service.get_dashboard()
-
-        entry = next(item for item in dashboard.entries if item.investment_id == logged.id)
-        assert entry.contributions == 1
-        assert entry.units == Decimal("5")
-        assert entry.market_value == Decimal("550.00")
-
-    def test_never_logged_is_unknown_not_zero(self, db_session):
-        _investment(db_session, ISIN_A, "1000.00", date(2026, 11, 1))
-        _seed_market_quote(db_session, ISIN_A)
-        service, _ = _service(db_session, {})
-
-        dashboard = service.get_dashboard()
-
-        entry = dashboard.entries[0]
-        assert entry.units is None, "no logs -> unknown position, NOT 0 units"
+        assert entry.units is None, "no movements -> unknown position, NOT 0 units"
         assert entry.market_value is None
         assert entry.unrealized_pl is None
         assert dashboard.total_market_value is None
         assert dashboard.total_unrealized_pl is None
 
-    def test_reported_value_without_quote(self, db_session):
-        investment = _investment(db_session, ISIN_B, "250.00", date(2026, 11, 1))
-        _log(db_session, investment, date(2026, 11, 1), "3", current_value="260.00")
+    def test_bank_valuation_without_quote(self, db_session):
+        investment = _investment(db_session, ISIN_B, date(2026, 11, 1))
+        _log(db_session, investment, date(2026, 11, 1), "3", price="80")
+        from position_helpers import add_movement
+
+        add_movement(
+            db_session, investment, "hold", date(2026, 11, 20),
+            quantity="3", price="86.6667", current_value="260.00",
+        )
         service, _ = _service(db_session, {})  # no market data at all
 
-        dashboard = service.get_dashboard()
+        entry = service.get_dashboard().entries[0]
 
-        entry = dashboard.entries[0]
         assert entry.units == Decimal("3")
         assert entry.reported_value == Decimal("260.00")
-        assert entry.market_value is None
+        assert entry.valuation_source == "bank"
         assert entry.quote_status == "unavailable"
 
-    def test_deleted_log_ignored(self, db_session):
-        investment = _investment(db_session, ISIN_A, "1000.00", date(2026, 11, 1))
-        _log(db_session, investment, date(2026, 11, 1), "8")
-        _log(db_session, investment, date(2026, 11, 10), "12")
+    def test_deleted_movement_ignored(self, db_session):
+        investment = _investment(db_session, ISIN_A, date(2026, 11, 1))
+        _log(db_session, investment, date(2026, 11, 1), "8", price="100")
+        _log(db_session, investment, date(2026, 11, 10), "4", price="100")
         log = db_session.execute(
-            select(InvestmentLog).where(InvestmentLog.quantity == Decimal("12"))
+            select(InvestmentLog).where(InvestmentLog.quantity == Decimal("4"))
         ).scalars().one()
         log.deleted_at = datetime.utcnow()
         db_session.commit()
-        _seed_market_quote(db_session, ISIN_A)
         service, _ = _service(db_session, {})
 
-        dashboard = service.get_dashboard()
-
-        assert dashboard.entries[0].units == Decimal("8")
-
-    def test_positions_across_contributions_sum(self, db_session):
-        first = _investment(db_session, ISIN_A, "600.00", date(2026, 11, 1))
-        second = _investment(db_session, ISIN_A, "400.00", date(2026, 11, 5))
-        _log(db_session, first, date(2026, 11, 1), "6")
-        _log(db_session, second, date(2026, 11, 5), "4")
-        _seed_market_quote(db_session, ISIN_A, last_price="110.0", prev_close="100.0")
-        service, _ = _service(db_session, {})
-
-        dashboard = service.get_dashboard()
-
-        entries = {entry.investment_id: entry for entry in dashboard.entries}
-        assert entries[first.id].units == Decimal("6")
-        assert entries[second.id].units == Decimal("4")
-        assert entries[first.id].market_value == Decimal("660.00")
-        assert entries[second.id].market_value == Decimal("440.00")
+        assert service.get_dashboard().entries[0].units == Decimal("8")

@@ -41,6 +41,7 @@ from .investments import (
 
 # Households
 from .households import Household, HouseholdMember
+from .investments.managed_portfolio_model import ManagedPortfolioOpening, ManagedPortfolioFundEntry
 
 # Category Rules
 from .category_rules import CategoryRule, SourceRule

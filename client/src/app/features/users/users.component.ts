@@ -23,26 +23,26 @@ export class UsersComponent implements OnInit {
   filterValue = '';
 
   columns: TableColumn<User>[] = [
-    { key: 'id', label: 'ID', sortable: true },
-    { key: 'name', label: 'Name', sortable: true },
-    { key: 'surname1', label: 'First Surname', sortable: true },
-    { key: 'surname2', label: 'Second Surname', sortable: true },
-    { key: 'dni', label: 'DNI', sortable: true },
-    { key: 'email', label: 'Email', sortable: true },
-    { key: 'active', label: 'Active', sortable: true, formatter: (value) => (value ? 'Yes' : 'No') },
-    { key: 'telephone', label: 'Telephone', sortable: true },
-    { key: 'role', label: 'Role', sortable: true },
+    { key: 'id', label: 'labels.id', sortable: true },
+    { key: 'name', label: 'labels.name', sortable: true },
+    { key: 'surname1', label: 'labels.first_surname', sortable: true },
+    { key: 'surname2', label: 'labels.second_surname', sortable: true },
+    { key: 'dni', label: 'labels.dni', sortable: true },
+    { key: 'email', label: 'labels.email', sortable: true },
+    { key: 'active', label: 'labels.active', sortable: true, formatter: (value) => (value ? 'labels.yes' : 'labels.no') },
+    { key: 'telephone', label: 'labels.telephone', sortable: true },
+    { key: 'role', label: 'labels.role', sortable: true, formatter: (role) => role ? `enum.role.${role}` : '' },
     {
       key: 'accounts',
-      label: 'Accounts',
+      label: 'labels.accounts',
       sortable: false,
       formatter: (value: { id: number; name: string }[]) => {
-        if (!value?.length) return 'None';
+        if (!value?.length) return 'labels.none';
         const names = value.map(account => account.name).filter(Boolean);
         return names.length <= 2 ? names.join(', ') : `${names.slice(0, 2).join(', ')} +${names.length - 2}`;
       },
       tooltipFormatter: (value: { id: number; name: string }[]) =>
-        value?.map(account => account.name).filter(Boolean).join(', ') || 'None',
+        value?.map(account => account.name).filter(Boolean).join(', ') || 'labels.none',
     },
   ];
 
@@ -64,14 +64,14 @@ export class UsersComponent implements OnInit {
           this.users = data.response;
           this.errorMessage = '';
         } else {
-          this.errorMessage = data.response;
+          this.errorMessage = 'crud.load_users';
           this.users = [];
         }
         this.details = data.details;
         this.isLoading = false;
       },
       error: () => {
-        this.errorMessage = 'Error al cargar los usuarios';
+        this.errorMessage = 'crud.load_users';
         this.users = [];
         this.isLoading = false;
       },

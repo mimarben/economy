@@ -1,9 +1,8 @@
 /* eslint-disable */
 /**
  * Instrument: fondo, ETF, acción, cartera gestionada... del catálogo local.
- * Vinculado a investments vía instrument_id; su ISIN va en la propia fila.
+ * Las posiciones (investments) lo referencian por instrument_id.
  */
-
 export type AssetClass = 'ETF' | 'FUND' | 'STOCK' | 'CRYPTO' | 'BOND' | 'MANAGED_PORTFOLIO' | 'OTHER';
 
 export interface Instrument {
@@ -17,6 +16,12 @@ export interface Instrument {
   currency: string;
   /** ISIN del producto (único entre instrumentos activos); null si no tiene */
   isin?: string | null;
+  /** Ticker de la línea que muestra el bróker (8PSG, SAP...). */
+  ticker?: string | null;
+  /** Mercado de esa línea, código MIC (XETR, XNAS, XLON...). */
+  exchange?: string | null;
+  /** Divisa de esa línea (EUR, USD...). */
+  quote_currency?: string | null;
   is_active?: boolean;
   created_at?: string;
   updated_at?: string;

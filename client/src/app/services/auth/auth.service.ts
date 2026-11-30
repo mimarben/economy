@@ -59,7 +59,7 @@ export class AuthService {
       }),
       catchError((error) => {
         console.error('Login failed', error);
-        return throwError(() => new Error('Login failed. Please check your credentials.'));
+        return throwError(() => error);
       })
     );
   }

@@ -18,7 +18,7 @@ endpoint; if Phase-0 live probes pin the exact JSON, narrow the parsers then.
 import json
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date as DateType, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, List, Optional, Sequence
@@ -34,6 +34,7 @@ from services.investments.market_provider import (
     MarketDataProvider,
     ProviderQuote,
     SearchProvider,
+    listing_symbol,
 )
 from services.logs.logger_service import setup_logger
 
@@ -63,6 +64,7 @@ class _Profile:
     currency: Optional[str]
     instrument_type: Optional[str]
     last_price: Optional[Decimal] = None
+    nav_at: Optional[datetime] = None
 
 
 class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
@@ -86,12 +88,37 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
         isin: str,
         known_symbol: Optional[str] = None,
         asset_class: Optional[str] = None,
+        ticker: Optional[str] = None,
+        exchange: Optional[str] = None,
     ) -> Optional[ProviderQuote]:
         """Fetch the latest documented price for one instrument identifier."""
         # For BTC, ETH etc. we need the EUR pair so the dashboard prices in EUR
-        isin_upper = isin.upper()
+        isin_upper = (isin or "").strip().upper()
+        ticker_upper = (ticker or "").strip().upper()
+        if (asset_class or "").upper() in {"FUND", "MUTUALFUND"} and isin_upper and not ticker_upper:
+            profile = self._resolve_profile(isin_upper, asset_class)
+            if (
+                profile is None or (profile.isin or "").upper() != isin_upper
+                or profile.last_price is None or not profile.last_price.is_finite() or profile.last_price <= 0
+            ):
+                return None
+            return ProviderQuote(
+                isin=isin_upper, symbol=profile.ticker, name=profile.name,
+                instrument_type=profile.instrument_type, currency=profile.currency,
+                last_price=profile.last_price, previous_close=None, quoted_at=profile.nav_at,
+                price_type="NAV", source=self.source_name, is_daily_close=profile.nav_at is not None,
+            )
         currency_pair = self._currency_for_identifier(isin_upper)
-        identifier = currency_pair or isin_upper
+        # Listing chosen by the user (ticker + market): quote it or give up,
+        # the same ISIN trades in several currencies.
+        listing = listing_symbol(ticker_upper, exchange) if not currency_pair else None
+        if ticker_upper and not currency_pair and not listing:
+            logger.info("Eulerpool: unknown market %s for ticker %s", exchange, ticker)
+            return None
+        identifier = currency_pair or listing or isin_upper
+        if not identifier:
+            return None
+        explicit_isin = isin_upper if isin_upper != ticker_upper else ""
 
         endpoints = self._quote_endpoints(asset_class)
         if not endpoints:
@@ -99,6 +126,12 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
                 "Eulerpool has no documented price endpoint for asset class %s",
                 asset_class,
             )
+        listing_profile = None
+        if listing and explicit_isin:
+            listing_profile = self._verified_listing(listing, explicit_isin, asset_class)
+            if listing_profile is None:
+                return None
+
         for endpoint in endpoints:
             window_start = _to_epoch_ms(datetime.now(timezone.utc) - timedelta(days=10))
             window_end = _to_epoch_ms(datetime.now(timezone.utc))
@@ -111,10 +144,10 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
             if len(points) >= 1:
                 last = points[-1]
                 previous = points[-2].price if len(points) >= 2 else None
-                profile = self._resolve_profile(identifier, asset_class)
+                profile = listing_profile if listing else self._resolve_profile(identifier, asset_class)
                 return ProviderQuote(
                     isin=isin,
-                    symbol=profile.ticker if profile else known_symbol,
+                    symbol=listing or (profile.ticker if profile else known_symbol),
                     name=profile.name if profile else None,
                     instrument_type=profile.instrument_type if profile else None,
                     currency=profile.currency if profile else None,
@@ -123,11 +156,25 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
                     quoted_at=last.quoted_at,
                     price_type=last.price_type or "EOD",
                     source=self.source_name,
+                    is_daily_close=True,
                 )
             inline_quote = parse_inline_quote(payload)
             if inline_quote is not None:
+                if listing:
+                    if explicit_isin and inline_quote.isin and inline_quote.isin.upper() != explicit_isin:
+                        continue
+                    if inline_quote.symbol and inline_quote.symbol.upper() not in {listing, listing.rsplit(".", 1)[0]}:
+                        continue
+                    return replace(
+                        inline_quote,
+                        isin=isin,
+                        symbol=listing,
+                        currency=inline_quote.currency or (listing_profile.currency if listing_profile else None),
+                    )
                 return inline_quote
 
+        if listing:
+            return None
         profile = self._resolve_profile(identifier, asset_class)
         if profile is not None:
             profile_quote = self._quote_from_profile(profile)
@@ -142,8 +189,20 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
         start: DateType,
         end: DateType,
         asset_class: Optional[str] = None,
+        ticker: Optional[str] = None,
+        exchange: Optional[str] = None,
     ) -> Optional[List[HistoryPoint]]:
         """Historical quote series for an identifier (ISIN or ticker)."""
+        profile = None
+        if ticker:
+            listing = listing_symbol(ticker, exchange)
+            if listing is None:
+                return None
+            if identifier.upper() != ticker.strip().upper():
+                profile = self._verified_listing(listing, identifier, asset_class)
+                if profile is None:
+                    return None
+            identifier = listing
         endpoints = self._quote_endpoints(asset_class)
         if not endpoints:
             return None
@@ -159,7 +218,7 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
             )
             points = parse_quote_series(payload)
             if points:
-                return points
+                return [replace(point, currency=profile.currency) for point in points] if profile else points
         return None
 
     # ======================
@@ -206,6 +265,17 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
     # INTERNALS
     # ======================
 
+    def _verified_listing(
+        self, listing: str, isin: str, asset_class: Optional[str]
+    ) -> Optional[_Profile]:
+        for candidate_class in (asset_class,) if asset_class else ("STOCK", "ETF"):
+            profile = self._resolve_profile(listing, candidate_class)
+            if profile and profile.isin and profile.isin.upper() == isin.upper():
+                if not profile.ticker or profile.ticker.upper() in {listing, listing.rsplit(".", 1)[0]}:
+                    return profile
+        logger.info("Eulerpool could not verify listing %s for %s", listing, _mask_isin(isin))
+        return None
+
     def _resolve_profile(
         self, identifier: str, asset_class: Optional[str]
     ) -> Optional[_Profile]:
@@ -221,6 +291,8 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
         name = payload.get("name")
         if not name:
             return None
+        is_fund = (asset_class or "").upper() in {"FUND", "MUTUALFUND"}
+        nav = _to_decimal(payload.get("nav")) if is_fund else None
         return _Profile(
             isin=payload.get("isin"),
             ticker=(
@@ -233,17 +305,18 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
             instrument_type=normalize_instrument_type(
                 payload.get("type") or payload.get("quoteType") or asset_class
             ),
-            last_price=_to_decimal(
+            last_price=nav if nav is not None else _to_decimal(
                 payload.get("latestQuotes")
                 or payload.get("nav")
                 or payload.get("currentQuote")
             ),
+            nav_at=_parse_timestamp(payload.get("navDate")) if nav is not None else None,
         )
 
     @staticmethod
     def _quote_endpoints(asset_class: Optional[str]) -> tuple[str, ...]:
         normalized = (asset_class or "").upper()
-        if normalized == "ETF":
+        if normalized in {"ETF", "ETC"}:
             return (_ETF_QUOTES_ENDPOINT,)
         if normalized in {"STOCK", "EQUITY"}:
             return (_EQUITY_QUOTES_ENDPOINT,)
@@ -279,6 +352,7 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
     def _profile_endpoint(asset_class: Optional[str]) -> Optional[str]:
         endpoints = {
             "ETF": _ETF_PROFILE_ENDPOINT,
+            "ETC": _ETF_PROFILE_ENDPOINT,
             "STOCK": _EQUITY_PROFILE_ENDPOINT,
             "EQUITY": _EQUITY_PROFILE_ENDPOINT,
             "CRYPTO": _CRYPTO_PROFILE_ENDPOINT,
@@ -479,11 +553,10 @@ def _parse_timestamp(raw: Any) -> Optional[datetime]:
             text = raw.strip()
             if text.isdigit():
                 return _parse_timestamp(int(text))
-            for fmt in ("%Y-%m-%dT%H:%M:%S%z", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"):
-                try:
-                    return datetime.strptime(text[:26], fmt).replace(tzinfo=None)
-                except ValueError:
-                    continue
+            timestamp = datetime.fromisoformat(text)
+            if timestamp.tzinfo is not None:
+                timestamp = timestamp.astimezone(timezone.utc)
+            return timestamp.replace(tzinfo=None)
     except (ValueError, OSError, OverflowError):
         return None
     return None

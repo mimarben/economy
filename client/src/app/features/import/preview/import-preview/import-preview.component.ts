@@ -237,27 +237,29 @@ export class ImportPreviewComponent implements AfterViewInit, OnChanges, OnDestr
     return count;
   }
 
-  get activeFilterChips(): { label: string; clear: () => void }[] {
-    const chips: { label: string; clear: () => void }[] = [];
+  get activeFilterChips(): { label: string; params?: Record<string, unknown>; clear: () => void }[] {
+    const chips: { label: string; params?: Record<string, unknown>; clear: () => void }[] = [];
     const remove = (clear: () => void) => () => {
       clear();
       this.updateDataSource();
     };
     if (this.typeFilter !== 'all') {
       chips.push({
-        label: this.typeFilter === 'expense' ? 'Gastos' : 'Ingresos',
+        label: this.typeFilter === 'expense' ? 'expenses.title' : 'incomes.title',
         clear: remove(() => (this.typeFilter = 'all')),
       });
     }
     if (this.dateFrom) {
       chips.push({
-        label: `Desde ${this.datePipe.transform(this.dateFrom, 'dd/MM/yyyy')}`,
+        label: 'excel_import.from_date',
+        params: { date: this.datePipe.transform(this.dateFrom, 'dd/MM/yyyy') },
         clear: remove(() => (this.dateFrom = null)),
       });
     }
     if (this.dateTo) {
       chips.push({
-        label: `Hasta ${this.datePipe.transform(this.dateTo, 'dd/MM/yyyy')}`,
+        label: 'excel_import.to_date',
+        params: { date: this.datePipe.transform(this.dateTo, 'dd/MM/yyyy') },
         clear: remove(() => (this.dateTo = null)),
       });
     }
@@ -276,7 +278,8 @@ export class ImportPreviewComponent implements AfterViewInit, OnChanges, OnDestr
     if (this.accountFilterId !== null) {
       const account = this.accounts.find((a) => a.id === this.accountFilterId);
       chips.push({
-        label: account ? `Cuenta: ${account.name}` : 'Cuenta',
+        label: account ? 'excel_import.account_filter' : 'labels.account',
+        params: { name: account?.name },
         clear: remove(() => (this.accountFilterId = null)),
       });
     }

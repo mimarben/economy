@@ -1,8 +1,8 @@
 <mat-card class="chart-card">
   <mat-card-header>
-    <mat-card-title id="chart-title">Income vs Expense Over Time</mat-card-title>
+    <mat-card-title id="chart-title">{{ 'charts.comparison' | translate }}</mat-card-title>
     <div class="header-actions">
-      <button mat-icon-button (click)="export()" aria-label="Export to Excel" matTooltip="Export to Excel">
+      <button mat-icon-button (click)="export()" [attr.aria-label]="'charts.export' | translate" [matTooltip]="'charts.export' | translate">
         <mat-icon>download</mat-icon>
       </button>
     </div>

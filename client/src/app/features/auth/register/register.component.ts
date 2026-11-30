@@ -14,7 +14,7 @@ import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MATERIAL_IMPORTS } from '@app/utils/material.imports';
 import { AppTranslateService } from '@utils/app-translate.service';
-import { HotToastService } from '@ngxpert/hot-toast';
+import { ToastService } from '@core_services/toast.service';
 import { dniValidator, passwordComplexityValidator } from '@utils/validators/dni-password.validators';
 
 /** Group-level validator ensuring password and confirm match. */
@@ -38,7 +38,7 @@ export class RegisterComponent implements OnInit {
   private fb = inject(NonNullableFormBuilder);
   private authService = inject(AuthService);
   private router = inject(Router);
-  private toast = inject(HotToastService);
+  private toast = inject(ToastService);
   private appTranslateService = inject(AppTranslateService);
 
   hidePassword = true;
@@ -83,17 +83,12 @@ export class RegisterComponent implements OnInit {
         password: raw.password,
       })
       .subscribe({
-        next: () => {
-          this.toast.success('Account created successfully');
+        next: (response) => {
+          this.toast.showToast(response, 'success');
           this.router.navigateByUrl('/login');
         },
         error: (err: HttpErrorResponse) => {
-          // 409 → backend raised EMAIL_ALREADY_EXISTS / DNI_ALREADY_EXISTS
-          if (err.status === 409) {
-            this.toast.error('Ya existe una cuenta con ese email o DNI');
-          } else {
-            this.toast.error(err?.error?.details || 'No se pudo crear la cuenta');
-          }
+          this.toast.showError(err, 'toasts.register_failed');
           this.isLoading = false;
         },
       });

@@ -9,7 +9,7 @@ import { takeUntil } from 'rxjs/operators';
 import { MATERIAL_IMPORTS } from '@app/utils/material.imports';
 import { FormFieldConfig } from './form-config';
 import { UtilsService } from '@app/utils/utils.service';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 @Component({
   selector: 'app-generic-form',
   templateUrl: './generic-form.component.html',
@@ -39,7 +39,12 @@ export class GenericFormComponent implements OnChanges, AfterViewInit, OnDestroy
   private lastAddedRowId: number | null = null;
   private shouldFocusInput = false;
 
-  constructor(private fb: FormBuilder, private utilsService: UtilsService, private cdr: ChangeDetectorRef) {
+  constructor(
+    private fb: FormBuilder,
+    private utilsService: UtilsService,
+    private cdr: ChangeDetectorRef,
+    private translate: TranslateService,
+  ) {
     this.form = this.fb.group({});
   }
 
@@ -238,15 +243,15 @@ export class GenericFormComponent implements OnChanges, AfterViewInit, OnDestroy
     if (!control || !control.errors || !control.touched) return '';
 
     const errors = control.errors;
-    if (errors['required']) return `${field.label} is required`;
-    if (errors['email']) return 'Invalid email format';
-    if (errors['minlength']) return `Minimum length is ${field.minLength}`;
-    if (errors['maxlength']) return `Maximum length is ${field.maxLength}`;
-    if (errors['pattern']) return 'Invalid format';
-    if (errors['min']) return `Minimum value is ${field.min}`;
-    if (errors['max']) return `Maximum value is ${field.max}`;
+    if (errors['required']) return this.translate.instant('api.VALIDATION_REQUIRED');
+    if (errors['email']) return this.translate.instant('api.VALIDATION_INVALID_EMAIL');
+    if (errors['minlength']) return this.translate.instant('validation.min_length', { limit: field.minLength });
+    if (errors['maxlength']) return this.translate.instant('validation.max_length', { limit: field.maxLength });
+    if (errors['pattern']) return this.translate.instant('validation.format');
+    if (errors['min']) return this.translate.instant('validation.min_value', { limit: field.min });
+    if (errors['max']) return this.translate.instant('validation.max_value', { limit: field.max });
 
-    return 'Invalid input';
+    return this.translate.instant('api.VALIDATION_INVALID');
   }
 
   /**

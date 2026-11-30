@@ -45,6 +45,7 @@ def create_app(config_class=None) -> FastAPI:
         if not language:
             accepted_languages = request.headers.get("accept-language", "")
             language = "es" if accepted_languages.lower().startswith("es") else "en"
+        request.state.language = language
         locale_token = set_locale(language)
         try:
             return await call_next(request)
@@ -71,16 +72,20 @@ def create_app(config_class=None) -> FastAPI:
         )
 
     @app.exception_handler(Exception)
-    async def handle_exception(_request: Request, error: Exception):
+    async def handle_exception(request: Request, error: Exception):
         logger.exception("Unhandled exception")
-        if isinstance(error, SQLAlchemyTimeoutError):
-            return Response.error(
-                "DATABASE_ERROR",
-                "DB_CONNECTION_TIMEOUT",
-                500,
-                "main",
-            )
-        return Response.error("INTERNAL_ERROR", "UNEXPECTED_ERROR", 500, "main")
+        locale_token = set_locale(getattr(request.state, "language", "en"))
+        try:
+            if isinstance(error, SQLAlchemyTimeoutError):
+                return Response.error(
+                    "DATABASE_ERROR",
+                    "DB_CONNECTION_TIMEOUT",
+                    500,
+                    "main",
+                )
+            return Response.error("INTERNAL_ERROR", "UNEXPECTED_ERROR", 500, "main")
+        finally:
+            reset_locale(locale_token)
 
     register_routers(app, url_prefix=getattr(config_class, "PREFIX", "/api"))
     return app

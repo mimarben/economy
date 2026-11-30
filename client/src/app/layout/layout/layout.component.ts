@@ -5,6 +5,7 @@ import { Router, NavigationEnd } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { filter, Subscription } from 'rxjs';
 import { MATERIAL_IMPORTS } from '@utils_module/material.imports';
+import { FooterComponent } from '../footer/footer.component';
 import { HeaderComponent } from '../header/header.component';
 import { SideMenuComponent } from '../side-menu/side-menu.component';
 
@@ -17,6 +18,7 @@ import { SideMenuComponent } from '../side-menu/side-menu.component';
     RouterOutlet,
     HeaderComponent,
     SideMenuComponent,
+    FooterComponent,
     ...MATERIAL_IMPORTS,
   ],
   templateUrl: './layout.component.html',

@@ -350,6 +350,9 @@ msgstr "Instrument created successfully."
 msgid "INSTRUMENT_DELETED"
 msgstr "Instrument deleted successfully."
 
+msgid "INSTRUMENT_IN_USE"
+msgstr "The instrument cannot be deleted because it is linked to an investment or composition."
+
 msgid "INSTRUMENT_FOUND"
 msgstr "Instrument found."
 
@@ -400,6 +403,63 @@ msgstr "Market quotes retrieved successfully."
 
 msgid "INVESTMENTS_DASHBOARD"
 msgstr "Investments dashboard generated successfully."
+
+msgid "POSITION_LIST"
+msgstr "Positions retrieved successfully."
+
+msgid "POSITION_FOUND"
+msgstr "Position retrieved successfully."
+
+msgid "UNITS_AND_PRICE_REQUIRED"
+msgstr "Enter the units and the price."
+
+msgid "UNITS_REQUIRED"
+msgstr "Enter the units."
+
+msgid "AMOUNT_REQUIRED"
+msgstr "Enter the amount."
+
+msgid "DEPOSIT_AMOUNT_ONLY"
+msgstr "For a contribution, enter only the amount. Record the balance separately with Hold."
+
+msgid "DEPOSIT_MANAGED_ONLY"
+msgstr "Contributions and withdrawals without units are only available for managed portfolios."
+
+msgid "PORTFOLIO_RECORD_TRADE_BY_FUND"
+msgstr "Record buys and sells for this portfolio by ISIN on the investments dashboard."
+
+msgid "PORTFOLIO_FUND_NOT_FOUND"
+msgstr "No fund with that ISIN is in the catalogue."
+
+msgid "PORTFOLIO_FUND_CURRENCY"
+msgstr "The fund currency does not match the portfolio currency."
+
+msgid "PORTFOLIO_INVALID_DATE"
+msgstr "Check the opening, net asset value, or execution date."
+
+msgid "PORTFOLIO_DUPLICATE_ISIN"
+msgstr "Include each ISIN only once in the opening."
+
+msgid "PORTFOLIO_OPENING_EXISTS"
+msgstr "This portfolio already has an opening."
+
+msgid "PORTFOLIO_OPENING_REQUIRED"
+msgstr "Record the opening before adding transactions."
+
+msgid "PORTFOLIO_TRADE_NOT_FOUND"
+msgstr "The fund transaction does not exist in this portfolio."
+
+msgid "INVALID_TRADE_AMOUNT"
+msgstr "The trade cannot be calculated from these values. Check the units, price, total and fees."
+
+msgid "BANK_VALUE_REQUIRED"
+msgstr "Enter the value or the units shown by the bank."
+
+msgid "INSUFFICIENT_UNITS"
+msgstr "The position does not hold enough units."
+
+msgid "UNSUPPORTED_ACTION"
+msgstr "Invalid movement type."
 
 msgid "NONE"
 msgstr "No additional details are available."
@@ -577,3 +637,48 @@ msgstr "The last active administrator cannot be demoted or deactivated."
 
 msgid "PASSWORD_CHANGED"
 msgstr "Password changed successfully."
+
+msgid "EMAIL_ALREADY_EXISTS"
+msgstr "An account with this email address already exists."
+
+msgid "DNI_ALREADY_EXISTS"
+msgstr "An account with this ID already exists."
+
+msgid "INSTRUMENT_INVESTMENT_ATTACHED"
+msgstr "Instrument linked to the investment."
+
+msgid "INSTRUMENT_OR_INVESTMENT_NOT_FOUND"
+msgstr "The instrument or investment was not found."
+
+msgid "INSTRUMENT_SEARCH_RESULTS"
+msgstr "Instrument search results retrieved."
+
+msgid "INVESTMENT_COMPOSITION_DELETED"
+msgstr "Investment composition deleted."
+
+msgid "INVESTMENT_COMPOSITION_FOUND"
+msgstr "Investment composition found."
+
+msgid "INVESTMENT_COMPOSITION_LIST"
+msgstr "Investment compositions retrieved."
+
+msgid "INVESTMENT_COMPOSITION_NOT_FOUND"
+msgstr "The investment composition was not found."
+
+msgid "INVESTMENT_COMPOSITION_UPDATED"
+msgstr "Investment composition updated."
+
+msgid "INVESTMENT_HISTORY"
+msgstr "Investment quote history retrieved."
+
+msgid "MARKET_HISTORY_LIST"
+msgstr "Market quote history retrieved."
+
+msgid "MARKET_SEARCH_RESULTS"
+msgstr "Market search results retrieved."
+
+msgid "MARKET_SYNC_COMPLETED"
+msgstr "Market quotes refreshed."
+
+msgid "VALIDATION_OK"
+msgstr "Validation completed successfully."

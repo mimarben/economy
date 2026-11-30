@@ -49,6 +49,13 @@ ng generate --help
 
 ## Building
 
+The authenticated layout and Home use the shared color and spacing tokens in
+[`src/styles.scss`](./src/styles.scss). The header, content area, and footer
+share the page background, while the sidebar keeps its own surface. Reserve
+indigo for navigation and emphasis, and use semantic colors for financial
+indicators. Home's chart and KPI grids adapt to the available content width, so
+check them with the sidebar expanded, collapsed, and overlaid on mobile.
+
 To build the project run:
 
 ```bash
@@ -56,6 +63,14 @@ ng build
 ```
 
 This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
+
+## Localization
+
+Use keys from both [`en.json`](./src/assets/i18n/en.json) and
+[`es.json`](./src/assets/i18n/es.json) for user-facing text. Use
+`ToastService.showError(error)` for HTTP errors and pass a key (plus optional
+parameters) to `ToastService.error`, `success`, or `warning` for local messages.
+API message catalogs are generated from the [API translations](../api/README.md#localized-response-messages).
 
 ## Running unit tests
 

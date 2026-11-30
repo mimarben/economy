@@ -8,7 +8,7 @@ import { CommonModule } from '@angular/common';
 import { MATERIAL_IMPORTS } from '@app/utils/material.imports';
 
 import { AppTranslateService } from '@utils/app-translate.service';
-import { HotToastService } from '@ngxpert/hot-toast';
+import { ToastService } from '@core_services/toast.service';
 
 @Component({
   selector: 'app-login',
@@ -27,7 +27,7 @@ export class LoginComponent implements OnInit {
   private fb = inject(NonNullableFormBuilder);
   private authService = inject(AuthService);
   private router = inject(Router);
-  private toast = inject(HotToastService);
+  private toast = inject(ToastService);
   private appTranslateService = inject(AppTranslateService);
 
   hidePassword = true;
@@ -58,7 +58,7 @@ export class LoginComponent implements OnInit {
         this.router.navigateByUrl('/');
       },
       error: (err) => {
-        this.toast.error(err?.message ?? 'Login failed');
+        this.toast.showError(err, 'toasts.login_failed');
         this.isLoading = false;
       }
     });

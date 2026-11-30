@@ -350,6 +350,9 @@ msgstr "Instrumento creado correctamente."
 msgid "INSTRUMENT_DELETED"
 msgstr "Instrumento eliminado correctamente."
 
+msgid "INSTRUMENT_IN_USE"
+msgstr "No se puede eliminar el instrumento porque está vinculado a una inversión o composición."
+
 msgid "INSTRUMENT_FOUND"
 msgstr "Se encontró el instrumento."
 
@@ -400,6 +403,63 @@ msgstr "Cotizaciones de mercado recuperadas correctamente."
 
 msgid "INVESTMENTS_DASHBOARD"
 msgstr "Panel de inversiones generado correctamente."
+
+msgid "POSITION_LIST"
+msgstr "Posiciones recuperadas correctamente."
+
+msgid "POSITION_FOUND"
+msgstr "Posición recuperada correctamente."
+
+msgid "UNITS_AND_PRICE_REQUIRED"
+msgstr "Indica las unidades y el precio."
+
+msgid "UNITS_REQUIRED"
+msgstr "Indica las unidades."
+
+msgid "AMOUNT_REQUIRED"
+msgstr "Indica el importe."
+
+msgid "DEPOSIT_AMOUNT_ONLY"
+msgstr "En una aportación, indica solo el importe. Registra el saldo por separado con «Mantener»."
+
+msgid "DEPOSIT_MANAGED_ONLY"
+msgstr "Las aportaciones y retiradas sin unidades solo están disponibles para carteras gestionadas."
+
+msgid "PORTFOLIO_RECORD_TRADE_BY_FUND"
+msgstr "Registra las compras y ventas de esta cartera por ISIN en el panel de inversiones."
+
+msgid "PORTFOLIO_FUND_NOT_FOUND"
+msgstr "No hay un fondo en el catálogo con ese ISIN."
+
+msgid "PORTFOLIO_FUND_CURRENCY"
+msgstr "La divisa del fondo no coincide con la de la cartera."
+
+msgid "PORTFOLIO_INVALID_DATE"
+msgstr "Revisa la fecha de apertura, del valor liquidativo o de ejecución."
+
+msgid "PORTFOLIO_DUPLICATE_ISIN"
+msgstr "Incluye cada ISIN una sola vez en la apertura."
+
+msgid "PORTFOLIO_OPENING_EXISTS"
+msgstr "Esta cartera ya tiene una apertura."
+
+msgid "PORTFOLIO_OPENING_REQUIRED"
+msgstr "Registra la apertura antes de añadir operaciones."
+
+msgid "PORTFOLIO_TRADE_NOT_FOUND"
+msgstr "La operación del fondo no existe en esta cartera."
+
+msgid "INVALID_TRADE_AMOUNT"
+msgstr "No se puede calcular la operación con esos datos. Revisa las unidades, el precio, el importe y las comisiones."
+
+msgid "BANK_VALUE_REQUIRED"
+msgstr "Indica el valor o las unidades que muestra el banco."
+
+msgid "INSUFFICIENT_UNITS"
+msgstr "La posición no tiene unidades suficientes."
+
+msgid "UNSUPPORTED_ACTION"
+msgstr "Tipo de movimiento no válido."
 
 msgid "NONE"
 msgstr "No hay más detalles disponibles."
@@ -577,3 +637,48 @@ msgstr "No se puede degradar o desactivar al último administrador activo."
 
 msgid "PASSWORD_CHANGED"
 msgstr "Contraseña actualizada correctamente."
+
+msgid "EMAIL_ALREADY_EXISTS"
+msgstr "Ya existe una cuenta con este correo electrónico."
+
+msgid "DNI_ALREADY_EXISTS"
+msgstr "Ya existe una cuenta con este DNI."
+
+msgid "INSTRUMENT_INVESTMENT_ATTACHED"
+msgstr "Se vinculó el instrumento a la inversión."
+
+msgid "INSTRUMENT_OR_INVESTMENT_NOT_FOUND"
+msgstr "No se encontró el instrumento o la inversión."
+
+msgid "INSTRUMENT_SEARCH_RESULTS"
+msgstr "Se obtuvieron los resultados de la búsqueda de instrumentos."
+
+msgid "INVESTMENT_COMPOSITION_DELETED"
+msgstr "Se eliminó la composición de la inversión."
+
+msgid "INVESTMENT_COMPOSITION_FOUND"
+msgstr "Se encontró la composición de la inversión."
+
+msgid "INVESTMENT_COMPOSITION_LIST"
+msgstr "Se obtuvieron las composiciones de inversión."
+
+msgid "INVESTMENT_COMPOSITION_NOT_FOUND"
+msgstr "No se encontró la composición de la inversión."
+
+msgid "INVESTMENT_COMPOSITION_UPDATED"
+msgstr "Se actualizó la composición de la inversión."
+
+msgid "INVESTMENT_HISTORY"
+msgstr "Se obtuvo el historial de cotizaciones de la inversión."
+
+msgid "MARKET_HISTORY_LIST"
+msgstr "Se obtuvo el historial de cotizaciones de mercado."
+
+msgid "MARKET_SEARCH_RESULTS"
+msgstr "Se obtuvieron los resultados de la búsqueda de mercado."
+
+msgid "MARKET_SYNC_COMPLETED"
+msgstr "Se actualizaron las cotizaciones de mercado."
+
+msgid "VALIDATION_OK"
+msgstr "Validación completada correctamente."

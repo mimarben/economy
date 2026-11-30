@@ -1,9 +1,9 @@
 """Repository for Instrument entity following segregated interfaces."""
 from typing import Dict, List, Optional, Sequence
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
-from models import Instrument, Investment
+from models import Instrument, Investment, InvestmentComposition
 from repositories.core.base_repository import BaseRepository
 
 
@@ -12,6 +12,20 @@ class InstrumentRepository(BaseRepository[Instrument]):
 
     def __init__(self, db):
         super().__init__(db, Instrument)
+
+    def has_references(self, instrument_id: int) -> bool:
+        positions = select(Investment.id).where(
+            Investment.instrument_id == instrument_id,
+            Investment.deleted_at.is_(None),
+        ).exists()
+        compositions = select(InvestmentComposition.id).where(
+            or_(
+                InvestmentComposition.instrument_id == instrument_id,
+                InvestmentComposition.component_instrument_id == instrument_id,
+            ),
+            InvestmentComposition.deleted_at.is_(None),
+        ).exists()
+        return self.db.execute(select(or_(positions, compositions))).scalar_one()
 
     def search_by_isin(self, isin: str) -> List[Instrument]:
         """Search instruments by ISIN."""

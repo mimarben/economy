@@ -37,7 +37,7 @@ ngOnInit(): void {
   this.metaService.getMeta('source').subscribe(meta => {
     this.formFields = meta.fields;
     this.columns = [
-      { key: 'id', label: 'Id', sortable: true }, // opcional pero recomendable
+      { key: 'id', label: 'labels.id', sortable: true }, // opcional pero recomendable
       ...this.formFactory.getTableColumnsFromMetadata(meta.fields)
     ];
     this.loadSources();
@@ -51,7 +51,7 @@ this.isLoading = true;
         this.isLoading = false;
       },
       error: (err) => {
-        this.errorMessage = 'Error loading savings sources';
+        this.errorMessage = 'crud.load_sources';
         this.isLoading = false;
       },
     });
@@ -65,7 +65,7 @@ addSource():void {
 openDialog(data?: Source): void {
     const dialogRef = this.dialog.open(GenericDialogComponent, {
       data: {
-        title: data ? 'Edit Source' : 'New Source',
+        title: data ? 'dialogs.edit_source' : 'dialogs.new_source',
         fields: this.formFields,
         initialData: data || {},
       },
@@ -90,7 +90,7 @@ openDialog(data?: Source): void {
       this.cdr.detectChanges();
     },
     error: (err) => {
-      this.toastService.showToast(err.error as ApiResponse<string>, environment.toastType.Error, {});
+      this.toastService.showError(err);
     }
   });
   }
@@ -103,7 +103,7 @@ openDialog(data?: Source): void {
       this.cdr.detectChanges();
     },
     error: (err) => {
-      this.toastService.showToast(err.error as ApiResponse<string>, environment.toastType.Error, {});
+      this.toastService.showError(err);
     }
   });
   }

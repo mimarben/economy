@@ -124,7 +124,6 @@ class TestDeleteRouterFix:
             description="Test Investment",
             date=date(2026, 1, 1),
             currency="EUR",
-            amount="1000.00",
             account_id=data["account1"].id,
             category_id=cat.id,
         )
@@ -155,7 +154,6 @@ class TestDeleteRouterFix:
             description="Test Investment",
             date=date(2026, 1, 1),
             currency="EUR",
-            amount="1000.00",
             account_id=data["account1"].id,
             category_id=cat.id,
         )
@@ -167,7 +165,6 @@ class TestDeleteRouterFix:
         log_data = InvestmentLogCreate(
             date=date(2026, 1, 2),
             quantity="10.0",
-            current_value="1000.0",
             price_per_unit="100.0",
             action="buy",
             investment_id=investment.id,
@@ -362,7 +359,6 @@ class TestMultiUserScoping:
             description="Investment User 1",
             date=date(2026, 1, 1),
             currency="EUR",
-            amount="1000.00",
             account_id=data["account1"].id,
             category_id=cat.id,
         )
@@ -374,7 +370,6 @@ class TestMultiUserScoping:
             description="Investment User 2",
             date=date(2026, 1, 1),
             currency="EUR",
-            amount="2000.00",
             account_id=data["account2"].id,
             category_id=cat.id,
         )
@@ -412,7 +407,7 @@ class TestMultiUserScoping:
         assert data["account2"].users[0].id == data["user2"].id
 
     def test_repository_filters_by_user_accounts(self, db_session):
-        """Test InvestmentRepository.get_grouped_by_isin_for_user filters correctly."""
+        """Test InvestmentRepository.get_positions_for_user filters correctly."""
         data = _seed_basic_data(db_session)
 
         # Create category
@@ -420,52 +415,41 @@ class TestMultiUserScoping:
         db_session.add(cat)
         db_session.commit()
 
-        # User 1 has investment in account1 (with ISIN)
+        # User 1 has investment in account1
         from schemas.investments.investment_schema import InvestmentCreate
         create_data1 = InvestmentCreate(
             description="Investment User 1",
             date=date(2026, 1, 1),
             currency="EUR",
-            amount="1000.00",
             account_id=data["account1"].id,
             category_id=cat.id,
-            isin="IE00B83YJG36",  # Add ISIN for dashboard visibility
         )
         service = InvestmentService(db_session)
         inv1 = service.create(create_data1)
 
-        # User 2 has investment in account2 (with ISIN)
+        # User 2 has investment in account2
         create_data2 = InvestmentCreate(
             description="Investment User 2",
             date=date(2026, 1, 1),
             currency="EUR",
-            amount="2000.00",
             account_id=data["account2"].id,
             category_id=cat.id,
-            isin="LU0996175948",  # Add ISIN for dashboard visibility
         )
         inv2 = service.create(create_data2)
 
         from repositories.investments.investment_repository import InvestmentRepository
         repo = InvestmentRepository(db_session)
 
-        # User 1 sees only their investment (ISIN)
-        user1_results = repo.get_grouped_by_isin_for_user(data["user1"].id)
+        # User 1 sees only their investment
+        user1_results = repo.get_positions_for_user(data["user1"].id)
         assert len(user1_results) == 1, f"Expected 1 result for user1, got {len(user1_results)}: {user1_results}"
-        assert user1_results[0][0] == inv1.isin
+        assert user1_results[0].id == inv1.id
 
-        # User 2 sees only their investment (ISIN)
-        user2_results = repo.get_grouped_by_isin_for_user(data["user2"].id)
+        # User 2 sees only their investment
+        user2_results = repo.get_positions_for_user(data["user2"].id)
         assert len(user2_results) == 1, f"Expected 1 result for user2, got {len(user2_results)}: {user2_results}"
-        assert user2_results[0][0] == inv2.isin
+        assert user2_results[0].id == inv2.id
 
         # Admin (user_id=None) sees all
-        admin_results = repo.get_grouped_by_isin_for_user(None)
+        admin_results = repo.get_positions_for_user(None)
         assert len(admin_results) == 2
-
-        # Positions also filtered
-        user1_positions = repo.get_positions_by_isin_for_user(data["user1"].id)
-        assert len(user1_positions) == 1
-
-        admin_positions = repo.get_positions_by_isin_for_user(None)
-        assert len(admin_positions) == 2

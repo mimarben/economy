@@ -1,4 +1,6 @@
-import { Component, Input, OnInit } from '@angular/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { Component, DestroyRef, Input, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { BaseChartDirective } from 'ng2-charts';
 import { ChartConfiguration } from 'chart.js';
@@ -10,10 +12,12 @@ import { ChartExportService } from '@app/services/export/chart-export.service';
   selector: 'app-expense-by-source-chart',
   templateUrl: './expense-by-source-chart.component.html',
   styleUrls: ['./expense-by-source-chart.component.scss'],
-  imports: [CommonModule, ...MATERIAL_IMPORTS, BaseChartDirective],
+  imports: [TranslateModule, CommonModule, ...MATERIAL_IMPORTS, BaseChartDirective],
   standalone: true
 })
 export class ExpenseBySourceChartComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = inject(TranslateService);
   @Input() summary!: SummaryResponse;
 
   constructor(private exportSvc: ChartExportService) {}
@@ -33,7 +37,6 @@ export class ExpenseBySourceChartComponent implements OnInit {
       labels: [],
       datasets: [
         {
-          label: 'Expenses',
           data: [],
           backgroundColor: 'rgba(255, 99, 132, 0.8)',
           borderColor: '#E53935',
@@ -41,7 +44,6 @@ export class ExpenseBySourceChartComponent implements OnInit {
           borderRadius: 4,
         },
         {
-          label: 'Income',
           data: [],
           backgroundColor: 'rgba(76, 175, 80, 0.8)',
           borderColor: '#388E3C',
@@ -75,7 +77,11 @@ export class ExpenseBySourceChartComponent implements OnInit {
   };
 
   ngOnInit(): void {
-    this.updateChart();
+    this.translate.stream(['expenses.title', 'incomes.title']).pipe(takeUntilDestroyed(this.destroyRef)).subscribe((labels) => {
+      this.chartConfig.data.datasets[0].label = labels['expenses.title'];
+      this.chartConfig.data.datasets[1].label = labels['incomes.title'];
+      this.updateChart();
+    });
   }
 
   private updateChart(): void {
@@ -96,6 +102,6 @@ export class ExpenseBySourceChartComponent implements OnInit {
     this.chartConfig.data.datasets[0].data = sourceNames.map((n) => expenseMap.get(n) ?? 0);
     this.chartConfig.data.datasets[1].data = sourceNames.map((n) => incomeMap.get(n) ?? 0);
 
-    this.chartConfig = { ...this.chartConfig };
+    this.chartConfig = { ...this.chartConfig, data: { ...this.chartConfig.data } };
   }
 }

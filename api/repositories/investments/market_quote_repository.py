@@ -3,15 +3,56 @@ from datetime import date as DateType, datetime
 from decimal import Decimal
 from typing import Iterable, List, Optional
 
-from sqlalchemy import select
+from sqlalchemy import select, tuple_
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from models import MarketQuote, MarketQuoteHistory
+from models.investments.market_quote_history_model import MarketDailyClose
 from repositories.core.base_repository import BaseRepository
 
 
 class MarketQuoteRepository(BaseRepository[MarketQuote]):
     def __init__(self, db):
         super().__init__(db, MarketQuote)
+
+    def get_daily_closes(
+        self, instrument_id: int, listing: str, start: DateType, end: DateType,
+    ) -> List[MarketDailyClose]:
+        return list(self.db.scalars(
+            select(MarketDailyClose).where(
+                MarketDailyClose.instrument_id == instrument_id,
+                MarketDailyClose.listing == listing,
+                MarketDailyClose.day.between(start, end),
+            ).order_by(MarketDailyClose.day)
+        ))
+
+    def get_closes_for_series(
+        self, series: set[tuple[int, str]], start: DateType, end: DateType,
+    ) -> list[MarketDailyClose]:
+        if not series:
+            return []
+        stmt = select(MarketDailyClose).where(
+            tuple_(MarketDailyClose.instrument_id, MarketDailyClose.listing).in_(series),
+            MarketDailyClose.day.between(start, end),
+        )
+        return list(self.db.scalars(stmt))
+
+    def upsert_daily_closes(self, rows: list[MarketDailyClose]) -> None:
+        if not rows:
+            return
+        insert = sqlite_insert if self.db.get_bind().dialect.name == "sqlite" else pg_insert
+        statement = insert(MarketDailyClose).values([
+            dict(instrument_id=row.instrument_id, listing=row.listing, day=row.day,
+                 quoted_at=row.quoted_at, price=row.price, currency=row.currency)
+            for row in rows
+        ])
+        self.db.execute(statement.on_conflict_do_update(
+            index_elements=[MarketDailyClose.instrument_id, MarketDailyClose.listing, MarketDailyClose.day],
+            set_=dict(quoted_at=statement.excluded.quoted_at, price=statement.excluded.price,
+                      currency=statement.excluded.currency),
+            where=statement.excluded.quoted_at >= MarketDailyClose.quoted_at,
+        ))
 
     def get_by_isin(self, isin: str | None) -> Optional[MarketQuote]:
         if not isin:
@@ -65,7 +106,7 @@ class MarketQuoteRepository(BaseRepository[MarketQuote]):
         return existing
 
     def _append_history(self, quote: MarketQuote) -> None:
-        if quote.instrument_id is None:
+        if quote.instrument_id is None or (quote.price_type == "NAV" and quote.quoted_at is None):
             return
         self.add_history_point(
             instrument_id=quote.instrument_id,

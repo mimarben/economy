@@ -1,11 +1,14 @@
-<h2 mat-dialog-title>{{ data.title }}</h2>
+<h2 mat-dialog-title>{{ data.title | translate }}</h2>
 <mat-dialog-content>
+  @if (data.description) {
+    <p class="mb-4">{{ data.description | translate }}</p>
+  }
   <app-generic-form
     [fields]="data.fields"
     [initialData]="data.initialData"
   ></app-generic-form>
 </mat-dialog-content>
 <mat-dialog-actions align="end">
-  <button mat-flat-button (click)="onCancel()">Cancel</button>
-  <button mat-stroked-button color="primary" (click)="onSave()" [disabled]="!isFormValid">Save</button>
+  <button mat-flat-button (click)="onCancel()">{{ 'common.cancel' | translate }}</button>
+  <button mat-stroked-button color="primary" (click)="onSave()" [disabled]="!isFormValid">{{ 'common.save' | translate }}</button>
 </mat-dialog-actions>

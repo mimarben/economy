@@ -1,10 +1,11 @@
+@use '@angular/material' as mat;
+
 :host {
   display: block;
   height: 100%;
 }
 
 $item-color: var(--text-secondary);
-$item-active: var(--color-accent-strong);
 $divider: var(--app-border);
 
 // ============================================================================
@@ -15,7 +16,7 @@ $divider: var(--app-border);
   flex-direction: column;
   height: 100%;
   width: 100%;
-  background: var(--sidebar-bg);
+  background: var(--shell-surface);
   transition: width 0.28s cubic-bezier(0.4, 0, 0.2, 1);
   overflow-x: hidden;
   overflow-y: auto;
@@ -28,31 +29,32 @@ $divider: var(--app-border);
 .brand-container {
   display: flex;
   align-items: center;
-  height: 64px;
-  padding: 0 20px;
-  border-bottom: 1px solid $divider;
+  height: var(--shell-bar-height);
+  padding: 0 16px;
+  gap: 10px;
+  border-bottom: 1px solid var(--shell-divider);
   flex-shrink: 0;
 
-  .brand-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: $item-active;
-    font-size: 1.375rem;
-    width: 34px;
-    height: 34px;
-    margin-right: 12px;
-    border-radius: 11px;
-    background: var(--color-accent-soft);
+  .brand-button {
+    display: grid;
+    place-items: center;
+    padding: 0;
+    color: var(--mat-sys-on-primary);
+    background: var(--color-accent);
+    border-radius: var(--radius-md);
     flex-shrink: 0;
+
+    mat-icon {
+      line-height: 1;
+    }
   }
 
   .brand-title {
-    font-size: 0.95rem;
+    font-size: 1rem;
     font-weight: 700;
     color: var(--text-primary);
     white-space: nowrap;
-    letter-spacing: 0.3px;
+    letter-spacing: -0.02em;
   }
 }
 
@@ -61,18 +63,7 @@ $divider: var(--app-border);
     justify-content: center;
     padding: 0 8px;
 
-    .brand-icon {
-      margin-right: 0;
-    }
-  }
-
-  .custom-menu-item {
-    justify-content: center;
-    padding: 0;
-
-    mat-icon {
-      margin-right: 0 !important;
-    }
+    gap: 0;
   }
 
   .section-header {
@@ -94,7 +85,7 @@ $divider: var(--app-border);
 // ============================================================================
 mat-nav-list,
 mat-accordion {
-  padding: 8px 10px;
+  padding: 10px;
 }
 
 mat-accordion .mat-expansion-panel {
@@ -118,66 +109,59 @@ mat-accordion .mat-expansion-panel {
 // NAV ITEMS
 // ============================================================================
 .custom-menu-item {
-  height: 44px;
-  padding: 0 12px;
+  @include mat.list-overrides((
+    active-indicator-shape: var(--radius-sm),
+    list-item-container-shape: var(--radius-sm),
+    list-item-label-text-color: var(--text-secondary),
+    list-item-label-text-font: var(--font-sans),
+    list-item-label-text-size: 0.875rem,
+    list-item-label-text-tracking: 0,
+    list-item-leading-icon-color: var(--text-secondary),
+    list-item-leading-icon-size: 20px,
+    list-item-leading-icon-start-space: 12px,
+    list-item-leading-icon-end-space: 10px,
+  ));
+
+  height: 42px;
   margin: 2px 0;
   width: 100%;
-  border-radius: var(--radius-pill);
-  color: $item-color;
   background: transparent;
-  transition: background 0.18s ease, color 0.18s ease;
-  cursor: pointer;
+  transition: background 0.18s ease;
 
   &:hover {
-    background: var(--bg-surface-hover);
-    color: var(--text-primary);
-
-    ::ng-deep .mdc-list-item__primary-text {
-      color: var(--text-primary);
-    }
+    background: var(--bg-surface-muted);
   }
 
   &.active-link {
+    @include mat.list-overrides((
+      list-item-label-text-color: var(--color-accent-strong),
+      list-item-label-text-weight: 600,
+      list-item-leading-icon-color: var(--color-accent-strong),
+    ));
+
     background: var(--color-accent-soft);
-    color: $item-active;
-
-    mat-icon { color: $item-active; }
-
-    ::ng-deep .mdc-list-item__primary-text {
-      font-weight: 600 !important;
-      color: $item-active;
-    }
-  }
-
-  ::ng-deep .mdc-list-item__primary-text {
-    font-size: 0.82rem !important;
-    font-weight: 400 !important;
-    color: $item-color;
-    font-family: var(--font-sans);
-    letter-spacing: 0.1px;
+    box-shadow: inset 2px 0 var(--color-accent);
   }
 
   mat-icon {
-    font-size: 1.25rem !important;
-    width: 20px !important;
-    height: 20px !important;
-    color: var(--text-light);
-    transition: color 0.18s ease;
-    margin-right: 14px !important;
-    flex-shrink: 0;
+    font-size: 1.25rem;
   }
+}
+
+.mini .custom-menu-item {
+  @include mat.list-overrides((list-item-leading-icon-end-space: 0));
 }
 
 // ============================================================================
 // ACCORDION SECTION HEADER
 // ============================================================================
 .section-header {
-  height: 44px;
-  min-height: 44px;
+  height: 42px;
+  min-height: 42px;
   padding: 0 12px;
   margin: 2px 0;
   width: 100%;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: transparent;
   box-shadow: none;
   cursor: pointer;
@@ -190,21 +174,18 @@ mat-accordion .mat-expansion-panel {
   }
 
   &.mat-expanded {
-    background: var(--color-accent-soft);
+    background: var(--bg-surface-muted);
 
     mat-panel-title {
-      color: $item-active;
+      color: var(--text-primary);
       font-weight: 600;
     }
-
-    mat-panel-title mat-icon,
-    .chevron { color: $item-active; }
   }
 
   mat-panel-title {
     display: flex;
     align-items: center;
-    font-size: 0.82rem;
+    font-size: 0.875rem;
     font-weight: 400;
     color: $item-color;
     margin: 0;
@@ -214,8 +195,8 @@ mat-accordion .mat-expansion-panel {
       font-size: 1.25rem;
       width: 20px;
       height: 20px;
-      margin-right: 14px;
-      color: var(--text-light);
+      margin-right: 10px;
+      color: var(--text-secondary);
       transition: color 0.18s ease;
     }
   }
@@ -253,11 +234,7 @@ mat-accordion .mat-expansion-panel {
   }
 
   .submenu-link {
-    height: 42px !important;
-
-    ::ng-deep .mdc-list-item__primary-text {
-      font-size: 0.78rem !important;
-    }
+    height: 38px;
   }
 }
 

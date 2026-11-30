@@ -81,7 +81,7 @@ export class HouseholdmembersComponent implements OnInit {
         this.isLoading = false;
       },
       error: () => {
-        this.errorMessage = 'Error loading Household Members';
+        this.errorMessage = 'crud.load_household_members';
         this.isLoading = false;
       },
     });
@@ -98,7 +98,7 @@ export class HouseholdmembersComponent implements OnInit {
   openDialog(data?: HouseHoldMember): void {
     const dialogRef = this.dialog.open(GenericDialogComponent, {
       data: {
-        title: data ? 'Edit Household Member' : 'New Household Member',
+        title: data ? 'dialogs.edit_household_member' : 'dialogs.new_household_member',
         fields: this.formFields,
         initialData: data || {},
       },
@@ -124,7 +124,7 @@ export class HouseholdmembersComponent implements OnInit {
         this.cdr.detectChanges();
       },
       error: (err) => {
-        this.toastService.showToast(err.error as ApiResponse<string>, environment.toastType.Error, {});
+        this.toastService.showError(err);
       },
     });
   }
@@ -138,7 +138,7 @@ export class HouseholdmembersComponent implements OnInit {
         this.cdr.detectChanges();
       },
       error: (err) => {
-        this.toastService.showToast(err.error as ApiResponse<string>, environment.toastType.Error, {});
+        this.toastService.showError(err);
       },
     });
   }

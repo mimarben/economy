@@ -75,7 +75,7 @@ export class SavingsComponent implements OnInit {
         this.isLoading = false;
       },
       error: () => {
-        this.errorMessage = 'Error loading savings';
+        this.errorMessage = 'crud.load_savings';
         this.isLoading = false;
       },
     });
@@ -92,7 +92,7 @@ export class SavingsComponent implements OnInit {
   openDialog(data?: Saving): void {
     const dialogRef = this.dialog.open(GenericDialogComponent, {
       data: {
-        title: data ? 'Edit Saving' : 'New Saving',
+        title: data ? 'dialogs.edit_saving' : 'dialogs.new_saving',
         fields: this.formFields,
         initialData: data || {},
       },
@@ -118,7 +118,7 @@ export class SavingsComponent implements OnInit {
         this.cdr.detectChanges();
       },
       error: (err: any) => {
-        this.toastService.showToast(err.error as ApiResponse<string>, environment.toastType.Error, {});
+        this.toastService.showError(err);
       },
     });
   }
@@ -132,7 +132,7 @@ export class SavingsComponent implements OnInit {
         this.cdr.detectChanges();
       },
       error: (err: any) => {
-        this.toastService.showToast(err.error as ApiResponse<string>, environment.toastType.Error, {});
+        this.toastService.showError(err);
       },
     });
   }

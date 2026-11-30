@@ -1,3 +1,4 @@
+import { TranslateModule } from '@ngx-translate/core';
 /**
  * Category Rule Form Component
  * 
@@ -24,6 +25,7 @@ interface DialogData {
   selector: 'app-category-rule-form',
   standalone: true,
   imports: [
+    TranslateModule,
     CommonModule,
     ReactiveFormsModule,
     FormsModule,
@@ -42,9 +44,9 @@ export class CategoryRuleFormComponent implements OnInit {
 
   // Transaction types
   transactionTypes = [
-    { value: 'expense', label: 'Expense' },
-    { value: 'income', label: 'Income' },
-    { value: 'investment', label: 'Investment' },
+    { value: 'expense', label: 'enum.type.expense' },
+    { value: 'income', label: 'enum.type.income' },
+    { value: 'investment', label: 'enum.type.investment' },
   ];
 
   constructor(
@@ -87,23 +89,22 @@ export class CategoryRuleFormComponent implements OnInit {
     }
 
     if (control.hasError('required')) {
-      return `${fieldName} is required.`;
+      return 'api.VALIDATION_REQUIRED';
     }
 
     if (control.hasError('minlength')) {
-      const minLength = control.getError('minlength').requiredLength;
-      return `${fieldName} must be at least ${minLength} characters.`;
+      return 'api.VALIDATION_TOO_SHORT';
     }
 
     if (control.hasError('invalidRegex')) {
-      return `${fieldName} is not a valid regex pattern.`;
+      return 'validation.regex';
     }
 
     if (fieldName === 'category_id' && control.hasError('min')) {
-      return 'Category ID must be a positive number.';
+      return 'validation.category';
     }
 
-    return 'Invalid input.';
+    return 'api.VALIDATION_INVALID';
   }
 
   /**
@@ -135,9 +136,9 @@ export class CategoryRuleFormComponent implements OnInit {
   onPatternChange(): void {
     const pattern = this.form.get('pattern');
     if (pattern && pattern.valid) {
-      this.patternHint = `Pattern is valid: "${pattern.value}"`;
+      this.patternHint = 'rule_form.regex_valid';
     } else if (pattern && pattern.invalid && pattern.touched) {
-      this.patternHint = 'Invalid regex pattern';
+      this.patternHint = 'validation.regex';
     } else {
       this.patternHint = '';
     }

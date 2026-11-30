@@ -29,6 +29,18 @@ _VALIDATION_MESSAGE_KEYS = {
 
 class Response:
     @staticmethod
+    def _message_key(message, fallback_key: str) -> str:
+        key = getattr(message, "key", message)
+        return key if isinstance(key, str) and is_message_key(key) else fallback_key
+
+    @staticmethod
+    def _message(message, fallback_key: str) -> dict:
+        result = {"message": Response._message_key(message, fallback_key)}
+        if result["message"] == getattr(message, "key", None) and (params := getattr(message, "params", None)):
+            result["message_params"] = params
+        return result
+
+    @staticmethod
     def _message_text(message, fallback_key: str) -> str:
         if isinstance(message, str):
             message_key = getattr(message, "key", message)
@@ -37,15 +49,14 @@ class Response:
         return _(fallback_key)
 
     @staticmethod
-    def _validation_details(errors: list) -> str:
+    def _validation_errors(errors: list) -> list[dict[str, str]]:
         messages = []
         for error in errors:
             location = error.get("loc", ())
             field = ".".join(str(part) for part in location if part not in {"body", "query", "path", "header", "cookie"})
             message_key = _VALIDATION_MESSAGE_KEYS.get(error.get("type"), "VALIDATION_INVALID")
-            message = _(message_key)
-            messages.append(f"{field}: {message}" if field else str(message))
-        return "\n".join(messages) or _("VALIDATION_ERROR")
+            messages.append({"field": field, "message": message_key})
+        return messages
 
     @staticmethod
     def _json(payload: dict, status_code: int, headers: dict | None = None):
@@ -60,9 +71,7 @@ class Response:
     @staticmethod
     def error(error: str, details, status_code: int, name: str = None, headers: dict | None = None):
         logger = setup_logger(name or "default_error_source")  # Use a default if name is None
-        error_key = getattr(error, "key", error)
-        if not is_message_key(error_key):
-            error_key = "INTERNAL_ERROR"
+        error_key = Response._message_key(error, "INTERNAL_ERROR")
         logger.error("Error: %s", _(error_key))
 
         # Server errors: log the raw cause, never leak it to the client.
@@ -71,26 +80,38 @@ class Response:
             details = _(error_key)
             return Response._json({
                 "response": error_key,
-                "details": details
+                "details": details,
+                "message": error_key,
             }, status_code, headers)
 
+        validation = None
         if isinstance(details, list):
-            details = Response._validation_details(details)
+            validation = Response._validation_errors(details)
+            message = {"message": error_key}
+            details = "\n".join(
+                f'{item["field"]}: {_(item["message"])}' if item["field"] else str(_(item["message"]))
+                for item in validation
+            ) or _("VALIDATION_ERROR")
         else:
+            source = details if Response._message_key(details, "NONE") != "NONE" else error
+            message = Response._message(source, error_key)
             details = Response._message_text(details, error_key)
         return Response._json({
             "response": error_key,
-            "details": details
+            "details": details,
+            **message,
+            **({"validation": validation} if validation else {}),
         }, status_code, headers)
 
     @staticmethod
     def ok(response, details: str, status_code: int, name: str = None):
         logger = setup_logger(name or "default_ok_source")  # Use a default if name is None
-        details = Response._message_text(details, "UNEXPECTED_ERROR")
-        logger.info("Response: %s", details)
+        localized_details = Response._message_text(details, "UNEXPECTED_ERROR")
+        logger.info("Response: %s", localized_details)
         return Response._json({
             "response": response,
-            "details": details
+            "details": localized_details,
+            **Response._message(details, "UNEXPECTED_ERROR"),
         }, status_code)
 
     @staticmethod
@@ -100,10 +121,4 @@ class Response:
 
     @staticmethod
     def ok_message(details: str, status_code: int, name: str = None):
-        logger = setup_logger(name or "default_message_source")
-        details = Response._message_text(details, "UNEXPECTED_ERROR")
-        logger.info("Response: %s", details)
-        return Response._json({
-            "response": None,
-            "details": details
-        }, status_code)
+        return Response.ok(None, details, status_code, name or "default_message_source")

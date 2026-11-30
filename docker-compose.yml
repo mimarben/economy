@@ -85,7 +85,7 @@ services:
     networks:
       - economy-net
   nginx:
-    image: nginx:1.29.5
+    image: nginx:latest
     container_name: economy_nginx
     ports:
       - "80:80"

@@ -36,6 +36,12 @@ export interface CompositionItem {
 /** Tipo de precio para frescura de cotización */
 export type PriceType = 'EOD' | 'DELAYED' | 'REAL_TIME' | 'NAV';
 
+export interface MarketDailyClose {
+  day: string;
+  price: number;
+  currency: string;
+}
+
 export interface MarketHistoryPoint {
   instrument_id: number;
   price: number;
@@ -132,6 +138,7 @@ export interface InvestmentsDashboard {
   without_isin_count?: number;
   without_isin_amount?: number;
   total_contributed: number;
+  total_invested: number;
   /** Sums over entries that have a value; null when none do. */
   total_market_value?: number | null;
   total_unrealized_pl?: number | null;

@@ -1,4 +1,5 @@
-import { Component, ChangeDetectorRef, OnInit } from '@angular/core';
+import { TranslateService } from '@ngx-translate/core';
+import { inject, Component, ChangeDetectorRef, OnInit } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { forkJoin } from 'rxjs';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
@@ -19,6 +20,7 @@ import { UtilsService } from '@app/utils/utils.service';
 import {
   COMPOSITION_EDITOR_DIALOG_CONFIG,
   InvestmentCompositionEditorComponent,
+  InvestmentCompositionEditorData,
 } from './investment-composition-editor/investment-composition-editor.component';
 import { InstrumentService } from '@investments_services/instrument.service';
 import { Instrument } from '@investments_models/Instrument';
@@ -30,6 +32,8 @@ import { Instrument } from '@investments_models/Instrument';
   styleUrl: './investments.component.css'
 })
 export class InvestmentsComponent implements OnInit {
+  private readonly translate = inject(TranslateService);
+
   investments: Investment[] = [];
   filterValue = '';
   errorMessage = '';
@@ -67,7 +71,7 @@ export class InvestmentsComponent implements OnInit {
     }).subscribe({
       next: ({ investments, meta, accounts, categories, instruments }) => {
         this.investments = (investments.response as Investment[]).sort(
-          (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+          (a, b) => new Date(b.date ?? '').getTime() - new Date(a.date ?? '').getTime()
         );
 
         this.accountMap = Object.fromEntries(
@@ -110,7 +114,7 @@ export class InvestmentsComponent implements OnInit {
         this.cdr.detectChanges();
       },
       error: () => {
-        this.errorMessage = 'Error loading investments';
+        this.errorMessage = 'crud.load_investments';
         this.isLoading = false;
       },
     });
@@ -125,14 +129,15 @@ export class InvestmentsComponent implements OnInit {
   }
 
   manageComposition(investment: Investment): void {
-    if (!investment.id) return;
-    this.dialog.open(InvestmentCompositionEditorComponent, {
-      data: {
-        investmentId: investment.id,
-        investmentName: investment.description,
+    this.dialog.open<InvestmentCompositionEditorComponent, InvestmentCompositionEditorData>(
+      InvestmentCompositionEditorComponent, {
+        data: {
+          instrumentId: investment.instrument_id ?? null,
+          investmentName: investment.description,
+        },
+        ...COMPOSITION_EDITOR_DIALOG_CONFIG,
       },
-      ...COMPOSITION_EDITOR_DIALOG_CONFIG,
-    });
+    );
   }
 
   duplicateInvestment(investment: Investment): void {
@@ -141,14 +146,14 @@ export class InvestmentsComponent implements OnInit {
   }
 
   deleteInvestment(investment: Investment): void {
-    if (!confirm(`Delete investment "${investment.description}"?`)) return;
+    if (!confirm(this.translate.instant('confirm.delete_investment', { name: investment.description }))) return;
     this.investmentService.delete(investment.id!).subscribe({
       next: () => {
         this.investments = this.investments.filter(i => i.id !== investment.id);
         this.cdr.detectChanges();
       },
       error: (err) => {
-        this.toastService.showToast(err.error as ApiResponse<Investment>, environment.toastType.Error, {});
+        this.toastService.showError(err);
       },
     });
   }
@@ -156,7 +161,7 @@ export class InvestmentsComponent implements OnInit {
   openDialog(data?: Partial<Investment>): void {
     const dialogRef = this.dialog.open(GenericDialogComponent, {
       data: {
-        title: data?.id ? 'Edit Investment' : 'New Investment',
+        title: data?.id ? 'dialogs.edit_investment' : 'dialogs.new_investment',
         fields: this.formFields,
         initialData: data || { date: new Date() },
       },
@@ -182,7 +187,7 @@ export class InvestmentsComponent implements OnInit {
         this.cdr.detectChanges();
       },
       error: (err) => {
-        this.toastService.showToast(err.error as ApiResponse<string>, environment.toastType.Error, {});
+        this.toastService.showError(err);
       },
     });
   }
@@ -196,7 +201,7 @@ export class InvestmentsComponent implements OnInit {
         this.cdr.detectChanges();
       },
       error: (err) => {
-        this.toastService.showToast(err.error as ApiResponse<string>, environment.toastType.Error, {});
+        this.toastService.showError(err);
       },
     });
   }

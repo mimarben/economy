@@ -1,10 +1,19 @@
 <app-generic-table
-  [filter]="filterValue"
   [data]="instruments"
   [columns]="columns"
   [isLoading]="isLoading"
   [errorMessage]="errorMessage"
+  [showDeleteAction]="true"
   (edit)="editInstrument($event)"
-  (delete)="deleteInstrument($event)"
+  (delete)="deleteInstrument($event, deleteConfirmation)"
   (add)="addInstrument()"
+  (refresh)="loadInitialData()"
 ></app-generic-table>
+
+<ng-template #deleteConfirmation let-instrument>
+  <h2 mat-dialog-title>{{ 'confirm.delete_instrument' | translate: { name: instrument.name } }}</h2>
+  <mat-dialog-actions align="end">
+    <button mat-button type="button" [mat-dialog-close]="false">{{ 'common.cancel' | translate }}</button>
+    <button mat-flat-button type="button" [mat-dialog-close]="true">{{ 'common.delete' | translate }}</button>
+  </mat-dialog-actions>
+</ng-template>

@@ -20,7 +20,7 @@ interface CompositionRow {
 }
 
 export interface InvestmentCompositionEditorData {
-  investmentId: number;
+  instrumentId: number | null;
   investmentName: string;
 }
 
@@ -45,6 +45,7 @@ export class InvestmentCompositionEditorComponent {
   validFrom = signal(new Date().toISOString().slice(0, 10));
   allowIncomplete = signal(false);
   loading = signal(true);
+  loadFailed = signal(false);
   saving = signal(false);
   createInstrumentVisible = signal(false);
   newInstrumentName = signal('');
@@ -76,12 +77,18 @@ export class InvestmentCompositionEditorComponent {
     private compositionService: InvestmentCompositionService,
     private toastService: ToastService,
   ) {
+    const { instrumentId } = data;
+    if (instrumentId === null) {
+      this.loading.set(false);
+      return;
+    }
+
     forkJoin({
       instruments: this.instrumentService.getAll(),
-      composition: this.compositionService.getCurrent(data.investmentId),
+      composition: this.compositionService.getCurrent(instrumentId),
     }).subscribe({
       next: ({ instruments, composition }) => {
-        this.instruments.set(instruments.response);
+        this.instruments.set(instruments.response.filter(instrument => instrument.id !== instrumentId));
         this.rows.set(composition.response.map(this.toRow));
         if (composition.response.length) {
           this.validFrom.set(composition.response[0].valid_from);
@@ -89,8 +96,9 @@ export class InvestmentCompositionEditorComponent {
         this.loading.set(false);
       },
       error: (error) => {
+        this.loadFailed.set(true);
         this.loading.set(false);
-        this.toastService.showToast(error.error, environment.toastType.Error, {});
+        this.toastService.showError(error);
       },
     });
   }
@@ -127,11 +135,12 @@ export class InvestmentCompositionEditorComponent {
 
   instrumentName(instrumentId: number | null): string {
     return this.instruments().find(item => item.id === instrumentId)?.name
-      ?? 'Pendiente de identificación';
+      ?? 'labels.pending';
   }
 
   save(): void {
-    if (!this.canSave() || this.hasDuplicateInstruments()) return;
+    const { instrumentId } = this.data;
+    if (instrumentId === null || this.loadFailed() || !this.canSave() || this.hasDuplicateInstruments()) return;
     const payload: CompositionUpsert = {
       items: this.rows().map(row => ({
         component_instrument_id: row.component_instrument_id as number,
@@ -142,14 +151,14 @@ export class InvestmentCompositionEditorComponent {
       allow_incomplete: this.allowIncomplete(),
     };
     this.saving.set(true);
-    this.compositionService.replace(this.data.investmentId, payload).subscribe({
+    this.compositionService.replace(instrumentId, payload).subscribe({
       next: (response) => {
         this.toastService.showToast(response, environment.toastType.Success, {});
         this.dialogRef.close(true);
       },
       error: (error) => {
         this.saving.set(false);
-        this.toastService.showToast(error.error, environment.toastType.Error, {});
+        this.toastService.showError(error);
       },
     });
   }
@@ -184,7 +193,7 @@ export class InvestmentCompositionEditorComponent {
       },
       error: (error) => {
         this.saving.set(false);
-        this.toastService.showToast(error.error, environment.toastType.Error, {});
+        this.toastService.showError(error);
       },
     });
   }

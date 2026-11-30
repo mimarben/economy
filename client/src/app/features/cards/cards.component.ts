@@ -108,7 +108,7 @@ export class CardsComponent implements OnInit {
         this.isLoading = false;
       },
       error: () => {
-        this.errorMessage = 'Error loading data';
+        this.errorMessage = 'crud.load_data';
         this.isLoading = false;
       },
     });
@@ -141,7 +141,7 @@ export class CardsComponent implements OnInit {
   openDialog(data?: Card): void {
     const dialogRef = this.dialog.open(GenericDialogComponent, {
       data: {
-        title: data ? 'Edit Card' : 'New Card',
+        title: data ? 'dialogs.edit_card' : 'dialogs.new_card',
         fields: this.formFields,
         initialData: data ?? {},
       },
@@ -168,7 +168,7 @@ export class CardsComponent implements OnInit {
       },
       error: (error: any) => {
         this.isLoading = false;
-        this.toastService.showToast(error.error as ApiResponse<string>, environment.toastType.Error, {});
+        this.toastService.showError(error);
       },
     });
   }
@@ -183,7 +183,7 @@ export class CardsComponent implements OnInit {
       },
       error: (error: any) => {
         this.isLoading = false;
-        this.toastService.showToast(error.error as ApiResponse<string>, environment.toastType.Error, {});
+        this.toastService.showError(error);
       },
     });
   }

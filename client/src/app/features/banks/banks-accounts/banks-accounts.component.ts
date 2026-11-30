@@ -90,7 +90,7 @@ export class BanksAccountsComponent implements OnInit {
           }
           return {
             ...field,
-            label: 'Usuarios de la cuenta',
+            label: 'labels.account_users',
             multiple: true,
           };
         });
@@ -108,7 +108,7 @@ export class BanksAccountsComponent implements OnInit {
           if (column.key === 'users' || column.key === 'user_ids') {
             return {
               key: 'users',
-              label: 'Usuarios',
+              label: 'labels.users',
               sortable: false,
               formatter: (_: any, row: Account) => this.formatUsers(row.users ?? []),
             };
@@ -117,7 +117,7 @@ export class BanksAccountsComponent implements OnInit {
           if (column.key === 'iban') {
             return {
               ...column,
-              label: 'IBAN',
+              label: 'labels.iban',
             };
           }
 
@@ -125,7 +125,7 @@ export class BanksAccountsComponent implements OnInit {
             return {
               ...column,
               key: 'balance',
-              label: 'Balance',
+              label: 'labels.balance',
             };
           }
 
@@ -135,7 +135,7 @@ export class BanksAccountsComponent implements OnInit {
         this.isLoading = false;
       },
       error: () => {
-        this.errorMessage = 'Error loading accounts';
+        this.errorMessage = 'crud.load_accounts';
         this.isLoading = false;
       },
     });
@@ -145,7 +145,7 @@ export class BanksAccountsComponent implements OnInit {
     return bank?.name || 'Unknown Bank';
   }
   formatUsers(users: any[]): string {
-    if (!users || users.length === 0) return 'No users';
+    if (!users || users.length === 0) return 'labels.no_users';
     return users
       .map((user) => [user.name, user.surname1].filter(Boolean).join(' '))
       .join(', ');
@@ -170,7 +170,7 @@ export class BanksAccountsComponent implements OnInit {
       : {};
     const dialogRef = this.dialog.open(GenericDialogComponent, {
       data: {
-        title: data ? 'Edit Account' : 'New Account',
+        title: data ? 'dialogs.edit_account' : 'dialogs.new_account',
         fields: this.formFields,
         initialData,
       }
@@ -198,7 +198,7 @@ export class BanksAccountsComponent implements OnInit {
       error: (error) => {
         console.error('Error updating account:', error.error);
         this.isLoading = false;
-        this.toastService.showToast(error.error as ApiResponse<string>, environment.toastType.Error, {});
+        this.toastService.showError(error);
       }
     });
   }
@@ -215,8 +215,8 @@ export class BanksAccountsComponent implements OnInit {
       error: (error) => {
         console.error('Error creating account:', error.error);
         this.isLoading = false;
-        this.errorMessage = 'Failed to create account.';
-        this.toastService.showToast(error.error as ApiResponse<string>, environment.toastType.Error, {});
+        this.errorMessage = 'crud.create_account';
+        this.toastService.showError(error);
       }
     });
   }

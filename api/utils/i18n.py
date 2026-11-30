@@ -13,10 +13,12 @@ _catalog_directory = Path(__file__).resolve().parents[1] / "i18n"
 
 class LocalizedMessage(str):
     key: str
+    params: dict
 
-    def __new__(cls, value: str, key: str):
+    def __new__(cls, value: str, key: str, params: dict):
         message = super().__new__(cls, value)
         message.key = key
+        message.params = params
         return message
 
 
@@ -53,7 +55,7 @@ def _(message: str, **kwargs) -> str:
         translated = _translations[_locale.get()].gettext("UNEXPECTED_ERROR")
     if kwargs:
         translated %= kwargs
-    return LocalizedMessage(translated, message)
+    return LocalizedMessage(translated, message, kwargs)
 
 
 def is_message_key(message: str) -> bool:

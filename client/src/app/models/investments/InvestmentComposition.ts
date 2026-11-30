@@ -1,9 +1,11 @@
 /**
- * Current or historical composition of a user's investment position.
+ * Current or historical composition of a catalog instrument (what a
+ * cartera or fund-of-funds is made of). It belongs to the instrument, never
+ * to a position: the same portfolio can be held in several accounts.
  */
 export interface InvestmentComposition {
   id?: number;
-  parent_investment_id: number;
+  instrument_id: number;
   component_instrument_id: number;
   weight: number;
   valid_from: string;
@@ -25,7 +27,7 @@ export interface CompositionUpsert {
 }
 
 export interface CompositionSummary {
-  parent_investment_id: number;
+  instrument_id: number;
   total_weight: number;
   is_complete: boolean;
   components: number;

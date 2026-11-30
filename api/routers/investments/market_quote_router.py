@@ -3,12 +3,11 @@ import re
 from datetime import date
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 
 from schemas.investments.investment_schema import ISIN_PATTERN
 from services.investments.market_quote_service import MarketQuoteService
-from services.investments.market_provider import SearchProvider
 from services.investments.eulerpool_market_provider import EulerpoolMarketProvider
 from db.database import get_db
 from services.core.response_service import Response
@@ -127,6 +126,30 @@ def get_history(
         return Response.error(_("VALIDATION_ERROR"), str(error), 400, name)
 
 
+@router.get("/market/instruments/{instrument_id:int}/daily-closes")
+@router.post("/market/instruments/{instrument_id:int}/daily-closes/sync")
+def get_daily_closes(
+    instrument_id: int,
+    start: date,
+    end: date,
+    request: Request,
+    db: Session = Depends(get_db),
+    _user_id: int = Depends(get_current_user_id),
+):
+    try:
+        rows = _get_service(db).daily_closes(instrument_id, start, end, refresh=request.method == "POST")
+    except ValueError as error:
+        if str(error) == "MARKET_DATA_ERROR":
+            return Response.error(_("MARKET_DATA_ERROR"), str(error), 502, name)
+        if str(error) == "INSTRUMENT_NOT_FOUND":
+            return Response.error(_("INSTRUMENT_NOT_FOUND"), str(error), 404, name)
+        return Response.error(_("VALIDATION_ERROR"), str(error), 400, name)
+    return Response.ok_data([
+        {"day": row.day, "price": row.price, "currency": row.currency}
+        for row in rows
+    ], _("MARKET_HISTORY_LIST"), 200, name)
+
+
 @router.get("/investments/{investment_id:int}/history")
 def get_investment_history(
     investment_id: int,
@@ -134,7 +157,7 @@ def get_investment_history(
     end: Optional[date] = Query(None, description="End date (ISO format)"),
     db: Session = Depends(get_db),
 ):
-    """Investment evolution: parent value/contributed series + child quotes."""
+    """Position evolution: value/contributed series + component quotes."""
     try:
         service = _get_service(db)
         result = service.get_investment_history(investment_id, start, end)
@@ -145,27 +168,6 @@ def get_investment_history(
         return Response.error(_("VALIDATION_ERROR"), str(error), 400, name)
     except Exception as error:
         return Response.error(_("MARKET_DATA_ERROR"), str(error), 500, name)
-
-
-@router.post("/investments/{investment_id:int}/sync-valuation")
-def sync_investment_valuation(investment_id: int, db: Session = Depends(get_db)):
-    try:
-        log = _get_service(db).sync_investment_log(investment_id)
-        return Response.ok_data(
-            {
-                "id": log.id,
-                "investment_id": log.investment_id,
-                "date": log.date,
-                "current_value": log.current_value,
-                "currency": log.currency,
-                "origin": log.origin,
-            },
-            _("INVESTMENT_VALUATION_SYNCED"),
-            200,
-            name,
-        )
-    except ValueError as error:
-        return Response.error(_("VALIDATION_ERROR"), str(error), 400, name)
 
 
 @router.get("/market/search")

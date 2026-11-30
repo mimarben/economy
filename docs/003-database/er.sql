@@ -230,7 +230,7 @@ CREATE TABLE IF NOT EXISTS savings_logs (
 );
 
 -- ======================
--- INVESTMENTS (with ISIN support)
+-- INVESTMENTS: a position the user holds (one instrument in one account)
 -- ======================
 
 CREATE TABLE IF NOT EXISTS investments (
@@ -238,9 +238,10 @@ CREATE TABLE IF NOT EXISTS investments (
     description VARCHAR NOT NULL,
     date DATE NOT NULL,
     currency VARCHAR(9) NOT NULL,
-    amount NUMERIC(12, 2) NOT NULL,
+    -- A position holds no money by itself: units and amounts are the sum of
+    -- its movements (investments_logs), see position_calculator.py
     dedup_hash VARCHAR(64) NOT NULL,
-    isin VARCHAR(12),
+    parent_investment_id INTEGER,
     account_id INTEGER NOT NULL,
     category_id INTEGER NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT now(),
@@ -248,11 +249,13 @@ CREATE TABLE IF NOT EXISTS investments (
     deleted_at TIMESTAMP,
     PRIMARY KEY (id),
     CONSTRAINT uq_investments_account_dedup_hash UNIQUE (account_id, dedup_hash),
+    CONSTRAINT fk_investments_parent FOREIGN KEY (parent_investment_id) REFERENCES investments (id),
     CONSTRAINT fk_investments_account_id FOREIGN KEY (account_id) REFERENCES accounts (id),
     CONSTRAINT fk_investments_category_id FOREIGN KEY (category_id) REFERENCES investments_categories (id)
 );
 
-CREATE INDEX ix_investments_isin ON investments (isin);
+CREATE INDEX ix_investments_instrument_id ON investments (instrument_id);
+CREATE INDEX ix_investments_parent_investment_id ON investments (parent_investment_id);
 
 CREATE TABLE IF NOT EXISTS instruments (
     id SERIAL NOT NULL,
@@ -264,6 +267,11 @@ CREATE TABLE IF NOT EXISTS instruments (
     instrument_type VARCHAR(32),
     currency VARCHAR(8) NOT NULL,
     isin VARCHAR(12),
+    -- Listing the user's broker shows (8PSG on XETR in EUR). The same ISIN
+    -- trades in several currencies; providers quote this one or nothing.
+    ticker VARCHAR(32),
+    exchange VARCHAR(8),                           -- MIC code: XETR, XNAS, XLON...
+    quote_currency VARCHAR(8),
     is_active BOOLEAN NOT NULL DEFAULT true,
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     updated_at TIMESTAMP NOT NULL DEFAULT now(),
@@ -286,11 +294,16 @@ ALTER TABLE investments ADD CONSTRAINT fk_investments_instrument FOREIGN KEY (in
 ALTER TABLE investments ADD CONSTRAINT fk_investments_source FOREIGN KEY (source_id) REFERENCES sources (id);
 
 -- NOTE: instrument_identifiers no longer exists (migration c202611260001).
--- The ISIN is a column of instruments; add a ticker column there if needed.
+-- The ISIN, ticker and listing of an instrument are columns of instruments.
+
+-- COMPOSITION: what a product is made of (carteras, fund-of-funds).
+-- Anchored to the INSTRUMENT, never to the user's position: a plain ETF or
+-- stock has no composition and the same portfolio can be held in several
+-- accounts without redefining it.
 
 CREATE TABLE IF NOT EXISTS investment_compositions (
     id SERIAL NOT NULL,
-    parent_investment_id INTEGER NOT NULL,
+    instrument_id INTEGER NOT NULL,
     component_instrument_id INTEGER NOT NULL,
     weight NUMERIC(7, 4) NOT NULL,
     valid_from DATE NOT NULL,
@@ -301,15 +314,15 @@ CREATE TABLE IF NOT EXISTS investment_compositions (
     updated_at TIMESTAMP NOT NULL DEFAULT now(),
     deleted_at TIMESTAMP,
     PRIMARY KEY (id),
-    CONSTRAINT fk_investment_compositions_parent FOREIGN KEY (parent_investment_id) REFERENCES investments (id) ON DELETE CASCADE,
+    CONSTRAINT fk_investment_compositions_instrument FOREIGN KEY (instrument_id) REFERENCES instruments (id) ON DELETE CASCADE,
     CONSTRAINT fk_investment_compositions_component FOREIGN KEY (component_instrument_id) REFERENCES instruments (id) ON DELETE CASCADE,
-    CONSTRAINT uq_investment_composition_version UNIQUE (parent_investment_id, component_instrument_id, valid_from),
+    CONSTRAINT uq_investment_composition_version UNIQUE (instrument_id, component_instrument_id, valid_from),
     CONSTRAINT ck_investment_composition_weight CHECK (weight > 0 AND weight <= 100),
     CONSTRAINT ck_investment_composition_validity CHECK (valid_to IS NULL OR valid_to >= valid_from)
 );
 
-CREATE INDEX ix_investment_compositions_parent_current
-ON investment_compositions (parent_investment_id, valid_from, valid_to);
+CREATE INDEX ix_investment_compositions_instrument_current
+ON investment_compositions (instrument_id, valid_from, valid_to);
 
 CREATE TABLE IF NOT EXISTS fx_rates (
     id SERIAL NOT NULL,
@@ -344,6 +357,27 @@ CREATE TABLE IF NOT EXISTS market_quote_history (
 CREATE INDEX ix_market_quote_history_instrument ON market_quote_history (instrument_id);
 CREATE INDEX ix_market_quote_history_quoted_at ON market_quote_history (quoted_at);
 
+CREATE TABLE IF NOT EXISTS market_daily_closes (
+    instrument_id INTEGER NOT NULL REFERENCES instruments (id) ON DELETE CASCADE,
+    listing VARCHAR(64) NOT NULL,
+    day DATE NOT NULL,
+    quoted_at TIMESTAMP NOT NULL,
+    price NUMERIC(18, 10) NOT NULL,
+    currency VARCHAR(8) NOT NULL,
+    PRIMARY KEY (instrument_id, listing, day)
+);
+
+-- MOVEMENTS of a position. One row per operation (what the user did) or per
+-- bank valuation snapshot (action 'hold'). The charged/paid amount is
+-- calculated by the backend from units x price +/- fees when not given.
+--   buy      quantity in   , amount = quantity*price + fees
+--   sell     quantity out  , amount = quantity*price - fees
+--   deposit  invested_amount (contribution to a managed portfolio, no units)
+--   withdraw invested_amount (withdrawal from a managed portfolio, no units)
+--   transfer quantity signed, no cash (price optional)
+--   dividend amount received
+--   fee      amount paid
+--   hold     current_value = what the bank says (units and price optional)
 CREATE TABLE IF NOT EXISTS investments_logs (
     id SERIAL NOT NULL,
     date DATE NOT NULL,
@@ -364,6 +398,41 @@ CREATE TABLE IF NOT EXISTS investments_logs (
     PRIMARY KEY (id),
     CONSTRAINT fk_investments_logs_investment_id FOREIGN KEY (investment_id) REFERENCES investments (id)
 );
+
+CREATE TABLE managed_portfolio_openings (
+    investment_id INTEGER PRIMARY KEY REFERENCES investments (id),
+    date DATE NOT NULL,
+    nav_date DATE NOT NULL,
+    cash NUMERIC(18, 2),
+    created_at TIMESTAMP NOT NULL DEFAULT now(),
+    updated_at TIMESTAMP NOT NULL DEFAULT now(),
+    deleted_at TIMESTAMP,
+    CONSTRAINT ck_managed_opening_values CHECK (nav_date <= date AND (cash IS NULL OR cash >= 0))
+);
+
+CREATE TABLE managed_portfolio_fund_entries (
+    id SERIAL PRIMARY KEY,
+    investment_id INTEGER NOT NULL REFERENCES managed_portfolio_openings (investment_id),
+    instrument_id INTEGER NOT NULL REFERENCES instruments (id),
+    date DATE NOT NULL,
+    action VARCHAR(7) NOT NULL,
+    quantity NUMERIC(18, 8) NOT NULL,
+    price_per_unit NUMERIC(18, 8) NOT NULL,
+    fees NUMERIC(18, 10),
+    amount NUMERIC(18, 2),
+    reported_cost NUMERIC(18, 2),
+    created_at TIMESTAMP NOT NULL DEFAULT now(),
+    updated_at TIMESTAMP NOT NULL DEFAULT now(),
+    deleted_at TIMESTAMP,
+    CONSTRAINT ck_managed_fund_entry_values CHECK (quantity > 0 AND price_per_unit > 0 AND (fees IS NULL OR fees >= 0)),
+    CONSTRAINT ck_managed_fund_entry_action CHECK (
+        (action = 'opening' AND fees IS NULL AND amount IS NULL AND (reported_cost IS NULL OR reported_cost >= 0))
+        OR (action IN ('buy', 'sell') AND amount IS NOT NULL AND amount > 0 AND reported_cost IS NULL)
+    )
+);
+CREATE INDEX ix_managed_fund_entries_investment_date ON managed_portfolio_fund_entries (investment_id, date, id);
+CREATE UNIQUE INDEX uq_managed_fund_opening ON managed_portfolio_fund_entries (investment_id, instrument_id)
+WHERE action = 'opening';
 
 -- ======================
 -- MARKET QUOTES (cache)

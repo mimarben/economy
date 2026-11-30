@@ -5,11 +5,16 @@ from sqlalchemy.orm import Session
 
 from models import Instrument
 from repositories.investments.instrument_repository import InstrumentRepository
+from repositories.investments.managed_portfolio_repository import ManagedPortfolioRepository
 from schemas.investments.instrument_schema import InstrumentCreate, InstrumentRead, InstrumentUpdate
 from services.core.base_service import BaseService
 from services.logs.logger_service import setup_logger
 
 logger = setup_logger("instrument_service")
+
+
+class InstrumentInUseError(ValueError):
+    """An investment or composition still refers to the instrument."""
 
 
 class InstrumentService(BaseService[Instrument, InstrumentRead, InstrumentCreate, InstrumentUpdate]):
@@ -71,6 +76,13 @@ class InstrumentService(BaseService[Instrument, InstrumentRead, InstrumentCreate
                     return self.read_schema.model_validate(candidate)
 
         return self.create(data)
+
+    def delete(self, id: int) -> bool:
+        if self.repository.get_by_id(id) is None:
+            return False
+        if self.repository.has_references(id) or ManagedPortfolioRepository(self.db).uses_instrument(id):
+            raise InstrumentInUseError("INSTRUMENT_IN_USE")
+        return super().delete(id)
 
     # ======================
     # SEARCH (existing behavior kept)

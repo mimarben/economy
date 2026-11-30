@@ -1,6 +1,8 @@
-import { Component, ChangeDetectorRef, OnInit } from '@angular/core';
-import { MatDialog } from '@angular/material/dialog';
-import { forkJoin } from 'rxjs';
+import { TranslateModule } from '@ngx-translate/core';
+import { Component, ChangeDetectorRef, OnInit, TemplateRef } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { filter, forkJoin, switchMap } from 'rxjs';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
 import { GenericTableComponent, TableColumn } from '@shared/generic-table/generic-table.component';
 import { ApiResponse } from '@app/models/core/APIResponse';
@@ -8,21 +10,21 @@ import { FormFactoryService } from '@app/core/factories/form-factory.service';
 import { FormFieldConfig } from '@shared/generic-form/form-config';
 import { ToastService } from '@core_services/toast.service';
 import { MetaService } from '@core_services/meta.service';
-import { environment } from '@env/environment';
 import { Instrument } from '@investments_models/Instrument';
 import { InvestmentCategoryBase as InvestmentCategory } from '@investments_models/InvestmentCategoryBase';
 import { InstrumentService } from '@investments_services/instrument.service';
 import { InvestmentCategoryService } from '@investments_services/investment-category.service';
 
+type InstrumentFormValue = Omit<Instrument, 'category_id'> & { category_id?: number | '' | null };
+
 @Component({
   selector: 'app-instruments',
-  imports: [GenericTableComponent],
+  imports: [GenericTableComponent, MatButtonModule, MatDialogModule, TranslateModule],
   templateUrl: './instruments.component.html',
   styleUrl: './instruments.component.css'
 })
 export class InstrumentsComponent implements OnInit {
   instruments: Instrument[] = [];
-  filterValue = '';
   errorMessage = '';
   isLoading = false;
   formFields: FormFieldConfig[] = [];
@@ -42,8 +44,9 @@ export class InstrumentsComponent implements OnInit {
     this.loadInitialData();
   }
 
-  private loadInitialData(): void {
+  loadInitialData(): void {
     this.isLoading = true;
+    this.errorMessage = '';
     forkJoin({
       instruments: this.instrumentService.getAll(),
       categories: this.investmentCategoryService.getAll(),
@@ -56,15 +59,21 @@ export class InstrumentsComponent implements OnInit {
           categories.response.map((c: InvestmentCategory) => [c.id as number, c.name])
         );
         const relationOptions = {
-          'investment-category': categories.response.map(
-            (c: InvestmentCategory) => ({ value: c.id as number, label: c.name })
-          ),
+          'investment-category': [
+            { value: '', label: 'labels.none' },
+            ...categories.response.map(
+              (c: InvestmentCategory) => ({ value: c.id as number, label: c.name })
+            ),
+          ],
         };
 
-        this.formFields = this.formFactory.enrichMetadataFields(meta.fields, relationOptions);
+        this.formFields = this.formFactory.enrichMetadataFields(meta.fields, relationOptions)
+          .map(field => field.key === 'is_active' ? { ...field, defaultValue: true } : field);
         const baseCols = this.formFactory.getTableColumnsFromMetadata<Instrument>(this.formFields);
         this.columns = baseCols.map((col) => {
-          if (col.key === 'category_id') return { ...col, formatter: (v: number) => categoryMap[v] ?? String(v) };
+          if (col.key === 'category_id') {
+            return { ...col, formatter: (value: number | null) => value == null ? 'labels.none' : categoryMap[value] ?? String(value) };
+          }
           return col;
         });
 
@@ -72,8 +81,9 @@ export class InstrumentsComponent implements OnInit {
         this.cdr.detectChanges();
       },
       error: () => {
-        this.errorMessage = 'Error loading instruments';
+        this.errorMessage = 'crud.load_instruments';
         this.isLoading = false;
+        this.cdr.detectChanges();
       },
     });
   }
@@ -86,68 +96,63 @@ export class InstrumentsComponent implements OnInit {
     this.openDialog();
   }
 
-  deleteInstrument(instrument: Instrument): void {
-    if (!confirm(`Delete instrument "${instrument.name}"?`)) return;
-    this.instrumentService.delete(instrument.id!).subscribe({
+  deleteInstrument(instrument: Instrument, confirmation: TemplateRef<{ data: Instrument }>): void {
+    const id = instrument.id;
+    if (id == null) {
+      this.toastService.error('api.INSTRUMENT_NOT_FOUND');
+      return;
+    }
+
+    this.dialog.open(confirmation, { data: instrument, role: 'alertdialog' }).afterClosed().pipe(
+      filter(confirmed => confirmed === true),
+      switchMap(() => this.instrumentService.delete(id)),
+    ).subscribe({
       next: () => {
-        this.instruments = this.instruments.filter(i => i.id !== instrument.id);
+        this.instruments = this.instruments.filter(i => i.id !== id);
+        this.toastService.success('api.INSTRUMENT_DELETED');
         this.cdr.detectChanges();
       },
       error: (err) => {
-        this.toastService.showToast(err.error as ApiResponse<Instrument>, environment.toastType.Error, {});
+        this.toastService.showError(err);
       },
     });
   }
 
-  openDialog(data?: Instrument): void {
-    const dialogRef = this.dialog.open(GenericDialogComponent, {
+  private openDialog(data?: Instrument): void {
+    const id = data?.id;
+    if (data && id == null) {
+      this.toastService.error('api.INSTRUMENT_NOT_FOUND');
+      return;
+    }
+    const dialogRef = this.dialog.open<GenericDialogComponent, unknown, InstrumentFormValue>(GenericDialogComponent, {
       data: {
-        title: data ? 'Edit Instrument' : 'New Instrument',
+        title: data ? 'dialogs.edit_instrument' : 'dialogs.new_instrument',
         fields: this.formFields,
-        initialData: data || {},
+        initialData: data ?? {},
       },
     });
 
     dialogRef.afterClosed().subscribe((result) => {
-      if (result) {
-        result.id ? this.updateInstrument(result) : this.createInstrument(result);
-      }
+      if (!result) return;
+      const { category_id, ...fields } = result;
+      this.saveInstrument({ ...fields, category_id: category_id === '' ? null : category_id }, id);
     });
   }
 
-  private updateInstrument(instrument: Instrument): void {
-    this.instrumentService.update(instrument.id!, instrument).subscribe({
+  private saveInstrument(instrument: Instrument, id?: number): void {
+    const save = id == null ? this.instrumentService.create(instrument) : this.instrumentService.update(id, instrument);
+    save.subscribe({
       next: (response: ApiResponse<Instrument>) => {
-        const updated = response.response;
-        const index = this.instruments.findIndex((i) => i.id === updated.id);
-        if (index !== -1) {
-          this.instruments[index] = updated;
-          this.instruments = [...this.instruments];
-        }
-        this.toastService.showToast(response, environment.toastType.Success, {});
+        this.instruments = id == null
+          ? [response.response, ...this.instruments]
+          : this.instruments.map(item => item.id === id ? response.response : item);
+        this.toastService.showToast(response, 'success');
         this.cdr.detectChanges();
       },
       error: (err) => {
-        this.toastService.showToast(err.error as ApiResponse<string>, environment.toastType.Error, {});
+        this.toastService.showError(err);
       },
     });
   }
 
-  private createInstrument(instrument: Instrument): void {
-    this.instrumentService.create(instrument).subscribe({
-      next: (response: ApiResponse<Instrument>) => {
-        this.instruments.push(response.response);
-        this.instruments = [...this.instruments];
-        this.toastService.showToast(response, environment.toastType.Success, {});
-        this.cdr.detectChanges();
-      },
-      error: (err) => {
-        this.toastService.showToast(err.error as ApiResponse<string>, environment.toastType.Error, {});
-      },
-    });
-  }
-
-  applyFilter(event: Event) {
-    this.filterValue = (event.target as HTMLInputElement).value.trim().toLowerCase();
-  }
 }

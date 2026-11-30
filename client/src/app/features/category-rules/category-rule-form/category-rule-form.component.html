@@ -1,97 +1,97 @@
 <h2 mat-dialog-title>
-  {{ mode === 'create' ? 'Create New Rule' : 'Edit Rule' }}
+  {{ (mode === 'create' ? 'dialogs.new_rule' : 'dialogs.edit_rule') | translate }}
 </h2>
 
 <mat-dialog-content>
   <form [formGroup]="form">
     <!-- Name Field -->
     <mat-form-field appearance="outline" class="w-100">
-      <mat-label>Rule Name</mat-label>
-      <input matInput formControlName="name" placeholder="e.g., Grocery Stores" />
+      <mat-label>{{ 'rule_form.name' | translate }}</mat-label>
+      <input matInput formControlName="name" [placeholder]="'rule_form.example_name' | translate" />
       <mat-error *ngIf="getErrorMessage('name')">
-        {{ getErrorMessage('name') }}
+        {{ getErrorMessage('name') | translate }}
       </mat-error>
     </mat-form-field>
 
     <!-- Type Field -->
     <mat-form-field appearance="outline" class="w-100">
-      <mat-label>Transaction Type</mat-label>
+      <mat-label>{{ 'rule_form.transaction_type' | translate }}</mat-label>
       <mat-select formControlName="type">
         <mat-option *ngFor="let type of transactionTypes" [value]="type.value">
-          {{ type.label }}
+          {{ type.label | translate }}
         </mat-option>
       </mat-select>
       <mat-error *ngIf="getErrorMessage('type')">
-        {{ getErrorMessage('type') }}
+        {{ getErrorMessage('type') | translate }}
       </mat-error>
     </mat-form-field>
 
     <!-- Pattern Field -->
     <mat-form-field appearance="outline" class="w-100">
-      <mat-label>Regex Pattern</mat-label>
+      <mat-label>{{ 'rule_form.regex' | translate }}</mat-label>
       <input
         matInput
         formControlName="pattern"
-        placeholder="e.g., (carrefour|mercadona|lidl|dia)"
+        [placeholder]="'rule_form.regex_example' | translate"
         (change)="onPatternChange()"
       />
-      <mat-hint *ngIf="patternHint">{{ patternHint }}</mat-hint>
+      <mat-hint *ngIf="patternHint">{{ patternHint | translate: { pattern: form.get('pattern')?.value } }}</mat-hint>
       <mat-error *ngIf="getErrorMessage('pattern')">
-        {{ getErrorMessage('pattern') }}
+        {{ getErrorMessage('pattern') | translate }}
       </mat-error>
     </mat-form-field>
 
     <!-- Test Pattern Section -->
     <div class="test-pattern-section">
-      <h3>Test Pattern</h3>
+      <h3>{{ 'rule_form.test' | translate }}</h3>
       <mat-form-field appearance="outline" class="w-100">
-        <mat-label>Sample Description</mat-label>
+        <mat-label>{{ 'rule_form.sample' | translate }}</mat-label>
         <input
           matInput
           [(ngModel)]="testDescription"
           [ngModelOptions]="{ standalone: true }"
-          placeholder="Enter text to test regex against"
+          [placeholder]="'rule_form.sample_placeholder' | translate"
         />
       </mat-form-field>
 
       <button type="button" mat-stroked-button (click)="testPattern()" class="test-btn">
         <mat-icon>check</mat-icon>
-        Test Pattern
+        {{ 'rule_form.test' | translate }}
       </button>
 
       <div *ngIf="testResult !== null" class="test-result">
         <mat-icon [ngClass]="testResult ? 'match-icon' : 'no-match-icon'">
           {{ testResult ? 'check_circle' : 'cancel' }}
         </mat-icon>
-        <span>{{ testResult ? 'Pattern matches!' : 'Pattern does not match' }}</span>
+        <span>{{ (testResult ? 'rule_form.matches' : 'rule_form.no_match') | translate }}</span>
       </div>
     </div>
 
     <!-- Category ID Field -->
     <mat-form-field appearance="outline" class="w-100">
-      <mat-label>Category ID</mat-label>
-      <input matInput type="number" formControlName="category_id" placeholder="Enter category ID" />
+      <mat-label>{{ 'rule_form.category_id' | translate }}</mat-label>
+      <input matInput type="number" formControlName="category_id" [placeholder]="'rule_form.category_placeholder' | translate" />
       <mat-error *ngIf="getErrorMessage('category_id')">
-        {{ getErrorMessage('category_id') }}
+        {{ getErrorMessage('category_id') | translate }}
       </mat-error>
     </mat-form-field>
 
     <!-- Priority Field -->
     <mat-form-field appearance="outline" class="w-100">
-      <mat-label>Priority</mat-label>
-      <input matInput type="number" formControlName="priority" placeholder="Higher value = applied first" />
-      <mat-hint>Higher priority rules are applied first (typical: 1-100)</mat-hint>
+      <mat-label>{{ 'rule_form.priority' | translate }}</mat-label>
+      <input matInput type="number" formControlName="priority" [placeholder]="'rule_form.priority_placeholder' | translate" />
+      <mat-hint>{{ 'rule_form.priority_hint' | translate }}</mat-hint>
       <mat-error *ngIf="getErrorMessage('priority')">
-        {{ getErrorMessage('priority') }}
+        {{ getErrorMessage('priority') | translate }}
       </mat-error>
     </mat-form-field>
 
     <!-- Active Toggle -->
     <div class="active-toggle">
       <mat-checkbox formControlName="is_active">
-        <span>Rule is Active</span>
+        <span>{{ 'rule_form.active' | translate }}</span>
       </mat-checkbox>
-      <mat-icon matTooltip="Active rules are applied during transaction categorization">
+      <mat-icon [matTooltip]="'rule_form.active_hint' | translate">
         info
       </mat-icon>
     </div>
@@ -99,8 +99,8 @@
 </mat-dialog-content>
 
 <mat-dialog-actions align="end">
-  <button mat-button (click)="onCancel()">Cancel</button>
+  <button mat-button (click)="onCancel()">{{ 'common.cancel' | translate }}</button>
   <button mat-raised-button color="primary" (click)="onSubmit()" [disabled]="!form.valid">
-    {{ mode === 'create' ? 'Create' : 'Update' }}
+    {{ (mode === 'create' ? 'common.create' : 'common.save') | translate }}
   </button>
 </mat-dialog-actions>

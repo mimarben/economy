@@ -8,7 +8,7 @@ from utils.i18n import _
 from schemas.investments.instrument_schema import InstrumentBase, InstrumentCreate, InstrumentUpdate
 from schemas.core.export_schema import export_schema
 
-from services.investments.instrument_service import InstrumentService
+from services.investments.instrument_service import InstrumentInUseError, InstrumentService
 from db.database import get_db
 from services.core.response_service import Response
 from services.auth.auth_dependencies import get_current_user_id
@@ -112,6 +112,8 @@ def delete(id: int, db: Session = Depends(get_db)):
         if not success:
             return Response.error(_("INSTRUMENT_NOT_FOUND"), _("NONE"), 404, name)
         return Response.ok_message(_("INSTRUMENT_DELETED"), 204, name)
+    except InstrumentInUseError as error:
+        return Response.error(_("INSTRUMENT_IN_USE"), str(error), 409, name)
     except Exception as e:
         return Response.error(_("DATABASE_ERROR"), str(e), 500, name)
 

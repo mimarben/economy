@@ -1,9 +1,9 @@
 """Service for InvestmentComposition: business rules and versioning.
 
-A composition belongs to an INVESTMENT (the product held in the portfolio);
-its components are market instruments and never become portfolio positions
-by themselves. Weight changes close the previous version (valid_to) and
-insert a new one, so composition history is never lost.
+A composition belongs to an INSTRUMENT (the product: a managed portfolio or
+a fund of funds); its components are market instruments and never become
+portfolio positions by themselves. Weight changes close the previous version
+(valid_to) and insert a new one, so composition history is never lost.
 """
 from datetime import timedelta
 from datetime import date as DateType
@@ -16,7 +16,6 @@ from sqlalchemy.orm import Session
 from models import InvestmentComposition
 from repositories.investments.investment_composition_repository import InvestmentCompositionRepository
 from repositories.investments.instrument_repository import InstrumentRepository
-from repositories.investments.investment_repository import InvestmentRepository
 from schemas.investments.investment_composition_schema import (
     CompositionSummary,
     CompositionUpsertRequest,
@@ -31,8 +30,6 @@ logger = setup_logger("investment_composition_service")
 
 # A composition marked complete must add up to 100% within this tolerance
 WEIGHT_TOLERANCE = Decimal("0.01")
-# Guard against pathological composition chains when resolving nested exposure
-MAX_NESTING_DEPTH = 5
 
 
 class InvestmentCompositionService(BaseService[
@@ -47,44 +44,45 @@ class InvestmentCompositionService(BaseService[
             repository=InvestmentCompositionRepository(db),
             read_schema=InvestmentCompositionRead,
         )
-        self.investment_repository = InvestmentRepository(db)
         self.instrument_repository = InstrumentRepository(db)
 
     # ======================
     # WHOLE-COMPOSITION OPERATIONS
     # ======================
 
-    def get_current(self, parent_investment_id: int) -> List[InvestmentCompositionRead]:
-        """Current (still valid) composition of an investment."""
-        objs = self.repository.get_current_by_parent(parent_investment_id)
+    def get_current(self, instrument_id: int) -> List[InvestmentCompositionRead]:
+        """Current (still valid) composition of an instrument."""
+        self._require_instrument(instrument_id)
+        objs = self.repository.get_current_by_instrument(instrument_id)
         return [self.read_schema.model_validate(o) for o in objs]
 
-    def get_history(self, parent_investment_id: int) -> List[InvestmentCompositionRead]:
-        """All composition versions of an investment."""
-        objs = self.repository.get_history_by_parent(parent_investment_id)
+    def get_history(self, instrument_id: int) -> List[InvestmentCompositionRead]:
+        """All composition versions of an instrument."""
+        self._require_instrument(instrument_id)
+        objs = self.repository.get_history_by_instrument(instrument_id)
         return [self.read_schema.model_validate(o) for o in objs]
 
     def upsert_composition(
-        self, parent_investment_id: int, payload: CompositionUpsertRequest
+        self, instrument_id: int, payload: CompositionUpsertRequest
     ) -> CompositionSummary:
-        """Replace the current composition of an investment.
+        """Replace the current composition of an instrument.
 
         Business rules:
-        - the investment must exist;
-        - every component instrument must exist;
+        - the instrument must exist;
+        - every component instrument must exist and differ from the parent;
         - weights are (0, 100] and the total cannot exceed 100;
         - a component instrument cannot appear twice in one version;
         - unless allow_incomplete, the total must add up to 100 (+- tolerance);
         - the previous version is closed (valid_to = valid_from - 1 day) and
           the new one inserted in the SAME transaction.
         """
-        investment = self.investment_repository.get_by_id(parent_investment_id)
-        if investment is None:
-            raise ValueError("INVESTMENT_NOT_FOUND")
+        self._require_instrument(instrument_id)
 
         instrument_ids = [item.component_instrument_id for item in payload.items]
         if len(instrument_ids) != len(set(instrument_ids)):
             raise ValueError("DUPLICATED_COMPONENT")
+        if instrument_id in instrument_ids:
+            raise ValueError("COMPONENT_IS_PARENT")
 
         missing = self.instrument_repository.find_missing_ids(instrument_ids)
         if missing:
@@ -100,7 +98,7 @@ class InvestmentCompositionService(BaseService[
         if not payload.allow_incomplete and abs(total - Decimal("100")) > WEIGHT_TOLERANCE:
             raise ValueError("TOTAL_MUST_BE_100")
 
-        current = self.repository.get_current_by_parent(parent_investment_id)
+        current = self.repository.get_current_by_instrument(instrument_id)
         if current:
             earliest_current = min(row.valid_from for row in current)
             if payload.valid_from < earliest_current:
@@ -124,7 +122,7 @@ class InvestmentCompositionService(BaseService[
                             rows.append(existing)
                         else:
                             row = InvestmentComposition(
-                                parent_investment_id=parent_investment_id,
+                                instrument_id=instrument_id,
                                 component_instrument_id=item.component_instrument_id,
                                 weight=item.weight,
                                 valid_from=payload.valid_from,
@@ -133,18 +131,18 @@ class InvestmentCompositionService(BaseService[
                             )
                             self.repository.create(row)
                             rows.append(row)
-                    for existing in current:
-                        if existing.component_instrument_id not in target_ids:
-                            self.repository.delete(existing.id)
-                    self.db.flush()
+                        for existing in current:
+                            if existing.component_instrument_id not in target_ids:
+                                self.repository.delete(existing.id)
+                        self.db.flush()
                 else:
                     previous_valid_to = payload.valid_from - timedelta(days=1)
                     closed = self.repository.close_current_versions(
-                        parent_investment_id, previous_valid_to
+                        instrument_id, previous_valid_to
                     )
                     rows = [
                         InvestmentComposition(
-                            parent_investment_id=parent_investment_id,
+                            instrument_id=instrument_id,
                             component_instrument_id=item.component_instrument_id,
                             weight=item.weight,
                             valid_from=payload.valid_from,
@@ -158,23 +156,23 @@ class InvestmentCompositionService(BaseService[
             self.db.commit()
         except IntegrityError as error:
             self.db.rollback()
-            logger.warning("Composition upsert failed for investment %s: %s", parent_investment_id, error)
+            logger.warning("Composition upsert failed for instrument %s: %s", instrument_id, error)
             raise ValueError("COMPOSITION_CONFLICT")
 
         logger.info(
-            "Composition of investment %s replaced (%d components, %d versions closed)",
-            parent_investment_id, len(rows), closed,
+            "Composition of instrument %s replaced (%d components, %d versions closed)",
+            instrument_id, len(rows), closed,
         )
         return CompositionSummary(
-            parent_investment_id=parent_investment_id,
+            instrument_id=instrument_id,
             total_weight=total,
             is_complete=abs(total - Decimal("100")) <= WEIGHT_TOLERANCE,
             components=len(rows),
         )
 
-    def delete_current(self, parent_investment_id: int) -> bool:
-        """Soft-delete the current composition version of an investment."""
-        current = self.repository.get_current_by_parent(parent_investment_id)
+    def delete_current(self, instrument_id: int) -> bool:
+        """Soft-delete the current composition version of an instrument."""
+        current = self.repository.get_current_by_instrument(instrument_id)
         if not current:
             return False
         with self.db.begin_nested():
@@ -184,8 +182,12 @@ class InvestmentCompositionService(BaseService[
         return True
 
     # ======================
-    # VALIDATION HELPERS (frontend mirrors these; backend is authoritative)
+    # VALIDATION HELPERS
     # ======================
+
+    def _require_instrument(self, instrument_id: int) -> None:
+        if self.instrument_repository.get_by_id(instrument_id) is None:
+            raise ValueError("INSTRUMENT_NOT_FOUND")
 
     @staticmethod
     def validate_draft(weights: List[Decimal]) -> dict:

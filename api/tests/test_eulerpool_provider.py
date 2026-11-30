@@ -8,9 +8,12 @@ Tests verify:
 - Stale quote handling
 - API key masking in logs
 """
+from datetime import date, datetime
 from decimal import Decimal
 from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError
+
+import pytest
 
 from services.investments.eulerpool_market_provider import (
     EulerpoolMarketProvider,
@@ -18,6 +21,24 @@ from services.investments.eulerpool_market_provider import (
     _mask_isin,
     _to_decimal,
 )
+
+
+def test_history_uses_verified_listing_and_normalizes_timestamp():
+    provider = EulerpoolMarketProvider()
+    start, end = date(2026, 3, 1), date(2026, 3, 3)
+    profile = {"isin": "IE00B4L5Y983", "ticker": "SWDA.DE", "name": "ETF", "currency": "EUR"}
+    series = {"quotes": [{"timestamp": "2026-03-02T00:30:00.123+02:00", "close": "124.43"}]}
+    with patch.object(provider, "_get_json", side_effect=[profile, series]) as request:
+        points = provider.fetch_history(profile["isin"], start, end, "ETF", "SWDA", "XETR")
+    assert points is not None
+    assert [(point.quoted_at, point.price, point.currency) for point in points] == [
+        (datetime(2026, 3, 1, 22, 30, 0, 123000), Decimal("124.43"), "EUR"),
+    ]
+    assert "/etf/profile/SWDA.DE" in request.call_args_list[0].args[0]
+    assert "/etf/quotes/SWDA.DE?" in request.call_args_list[1].args[0]
+    with patch.object(provider, "_get_json", return_value={**profile, "ticker": "SWDA.L"}) as request:
+        assert provider.fetch_history(profile["isin"], start, end, "ETF", "SWDA", "XETR") is None
+    assert request.call_count == 1
 
 
 class TestFetchQuote:
@@ -53,6 +74,7 @@ class TestFetchQuote:
         assert quote.last_price == Decimal("124.43")
         assert quote.previous_close == Decimal("124.20")
         assert quote.source == "eulerpool"
+
 
     def test_fetch_etf_quote_success(self):
         """Successfully fetch quote for ETF."""
@@ -192,6 +214,58 @@ class TestFetchQuote:
         assert len(calls) == 2  # equity + ETF
         assert "equity" in calls[0]
         assert "etf" in calls[1]
+
+    def test_ticker_quotes_the_chosen_listing_after_verifying_isin(self):
+        provider = EulerpoolMarketProvider()
+        calls = []
+        series = [[1732000000000, 318.0], [1732086400000, 319.12]]
+
+        def tracking_get_json(url):
+            calls.append(url)
+            if "/profile/" in url:
+                return {"name": "Gold ETC", "isin": "IE00B579F325", "ticker": "8PSG", "currency": "EUR"}
+            return series
+
+        provider._get_json = tracking_get_json
+
+        quote = provider.fetch_quote("IE00B579F325", asset_class="ETF", ticker="8psg.de", exchange="xetr")
+
+        assert quote is not None
+        assert quote.symbol == "8PSG.DE"
+        assert quote.last_price == Decimal("319.12")
+        assert quote.previous_close == Decimal("318.0")
+        assert quote.currency == "EUR"
+        assert len(calls) == 2
+        assert calls[0].endswith("/etf/profile/8PSG.DE")
+        assert "/etf/quotes/8PSG.DE?" in calls[1]
+
+    @pytest.mark.parametrize("profile", [
+        {"isin": "IE00B4L5Y983", "ticker": "8PSG.DE"},
+        {"isin": "IE00B579F325", "ticker": "8PSG.L"},
+        {"ticker": "8PSG.DE"},
+    ])
+    def test_ticker_rejects_an_unverified_listing_for_the_isin(self, profile):
+        provider = EulerpoolMarketProvider()
+        calls = []
+        provider._get_json = lambda url: calls.append(url) or {"name": "Gold ETC", **profile}
+
+        assert provider.fetch_quote("IE00B579F325", asset_class="ETF", ticker="8PSG", exchange="XETR") is None
+        assert len(calls) == 1
+        assert calls[0].endswith("/etf/profile/8PSG.DE")
+
+    def test_ticker_without_a_known_market_never_guesses_another_listing(self):
+        provider = EulerpoolMarketProvider()
+        provider._get_json = lambda url: [[1732000000000, 261.93]]
+
+        assert provider.fetch_quote("IE00B579F325", asset_class="ETF", ticker="8PSG", exchange="XXXX") is None
+
+    def test_ticker_with_no_quote_gives_up_instead_of_falling_back_to_the_isin(self):
+        provider = EulerpoolMarketProvider()
+        calls = []
+        provider._get_json = lambda url: calls.append(url) or {}
+
+        assert provider.fetch_quote("IE00B579F325", asset_class="ETF", ticker="8PSG", exchange="XETR") is None
+        assert all("8PSG.DE" in url for url in calls), "the ISIN must not be quoted instead"
 
 
 class TestSearchInstruments:

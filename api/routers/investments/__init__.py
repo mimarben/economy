@@ -6,6 +6,7 @@ from .market_quote_router import router as market_quote_router, name as market_q
 # New routers for Increment 2
 from .instrument_router import router as instrument_router, name as instrument_name
 from .investment_composition_router import router as investment_composition_router, name as investment_composition_name
+from .position_router import router as position_router, name as position_name
 
 __all__ = [
     # Existing
@@ -16,4 +17,6 @@ __all__ = [
     # New for Increment 2
     'instrument_router', 'instrument_name',
     'investment_composition_router', 'investment_composition_name',
+    # Positions
+    'position_router', 'position_name',
 ]

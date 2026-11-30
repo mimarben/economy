@@ -34,7 +34,7 @@ export class ExpensesCategoriesComponent implements OnInit {
     this.metaService.getMeta('expense-category').subscribe(meta => {
       this.formFields = meta.fields;
       this.columns = [
-        { key: 'id', label: 'Id', sortable: true },
+        { key: 'id', label: 'labels.id', sortable: true },
         ...this.formFactory.getTableColumnsFromMetadata(meta.fields)
       ];
       this.loadExpensesCategories();
@@ -61,7 +61,7 @@ export class ExpensesCategoriesComponent implements OnInit {
             this.isLoading = false;
           },
           error: (err: any) => {
-            this.errorMessage = 'Error loading accounts';
+            this.errorMessage = 'crud.load_accounts';
             this.isLoading = false;
           },
         });
@@ -78,7 +78,7 @@ export class ExpensesCategoriesComponent implements OnInit {
     openDialog(data?: ExpenseCategory): void {
       const dialogRef = this.dialog.open(GenericDialogComponent, {
         data: {
-          title: data ? 'Edit Expense Category' : 'New Expense Category',
+          title: data ? 'dialogs.edit_expense_category' : 'dialogs.new_expense_category',
           fields: this.formFields,
           initialData: data || {},
         },
@@ -111,11 +111,7 @@ export class ExpensesCategoriesComponent implements OnInit {
             error: (error: any) => {
               console.error('Error updating expense categories:', error.error);
               this.isLoading = false;
-              this.toastService.showToast(
-                error.error as ApiResponse<string>,
-                environment.toastType.Error,
-                {}
-              );
+              this.toastService.showError(error);
             },
           });
         }
@@ -136,12 +132,8 @@ export class ExpensesCategoriesComponent implements OnInit {
         error: (error: any) => {
           console.error('Error creating expense category:', error.error);
           this.isLoading = false;
-          this.errorMessage = 'Failed to create expense category.';
-          this.toastService.showToast(
-            error.error as ApiResponse<string>,
-            environment.toastType.Error,
-            {}
-          );
+          this.errorMessage = 'crud.create_expense_category';
+          this.toastService.showError(error);
         },
       });
     }

@@ -1,6 +1,7 @@
 import { Component, EventEmitter, Input, Output} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
+import { TranslateModule } from '@ngx-translate/core';
 import { MATERIAL_IMPORTS } from '@app/utils/material.imports';
 import { AuthService } from '@auth_services/auth.service';
 
@@ -18,101 +19,101 @@ interface MenuSection {
 }
 
 const TOP_LINKS: MenuLink[] = [
-  { label: 'Home',    route: '/',            icon: 'home',   exact: true },
-  { label: 'Profile', route: '/profile',     icon: 'person' }
+  { label: 'home.title',    route: '/',            icon: 'home',   exact: true },
+  { label: 'profile.title', route: '/profile',     icon: 'person' }
 ];
 
 // User management section, rendered only for administrators.
 const ADMIN_SECTIONS: MenuSection[] = [
   {
-    title: 'Administration',
+    title: 'menu.administration',
     icon: 'admin_panel_settings',
     links: [
-      { label: 'Users', route: '/users' }
+      { label: 'menu.users', route: '/users' }
     ]
   }
 ];
 
 const SECTIONS: MenuSection[] = [
   {
-    title: 'Import',
+    title: 'menu.import',
     icon: 'upload',
     links: [
-      { label: 'Excel Import', route: '/excel_import' },
-      { label: 'Import Origins', route: '/import_origins' },
-      { label: 'Import Profiles', route: '/import_profiles' }
+      { label: 'excel_import.title', route: '/excel_import' },
+      { label: 'import_origins.title', route: '/import_origins' },
+      { label: 'import_profiles.title', route: '/import_profiles' }
     ]
   },
   {
-    title: 'Expenses',
+    title: 'expenses.title',
     icon: 'credit_card',
     links: [
-      { label: 'Expenses',          route: '/expenses' },
-      { label: 'Expenses Category', route: '/expenses_categories' },
-      { label: 'Sources',           route: '/sources' }
+      { label: 'expenses.title',          route: '/expenses' },
+      { label: 'expenses_categories.title', route: '/expenses_categories' },
+      { label: 'sources.title',           route: '/sources' }
     ]
   },
   {
-    title: 'Incomes',
+    title: 'incomes.title',
     icon: 'attach_money',
     links: [
-      { label: 'Incomes',          route: '/incomes' },
-      { label: 'Incomes Category', route: '/incomes_categories' },
-      { label: 'Sources',          route: '/sources' }
+      { label: 'incomes.title',          route: '/incomes' },
+      { label: 'incomes_categories.title', route: '/incomes_categories' },
+      { label: 'sources.title',          route: '/sources' }
     ]
   },
   {
-    title: 'Investments',
+    title: 'investments.title',
     icon: 'finance_mode',
     links: [
-      { label: 'Investments',          route: '/investments' },
-      { label: 'Investments Category', route: '/investments_categories' },
-      { label: 'Investments Log',      route: '/investments_log' },
-      { label: 'Investments Dashboard', route: '/investments_dashboard' },
-      { label: 'Instruments',           route: '/instruments' },
-      { label: 'Investment Compositions', route: '/investment_compositions' }
+      { label: 'investments.title',          route: '/investments' },
+      { label: 'investments_categories.title', route: '/investments_categories' },
+      { label: 'investments_log.title',      route: '/investments_log' },
+      { label: 'investments_dashboard.title', route: '/investments_dashboard' },
+      { label: 'instruments.title',           route: '/instruments' },
+      { label: 'investment_compositions.title', route: '/investment_compositions' }
     ]
   },
   {
-    title: 'Savings',
+    title: 'savings.title',
     icon: 'savings',
     links: [
-      { label: 'Savings',     route: '/savings' },
-      { label: 'Savings Log', route: '/savings_log' },
-      { label: 'Sources',     route: '/sources' }
+      { label: 'savings.title',     route: '/savings' },
+      { label: 'savings_log.title', route: '/savings_log' },
+      { label: 'sources.title',     route: '/sources' }
     ]
   },
   {
-    title: 'House Hold',
+    title: 'households.title',
     icon: 'location_away',
     links: [
-      { label: 'House Hold',        route: '/households' },
-      { label: 'HouseHold Members', route: '/household-members' }
+      { label: 'households.title',        route: '/households' },
+      { label: 'households_members.title', route: '/household-members' }
     ]
   },
   {
-    title: 'Banks',
+    title: 'banks.title',
     icon: 'account_balance',
     links: [
-      { label: 'Banks',    route: '/banks' },
-      { label: 'Accounts', route: '/accounts' },
-      { label: 'Cards',    route: '/cards' }
+      { label: 'banks.title',    route: '/banks' },
+      { label: 'accounts.title', route: '/accounts' },
+      { label: 'cards.title',    route: '/cards' }
     ]
   },
   {
-    title: 'Analytics',
+    title: 'menu.analytics',
     icon: 'bar_chart',
     links: [
-      { label: 'Charts',            route: '/charts' },
-      { label: 'Financial Summary', route: '/financial_summary' }
+      { label: 'charts.title',            route: '/charts' },
+      { label: 'summary.title', route: '/financial_summary' }
     ]
   },
   {
-    title: 'Rules',
+    title: 'menu.rules',
     icon: 'rule',
     links: [
-      { label: 'Category Rules', route: '/category_rules' },
-      { label: 'Source Rules',   route: '/source_rules' }
+      { label: 'category_rules.title', route: '/category_rules' },
+      { label: 'source_rules.title',   route: '/source_rules' }
     ]
   }
 ];
@@ -122,7 +123,7 @@ const BOTTOM_LINKS: MenuLink[] = [];
 @Component({
   selector: 'app-side-menu',
   standalone: true,
-  imports: [CommonModule, RouterModule, ...MATERIAL_IMPORTS],
+  imports: [CommonModule, RouterModule, TranslateModule, ...MATERIAL_IMPORTS],
   templateUrl: './side-menu.component.html',
   styleUrls: ['./side-menu.component.scss']
 })

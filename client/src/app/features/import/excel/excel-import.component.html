@@ -1,16 +1,16 @@
 <mat-form-field style="margin-left: 16px; width: 240px;">
-  <mat-label>Origen importación</mat-label>
+  <mat-label>{{ 'excel_import.origin' | translate }}</mat-label>
   <mat-select [value]="selectedOrigin?.id" (selectionChange)="onOriginSelected($event.value)">
-    <mat-option [value]="null">Seleccionar origen</mat-option>
+    <mat-option [value]="null">{{ 'excel_import.select_origin' | translate }}</mat-option>
     @for (origin of importOrigins; track origin.id) {
       <mat-option [value]="origin.id">{{ origin.name }}</mat-option>
     }
   </mat-select>
 </mat-form-field>
 <mat-form-field style="margin-left: 16px; width: 280px;">
-  <mat-label>Perfil importación</mat-label>
+  <mat-label>{{ 'excel_import.profile' | translate }}</mat-label>
   <mat-select [value]="selectedProfile?.id" [disabled]="!selectedOrigin" (selectionChange)="onProfileSelected($event.value)">
-    <mat-option [value]="null">Seleccionar perfil</mat-option>
+    <mat-option [value]="null">{{ 'excel_import.select_profile' | translate }}</mat-option>
     @for (profile of filteredProfiles; track profile.id) {
       <mat-option [value]="profile.id">{{ profile.name }}</mat-option>
     }
@@ -19,9 +19,9 @@
 
 @if (cards.length > 0) {
 <mat-form-field style="margin-left: 16px; width: 200px;">
-  <mat-label>Tarjeta (opcional)</mat-label>
+  <mat-label>{{ 'excel_import.card_optional' | translate }}</mat-label>
   <mat-select [value]="selectedCard" (selectionChange)="onCardSelected($event.value)">
-    <mat-option [value]="null">Cuenta (sin tarjeta)</mat-option>
+    <mat-option [value]="null">{{ 'excel_import.account_no_card' | translate }}</mat-option>
     @for (c of cards; track c.id) {
       <mat-option [value]="c">{{ c.name }}</mat-option>
     }
@@ -43,7 +43,7 @@
 <mat-form-field style="margin-left: 16px; width: 240px;">
   <mat-label>{{"ACCOUNT.ACCOUNTS"|translate}}</mat-label>
   <mat-select required [value]="selectedAccount?.id" (selectionChange)="onAccountSelected($event.value)">
-    <mat-option [value]="null">Seleccionar cuenta</mat-option>
+    <mat-option [value]="null">{{ 'excel_import.select_account' | translate }}</mat-option>
     @for (account of filteredAccounts; track account.id) {
       <mat-option [value]="account.id">{{ account.name }}</mat-option>
     }
@@ -53,7 +53,7 @@
 
 @if (users.length > 0) {
 <mat-form-field style="margin-left: 16px; width: 200px;">
-  <mat-label>Usuario</mat-label>
+  <mat-label>{{ 'labels.user' | translate }}</mat-label>
   <mat-select [value]="selectedUserId" (selectionChange)="onUserSelected($event.value)">
     @for (u of users; track u.id) {
       <mat-option [value]="u.id">{{ u.name }} {{ u.surname1 }}</mat-option>
@@ -76,7 +76,7 @@
 @if (isClassifying) {
 <div style="display:flex; align-items:center; gap:12px; margin:24px 0">
   <mat-spinner diameter="32"></mat-spinner>
-  <span>Clasificando transacciones...</span>
+  <span>{{ 'excel_import.classifying' | translate }}</span>
 </div>
 }
 

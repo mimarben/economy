@@ -1,8 +1,8 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { TranslateService } from '@ngx-translate/core';
+import { inject, Component, OnInit, ChangeDetectorRef } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { ImportOriginBase as ImportOrigin } from '@app/models/import/import-originBase';
 import { GenericTableComponent, TableColumn } from '@shared/generic-table/generic-table.component';
-import { ApiResponse } from '@app/models/core/APIResponse';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
 import { FormFactoryService } from '@app/core/factories/form-factory.service';
 import {
@@ -23,6 +23,8 @@ import { forkJoin } from 'rxjs';
   styleUrls: ['./import-origins.component.scss'],
 })
 export class ImportOriginsComponent implements OnInit {
+  private readonly translate = inject(TranslateService);
+
   origins: ImportOrigin[] = [];
   filterValue = '';
   isLoading = false;
@@ -31,10 +33,10 @@ export class ImportOriginsComponent implements OnInit {
   isFormValid = false;
 
   columns: TableColumn<ImportOrigin>[] = [
-    { key: 'id', label: 'ID', sortable: true },
-    { key: 'code', label: 'Code', sortable: true },
-    { key: 'name', label: 'Name', sortable: true },
-    { key: 'active', label: 'Active', sortable: true, formatter: (v) => (v ? 'Yes' : 'No') },
+    { key: 'id', label: 'labels.id', sortable: true },
+    { key: 'code', label: 'labels.code', sortable: true },
+    { key: 'name', label: 'labels.name', sortable: true },
+    { key: 'active', label: 'labels.active', sortable: true, formatter: (v) => (v ? 'labels.yes' : 'labels.no') },
   ];
 
   constructor(
@@ -67,7 +69,7 @@ export class ImportOriginsComponent implements OnInit {
         this.isLoading = false;
       },
       error: (err: any) => {
-        this.errorMessage = 'Error loading data';
+        this.errorMessage = 'crud.load_data';
         this.isLoading = false;
       },
     });
@@ -84,7 +86,7 @@ export class ImportOriginsComponent implements OnInit {
   openDialog(data?: ImportOrigin): void {
     const dialogRef = this.dialog.open(GenericDialogComponent, {
       data: {
-        title: data ? 'Edit Origin' : 'New Origin',
+        title: data ? 'dialogs.edit_origin' : 'dialogs.new_origin',
         fields: this.formFields,
         initialData: data || {},
       },
@@ -112,7 +114,7 @@ export class ImportOriginsComponent implements OnInit {
         this.loadInitialData();
       },
       error: (error) => {
-        this.toastService.showToast(error.error as ApiResponse<string>, environment.toastType.Error);
+        this.toastService.showError(error);
       }
     });
   }
@@ -125,20 +127,20 @@ export class ImportOriginsComponent implements OnInit {
         this.loadInitialData();
       },
       error: (error) => {
-        this.toastService.showToast(error.error as ApiResponse<string>, environment.toastType.Error);
+        this.toastService.showError(error);
       }
     });
   }
 
   deleteOrigin(origin: ImportOrigin): void {
-    if (confirm('Are you sure you want to delete this origin?')) {
+    if (confirm(this.translate.instant('confirm.delete_origin'))) {
       this.importOriginsService.deleteOrigin(origin.id).subscribe({
         next: (response) => {
           this.toastService.showToast(response, environment.toastType.Success);
           this.loadInitialData();
         },
         error: (error) => {
-          this.toastService.showToast(error.error as ApiResponse<string>, environment.toastType.Error);
+          this.toastService.showError(error);
         }
       });
     }

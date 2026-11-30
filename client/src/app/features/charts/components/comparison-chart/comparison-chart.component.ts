@@ -1,4 +1,6 @@
-import { Component, Input, OnInit } from '@angular/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { Component, DestroyRef, Input, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { BaseChartDirective } from 'ng2-charts';
 import { ChartConfiguration } from 'chart.js';
@@ -10,10 +12,12 @@ import { ChartExportService } from '@app/services/export/chart-export.service';
   selector: 'app-comparison-chart',
   templateUrl: './comparison-chart.component.html',
   styleUrls: ['./comparison-chart.component.scss'],
-  imports: [CommonModule, ...MATERIAL_IMPORTS, BaseChartDirective],
+  imports: [TranslateModule, CommonModule, ...MATERIAL_IMPORTS, BaseChartDirective],
   standalone: true
 })
 export class ComparisonChartComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = inject(TranslateService);
   @Input() summary!: SummaryResponse;
 
   constructor(private exportSvc: ChartExportService) {}
@@ -35,7 +39,6 @@ export class ComparisonChartComponent implements OnInit {
       labels: [],
       datasets: [
         {
-          label: 'Income',
           data: [],
           borderColor: '#4CAF50',
           backgroundColor: 'rgba(76, 175, 80, 0.1)',
@@ -43,7 +46,6 @@ export class ComparisonChartComponent implements OnInit {
           fill: true,
         },
         {
-          label: 'Expense',
           data: [],
           borderColor: '#FF6384',
           backgroundColor: 'rgba(255, 99, 132, 0.1)',
@@ -51,7 +53,6 @@ export class ComparisonChartComponent implements OnInit {
           fill: true,
         },
         {
-          label: 'Net',
           data: [],
           borderColor: '#2196F3',
           backgroundColor: 'rgba(33, 150, 243, 0)',
@@ -96,7 +97,11 @@ export class ComparisonChartComponent implements OnInit {
   };
 
   ngOnInit(): void {
-    this.updateChart();
+    const keys = ['incomes.title', 'expenses.title', 'charts.net'];
+    this.translate.stream(keys).pipe(takeUntilDestroyed(this.destroyRef)).subscribe((labels) => {
+      this.chartConfig.data.datasets.forEach((dataset, index) => dataset.label = labels[keys[index]]);
+      this.updateChart();
+    });
   }
 
   private updateChart(): void {
@@ -104,7 +109,7 @@ export class ComparisonChartComponent implements OnInit {
 
     if (this.chartConfig.data.labels) {
       this.chartConfig.data.labels = timeData.map((item) =>
-        new Date(item.date).toLocaleDateString('en-US', {
+        new Date(item.date).toLocaleDateString(this.translate.getCurrentLang() || 'en', {
           month: 'short',
           day: 'numeric'
         })
@@ -121,6 +126,6 @@ export class ComparisonChartComponent implements OnInit {
     }
 
     // Trigger change detection
-    this.chartConfig = { ...this.chartConfig };
+    this.chartConfig = { ...this.chartConfig, data: { ...this.chartConfig.data } };
   }
 }

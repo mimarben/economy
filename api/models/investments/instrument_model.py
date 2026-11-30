@@ -43,11 +43,29 @@ class Instrument(TimestampMixin, Base):
     # ISIN of the product (funds are identified by ISIN). Nullable: managed
     # portfolios and pending components may have no ISIN yet.
     isin = Column(String(20), nullable=True)
+    # Listing used to quote the product (e.g. ticker '8PSG' on 'XETR'). Many
+    # products have several listings in different currencies; the ISIN alone
+    # does not tell the provider which one matches the user's broker.
+    ticker = Column(String(32), nullable=True)
+    exchange = Column(String(8), nullable=True)  # MIC code: XETR, XNAS, XLON...
+    quote_currency = Column(String(8), nullable=True)  # currency of that listing
     is_active = Column(Boolean, default=True, nullable=False)
 
     # Relationships
     category = relationship('InvestmentsCategory', back_populates='instruments')
-    component_of = relationship('InvestmentComposition', back_populates='component_instrument', cascade='all, delete-orphan')
+    # What this product is made of (only carteras / fund-of-funds have rows)
+    composition = relationship(
+        'InvestmentComposition',
+        back_populates='instrument',
+        foreign_keys='InvestmentComposition.instrument_id',
+        cascade='all, delete-orphan',
+    )
+    component_of = relationship(
+        'InvestmentComposition',
+        back_populates='component_instrument',
+        foreign_keys='InvestmentComposition.component_instrument_id',
+        cascade='all, delete-orphan',
+    )
     investments = relationship('Investment', back_populates='instrument')
     market_quotes = relationship('MarketQuote', back_populates='instrument')
     market_quote_history = relationship('MarketQuoteHistory', back_populates='instrument')

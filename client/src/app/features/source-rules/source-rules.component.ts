@@ -1,4 +1,5 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { TranslateService } from '@ngx-translate/core';
+import { inject, Component, OnInit, ChangeDetectorRef } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
 import { GenericTableComponent, TableColumn } from '@shared/generic-table/generic-table.component';
@@ -16,6 +17,8 @@ import { SourceService } from '@finance_services/source.service';
   styleUrls: ['./source-rules.component.scss'],
 })
 export class SourceRulesComponent implements OnInit {
+  private readonly translate = inject(TranslateService);
+
   rules: SourceRule[] = [];
   filterValue = '';
   isLoading = false;
@@ -43,9 +46,9 @@ export class SourceRulesComponent implements OnInit {
           const enriched = this.formFactory.enrichMetadataFields(meta.fields, {
             source_id: sourceOptions,
           });
-          this.formFields = [{ key: 'id', label: 'Id', type: 'number' }, ...enriched];
+          this.formFields = [{ key: 'id', label: 'labels.id', type: 'number' }, ...enriched];
           this.columns = [
-            { key: 'id', label: 'Id', sortable: true },
+            { key: 'id', label: 'labels.id', sortable: true },
             ...this.formFactory.getTableColumnsFromMetadata(enriched),
           ];
           this.loadRules();
@@ -63,7 +66,7 @@ export class SourceRulesComponent implements OnInit {
         this.isLoading = false;
       },
       error: (err: unknown) => {
-        this.errorMessage = 'Failed to load rules.';
+        this.errorMessage = 'crud.load_rules';
         console.error('Error loading rules:', err);
         this.isLoading = false;
       },
@@ -79,14 +82,14 @@ export class SourceRulesComponent implements OnInit {
   }
 
   deleteRule(rule: SourceRule): void {
-    if (!rule.id || !confirm(`Delete rule "${rule.name}"?`)) return;
+    if (!rule.id || !confirm(this.translate.instant('confirm.delete_rule', { name: rule.name }))) return;
     this.sourceRuleService.deleteRule(rule.id).subscribe({
       next: () => {
         this.rules = this.rules.filter((r) => r.id !== rule.id);
         this.cdr.detectChanges();
       },
       error: (err) => {
-        this.errorMessage = 'Failed to delete rule.';
+        this.errorMessage = 'crud.delete_rule';
         console.error('Error deleting rule:', err);
       },
     });
@@ -95,7 +98,7 @@ export class SourceRulesComponent implements OnInit {
   private openDialog(data?: SourceRule): void {
     const dialogRef = this.dialog.open(GenericDialogComponent, {
       data: {
-        title: data ? 'Edit Source Rule' : 'New Source Rule',
+        title: data ? 'dialogs.edit_source_rule' : 'dialogs.new_source_rule',
         fields: this.formFields,
         initialData: data || {},
       },
@@ -114,7 +117,7 @@ export class SourceRulesComponent implements OnInit {
         this.cdr.detectChanges();
       },
       error: (err) => {
-        this.errorMessage = 'Failed to create rule.';
+        this.errorMessage = 'crud.create_rule';
         console.error('Error creating rule:', err);
       },
     });
@@ -131,7 +134,7 @@ export class SourceRulesComponent implements OnInit {
         this.cdr.detectChanges();
       },
       error: (err) => {
-        this.errorMessage = 'Failed to update rule.';
+        this.errorMessage = 'crud.update_rule';
         console.error('Error updating rule:', err);
       },
     });

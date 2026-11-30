@@ -21,7 +21,7 @@ def test_error_response_keeps_code_and_hides_raw_details(language, expected):
         reset_locale(locale_token)
 
     body = json.loads(response.body)
-    assert body == {"response": "DATABASE_ERROR", "details": expected}
+    assert body == {"response": "DATABASE_ERROR", "details": expected, "message": "DATABASE_ERROR"}
 
 
 @pytest.mark.parametrize(
@@ -52,6 +52,26 @@ def test_validation_details_are_localized_without_framework_messages(language, e
     body = json.loads(response.body)
     assert body["response"] == "VALIDATION_ERROR"
     assert body["details"] == expected
+    assert body["message"] == "VALIDATION_ERROR"
+    assert body["validation"] == [{"field": "email", "message": "VALIDATION_REQUIRED"}]
+
+
+def test_error_message_prefers_specific_key_but_keeps_legacy_response():
+    response = Response.error("REGISTRATION_ERROR", "EMAIL_ALREADY_EXISTS", 409)
+
+    body = json.loads(response.body)
+    assert body["response"] == "REGISTRATION_ERROR"
+    assert body["message"] == "EMAIL_ALREADY_EXISTS"
+
+
+def test_success_message_keeps_data_and_204_remains_empty():
+    response = Response.ok_data({"id": 5}, _("USER_REGISTERED"), 201)
+    assert json.loads(response.body) == {
+        "response": {"id": 5},
+        "message": "USER_REGISTERED",
+        "details": str(_("USER_REGISTERED")),
+    }
+    assert Response.ok_message(_("USER_DELETED"), 204).body == b""
 
 
 def test_translated_message_uses_selected_locale():

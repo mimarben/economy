@@ -8,6 +8,7 @@ import { GenericTableComponent, TableColumn } from '@shared/generic-table/generi
 import {
   COMPOSITION_EDITOR_DIALOG_CONFIG,
   InvestmentCompositionEditorComponent,
+  InvestmentCompositionEditorData,
 } from '../investment-composition-editor/investment-composition-editor.component';
 
 @Component({
@@ -22,10 +23,10 @@ export class InvestmentCompositionsComponent implements OnInit {
   errorMessage = '';
   isLoading = false;
   columns: TableColumn<Investment>[] = [
-    { key: 'description', label: 'Inversión', sortable: true },
-    { key: 'date', label: 'Fecha', sortable: true },
-    { key: 'amount', label: 'Importe', sortable: true },
-    { key: 'currency', label: 'Divisa', sortable: true },
+    { key: 'description', label: 'enum.type.investment', sortable: true },
+    { key: 'date', label: 'labels.date', sortable: true },
+    { key: 'amount', label: 'labels.amount', sortable: true },
+    { key: 'currency', label: 'labels.currency', sortable: true },
   ];
 
   constructor(
@@ -47,21 +48,22 @@ export class InvestmentCompositionsComponent implements OnInit {
         this.cdr.detectChanges();
       },
       error: () => {
-        this.errorMessage = 'Error loading investment compositions';
+        this.errorMessage = 'crud.load_compositions';
         this.isLoading = false;
       },
     });
   }
 
   editComposition(investment: Investment): void {
-    if (!investment.id) return;
-    this.dialog.open(InvestmentCompositionEditorComponent, {
-      data: {
-        investmentId: investment.id,
-        investmentName: investment.description,
+    this.dialog.open<InvestmentCompositionEditorComponent, InvestmentCompositionEditorData>(
+      InvestmentCompositionEditorComponent, {
+        data: {
+          instrumentId: investment.instrument_id ?? null,
+          investmentName: investment.description,
+        },
+        ...COMPOSITION_EDITOR_DIALOG_CONFIG,
       },
-      ...COMPOSITION_EDITOR_DIALOG_CONFIG,
-    });
+    );
   }
 
   addComposition(): void {

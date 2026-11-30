@@ -13,19 +13,35 @@ class LogOriginEnum(str, enum.Enum):
 
 
 class InvestmentLog(TimestampMixin, Base):
+    """One movement or valuation of a position.
+
+    Per action the user enters:
+    - buy / sell: quantity, price_per_unit, optional fees
+      → invested_amount = quantity × price_per_unit ± fees (auto-calculated)
+      When the bank charges a different total, set invested_amount directly.
+    - transfer: quantity (positive = in, negative = out), optional price_per_unit
+    - deposit: invested_amount (contribution to a managed portfolio, no units)
+    - dividend / fee: invested_amount (no units)
+    - hold: current_value (bank valuation snapshot), optional quantity and price_per_unit
+
+    ``invested_amount`` is what the bank charged (buy) or paid (sell). When
+    omitted, the service calculates it from quantity, price and fees.
+    ``current_value`` is ONLY for the ``hold`` action (bank statement valuation).
+    """
+
     __tablename__ = "investments_logs"
     id = Column(Integer, primary_key=True, nullable=False, autoincrement=True)
     date = Column(Date, nullable=False)
-    current_value = Column(Numeric(12, 2), nullable=True)
-    price_per_unit = Column(Numeric(18, 8))
-    quantity = Column(Numeric(18, 8))
     action = Column(SQLEnum(ActionEnum), nullable=False)
-    note = Column(String)
-
-    # New columns for better tracking
+    quantity = Column(Numeric(18, 8), nullable=True)
+    price_per_unit = Column(Numeric(18, 8), nullable=True)
     fees = Column(Numeric(18, 10), nullable=True)  # commissions, fees
+    # Money the bank charged (buy) or paid (sell); auto-calculated when omitted
+    invested_amount = Column(Numeric(18, 8), nullable=True)
+    # Bank valuation — ONLY for the 'hold' action
+    current_value = Column(Numeric(18, 8), nullable=True)
     external_ref = Column(String(255), nullable=True)  # for reconciliation with bank statements
-    invested_amount = Column(Numeric(12, 2), nullable=True)  # money contributed (buy/deposit actions)
+    note = Column(String, nullable=True)
     origin = Column(
         SQLEnum(
             LogOriginEnum,
@@ -35,9 +51,6 @@ class InvestmentLog(TimestampMixin, Base):
         server_default="manual",
     )
     currency = Column(String(8), nullable=True)  # currency of the logged amounts
-
-    # Timestamps (heredados de TimestampMixin)
-    # created_at, updated_at, deleted_at
 
     # Foreign Keys
     investment_id = Column(Integer, ForeignKey('investments.id'), nullable=False, index=True)

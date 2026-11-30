@@ -9,12 +9,12 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from datetime import date as DateType, datetime
 from decimal import Decimal
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 
 @dataclass(frozen=True)
 class ProviderQuote:
-    """Quote returned by a provider for one ISIN."""
+    """Quote returned by a provider for one instrument."""
 
     isin: Optional[str]
     symbol: Optional[str]
@@ -26,6 +26,7 @@ class ProviderQuote:
     quoted_at: Optional[datetime] = None  # when the quote itself was valid (EOD/NAV time)
     price_type: Optional[str] = None  # EOD | DELAYED | REAL_TIME | NAV
     source: str = ""
+    is_daily_close: bool = False
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,7 @@ class HistoryPoint:
     quoted_at: datetime
     price: Decimal
     price_type: Optional[str] = None
+    currency: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -58,8 +60,40 @@ class SearchProvider(ABC):
     def search_instruments(self, query: str, limit: int = 10) -> List[InstrumentSearchResult]:
         """Search instruments by name, ticker, or ISIN.
 
-        Returns normalized results without exposing raw JSON to models.
+        Returns normalized results without exposing raw JSON to clients.
         """
+
+
+# Market (MIC code) -> suffix the quote providers append to a ticker to name
+# one listing (8PSG on XETR -> 8PSG.DE). NASDAQ needs no suffix.
+EXCHANGE_SUFFIXES: Dict[str, str] = {
+    "XETR": "DE", "XETRA": "DE", "XFRA": "F", "XSWX": "SW", "XVTX": "SW",
+    "XLON": "L", "XMIL": "MI", "XMAD": "MC", "XPAR": "PA", "XAMS": "AS",
+    "XBRU": "BR", "XLIS": "LS", "XSTO": "ST", "XHEL": "HE", "XCSE": "CO",
+    "XOSL": "OL", "XWBO": "VI", "XPRA": "PR", "XWAR": "WA", "XTKS": "T",
+    "XTSE": "TO", "XASX": "AX", "XKRX": "KS", "XHKG": "HK", "XSHG": "SS",
+    "XSHE": "SZ", "XNSE": "NS", "XBOM": "BO", "XNYS": "ARCX", "ARCX": "ARCX",
+    "XNAS": "",
+}
+
+
+def listing_symbol(ticker: Optional[str], exchange: Optional[str]) -> Optional[str]:
+    """Provider symbol of one listing: 'TICKER.SUFFIX' (or the bare ticker
+    when the market takes no suffix). None when it cannot be built."""
+    if not ticker:
+        return None
+    ticker = ticker.strip().upper()
+    if not ticker:
+        return None
+    if not exchange:
+        return ticker
+    suffix = EXCHANGE_SUFFIXES.get(exchange.strip().upper())
+    if suffix is None:
+        return None
+    _, dot, supplied_suffix = ticker.rpartition(".")
+    if dot and supplied_suffix in EXCHANGE_SUFFIXES.values():
+        return ticker if supplied_suffix == suffix else None
+    return f"{ticker}.{suffix}" if suffix else ticker
 
 
 class MarketDataProvider(ABC):
@@ -76,14 +110,21 @@ class MarketDataProvider(ABC):
         isin: str,
         known_symbol: Optional[str] = None,
         asset_class: Optional[str] = None,
+        ticker: Optional[str] = None,
+        exchange: Optional[str] = None,
     ) -> Optional[ProviderQuote]:
-        """Fetch the current quote for an ISIN.
+        """Fetch the current quote for an instrument.
 
         `known_symbol` is the provider symbol cached from a previous
         fetch: providers should use it to skip their ISIN->symbol
         resolution step when possible (fewer requests, less throttling).
 
-        Returns None when the provider cannot resolve the ISIN or the
+        `ticker` and `exchange` (MIC code) name the exact listing the user
+        holds. A provider able to quote that listing must quote it and
+        nothing else, returning None when it fails: the same ISIN trades in
+        several currencies and a quote of another listing is worse than none.
+
+        Returns None when the provider cannot resolve the instrument or the
         request fails — never raises, so one bad ISIN does not break the
         whole dashboard refresh.
         """
@@ -94,6 +135,8 @@ class MarketDataProvider(ABC):
         start: DateType,
         end: DateType,
         asset_class: Optional[str] = None,
+        ticker: Optional[str] = None,
+        exchange: Optional[str] = None,
     ) -> Optional[List[HistoryPoint]]:
         """Fetch the historical quote series for an identifier.
 

@@ -10,35 +10,36 @@ import {
   InvestmentComposition
 } from '@investments_models/InvestmentComposition';
 
+/** Composition of a catalog instrument (carteras, fund-of-funds). */
 @Injectable({ providedIn: 'root' })
 export class InvestmentCompositionService {
   constructor(private http: HttpClient) {}
 
-  getCurrent(investmentId: number): Observable<ApiResponse<InvestmentComposition[]>> {
+  getCurrent(instrumentId: number): Observable<ApiResponse<InvestmentComposition[]>> {
     return this.http.get<ApiResponse<InvestmentComposition[]>>(
-      `${environment.apiUrl}/investments/${investmentId}/composition`
+      `${environment.apiUrl}/instruments/${instrumentId}/composition`
     );
   }
 
-  getHistory(investmentId: number): Observable<ApiResponse<InvestmentComposition[]>> {
+  getHistory(instrumentId: number): Observable<ApiResponse<InvestmentComposition[]>> {
     return this.http.get<ApiResponse<InvestmentComposition[]>>(
-      `${environment.apiUrl}/investments/${investmentId}/composition/history`
+      `${environment.apiUrl}/instruments/${instrumentId}/composition/history`
     );
   }
 
   replace(
-    investmentId: number,
+    instrumentId: number,
     payload: CompositionUpsert
   ): Observable<ApiResponse<CompositionSummary>> {
     return this.http.put<ApiResponse<CompositionSummary>>(
-      `${environment.apiUrl}/investments/${investmentId}/composition`,
+      `${environment.apiUrl}/instruments/${instrumentId}/composition`,
       payload
     );
   }
 
-  deleteCurrent(investmentId: number): Observable<ApiResponse<void>> {
+  deleteCurrent(instrumentId: number): Observable<ApiResponse<void>> {
     return this.http.delete<ApiResponse<void>>(
-      `${environment.apiUrl}/investments/${investmentId}/composition`
+      `${environment.apiUrl}/instruments/${instrumentId}/composition`
     );
   }
 }

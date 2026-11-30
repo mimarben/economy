@@ -20,7 +20,11 @@ from urllib.request import Request, urlopen
 
 from config import Config
 
-from services.investments.market_provider import MarketDataProvider, ProviderQuote
+from services.investments.market_provider import (
+    MarketDataProvider,
+    ProviderQuote,
+    listing_symbol,
+)
 from services.logs.logger_service import setup_logger
 
 logger = setup_logger("yahoo_market_provider")
@@ -51,7 +55,25 @@ class YahooMarketProvider(MarketDataProvider):
     def source_name(self) -> str:
         return "yahoo"
 
-    def fetch_quote(self, isin: str, known_symbol: Optional[str] = None) -> Optional[ProviderQuote]:
+    def fetch_quote(
+        self,
+        isin: str,
+        known_symbol: Optional[str] = None,
+        asset_class: Optional[str] = None,
+        ticker: Optional[str] = None,
+        exchange: Optional[str] = None,
+    ) -> Optional[ProviderQuote]:
+        if ticker:
+            symbol = listing_symbol(ticker, exchange)
+            if not symbol:
+                return None
+            symbol_data = (
+                self._resolve_symbol(isin, expected_symbol=symbol)
+                if isin and isin.upper() != ticker.strip().upper()
+                else {"symbol": symbol}
+            )
+            return self._build_quote(isin, symbol_data) if symbol_data else None
+
         # Fast path: reuse the symbol cached from a previous fetch so only
         # the chart endpoint is hit (one request instead of two).
         if known_symbol:
@@ -77,6 +99,8 @@ class YahooMarketProvider(MarketDataProvider):
         chart_meta = self._fetch_chart_meta(symbol)
         if not chart_meta:
             return None
+        if chart_meta.get("symbol") not in (None, symbol):
+            return None
 
         last_price = _to_decimal(chart_meta.get("regularMarketPrice"))
         previous_close = _to_decimal(
@@ -99,7 +123,7 @@ class YahooMarketProvider(MarketDataProvider):
             source=self.source_name,
         )
 
-    def _resolve_symbol(self, isin: str) -> Optional[dict[str, Any]]:
+    def _resolve_symbol(self, isin: str, expected_symbol: Optional[str] = None) -> Optional[dict[str, Any]]:
         """ISIN -> Yahoo symbol through the search endpoint."""
         params = urlencode({"q": isin, "quotesCount": 5})
         payload = self._get_json(f"{_SEARCH_URL}?{params}")
@@ -107,7 +131,14 @@ class YahooMarketProvider(MarketDataProvider):
             return None
 
         for quote in payload.get("quotes", []):
-            if quote.get("quoteType") in _SUPPORTED_QUOTE_TYPES and quote.get("symbol"):
+            symbol = quote.get("symbol")
+            if (
+                quote.get("quoteType") in _SUPPORTED_QUOTE_TYPES
+                and symbol
+                and (expected_symbol is None or (
+                    symbol == expected_symbol and (quote.get("isin") or "").upper() == isin.upper()
+                ))
+            ):
                 return quote
         return None
 
