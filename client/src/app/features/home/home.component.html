@@ -5,13 +5,50 @@
     <h1>{{ 'app.title' | translate }}</h1>
   </header>
 
+  <form class="dashboard-filters" [formGroup]="filterForm" (ngSubmit)="applyCustomRange()">
+    <mat-form-field appearance="outline" class="month-select">
+      <mat-label>{{ 'home.month' | translate }}</mat-label>
+      <mat-select [value]="selectedMonthKey" (selectionChange)="onMonthSelected($event.value)">
+        <mat-option *ngFor="let month of monthOptions" [value]="month.key">
+          {{ month.label }}
+        </mat-option>
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>{{ 'home.start_date' | translate }}</mat-label>
+      <input matInput [matDatepicker]="startPicker" formControlName="startDate"
+        [max]="today" (dateChange)="onCustomDateChanged()">
+      <mat-datepicker-toggle matIconSuffix [for]="startPicker"></mat-datepicker-toggle>
+      <mat-datepicker #startPicker></mat-datepicker>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>{{ 'home.end_date' | translate }}</mat-label>
+      <input matInput [matDatepicker]="endPicker" formControlName="endDate"
+        [min]="filterForm.get('startDate')?.value" [max]="today"
+        (dateChange)="onCustomDateChanged()">
+      <mat-datepicker-toggle matIconSuffix [for]="endPicker"></mat-datepicker-toggle>
+      <mat-datepicker #endPicker></mat-datepicker>
+    </mat-form-field>
+
+    <button mat-flat-button color="primary" type="submit"
+      [disabled]="loading || filterForm.invalid || isDateRangeInvalid()">
+      <mat-icon>search</mat-icon>
+      {{ 'home.apply' | translate }}
+    </button>
+  </form>
+
   <!-- Error -->
   <div *ngIf="error" class="error-banner">
     <mat-icon>error</mat-icon>
     {{ error | translate }}
   </div>
+  <p class="filter-error" *ngIf="isDateRangeInvalid()">
+    {{ 'home.invalid_date_range' | translate }}
+  </p>
 
-  <!-- KPIs del mes -->
+  <!-- KPIs del periodo seleccionado -->
   <div class="kpi-grid" *ngIf="summary">
     <div class="dashboard-stat dashboard-stat--success">
       <div class="dashboard-stat__heading">
@@ -49,13 +86,19 @@
     <span>{{ 'common.loading' | translate }}</span>
   </div>
 
-  <!-- Gráficos del mes -->
+  <!-- Gráficos del periodo seleccionado -->
   <div class="charts-grid" *ngIf="summary && !loading">
     <div class="chart-panel">
       <app-income-vs-expense-chart [summary]="summary"></app-income-vs-expense-chart>
     </div>
     <div class="chart-panel">
       <app-expense-chart [summary]="summary"></app-expense-chart>
+    </div>
+    <div class="chart-panel">
+      <app-expense-by-source-chart [summary]="summary"></app-expense-by-source-chart>
+    </div>
+    <div class="chart-panel chart-panel--wide">
+      <app-comparison-chart [summary]="summary"></app-comparison-chart>
     </div>
   </div>
 

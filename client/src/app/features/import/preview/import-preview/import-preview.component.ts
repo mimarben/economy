@@ -26,6 +26,11 @@ import { UtilsService } from '@utils/utils.service';
 import { MATERIAL_IMPORTS } from '@utils/material.imports';
 import { SourceEnum } from '@app/core/const/Source.enum';
 
+interface ReversalPair {
+  charge: ImportTransaction;
+  reversal: ImportTransaction;
+}
+
 /**
  * Review table for the Excel import flow (exception-first workflow).
  *
@@ -137,6 +142,44 @@ export class ImportPreviewComponent implements AfterViewInit, OnChanges, OnDestr
 
   get selectedCount(): number {
     return this.transactions.filter((t) => t.selected).length;
+  }
+
+  get reversalPairs(): ReversalPair[] {
+    const groups = new Map<string, { charges: ImportTransaction[]; reversals: ImportTransaction[] }>();
+    for (const transaction of this.transactions) {
+      if (transaction.account_id == null || !/^\d{4}-\d{2}-\d{2}$/.test(transaction.date)) continue;
+      const date = new Date(`${transaction.date}T00:00:00Z`);
+      if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== transaction.date) continue;
+
+      const cents = Math.round(Math.abs(transaction.amount) * 100);
+      if (!Number.isSafeInteger(cents) || cents === 0 || Math.abs(Math.abs(transaction.amount) * 100 - cents) > 0.000001) continue;
+
+      const description = this.utilsService.normalize(String(transaction.description ?? '')).replace(/\s+/g, ' ');
+      const isCharge = transaction.amount < 0 && description === 'e s carrefour parquesol';
+      const isReversal = transaction.amount > 0 && description === 'e s carrefour parquesol anulacion';
+      if (!isCharge && !isReversal) continue;
+
+      const key = JSON.stringify([transaction.account_id, transaction.card_id ?? null, transaction.date, cents]);
+      const group = groups.get(key) ?? { charges: [], reversals: [] };
+      (isCharge ? group.charges : group.reversals).push(transaction);
+      groups.set(key, group);
+    }
+
+    return Array.from(groups.values())
+      .filter((group) => group.charges.length === 1 && group.reversals.length === 1)
+      .map((group) => ({ charge: group.charges[0], reversal: group.reversals[0] }));
+  }
+
+  setPairExcluded(pair: ReversalPair, excluded: boolean): void {
+    for (const transaction of [pair.charge, pair.reversal]) {
+      transaction.ignore_in_analysis = excluded;
+      transaction.selected = !excluded;
+    }
+    this.updateDataSource();
+  }
+
+  accountName(accountId: number | null | undefined): string {
+    return this.accounts.find((account) => account.id === accountId)?.name ?? String(accountId ?? '');
   }
 
   // ── Filters / search ──
@@ -387,6 +430,9 @@ export class ImportPreviewComponent implements AfterViewInit, OnChanges, OnDestr
   private suggestSourceForTransaction(transaction: ImportTransaction, categoryId: number) {
     if (!categoryId) {
       transaction.suggestedSourceId = null;
+      return;
+    }
+    if (transaction.source_id != null) {
       return;
     }
     const sourceByDescription = this.findSourceByDescription(transaction);

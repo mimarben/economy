@@ -1,6 +1,5 @@
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { Component, DestroyRef, Input, OnInit, inject } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { TranslateModule } from '@ngx-translate/core';
+import { Component, Input, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { BaseChartDirective } from 'ng2-charts';
 import { ChartConfiguration } from 'chart.js';
@@ -16,8 +15,6 @@ import { ChartExportService } from '@app/services/export/chart-export.service';
   standalone: true
 })
 export class ExpenseBySourceChartComponent implements OnInit {
-  private readonly destroyRef = inject(DestroyRef);
-  private readonly translate = inject(TranslateService);
   @Input() summary!: SummaryResponse;
 
   constructor(private exportSvc: ChartExportService) {}
@@ -31,76 +28,56 @@ export class ExpenseBySourceChartComponent implements OnInit {
     this.exportSvc.exportToExcel(rows, 'transactions-by-source');
   }
 
-  chartConfig: ChartConfiguration<'bar'> = {
-    type: 'bar',
+  chartConfig: ChartConfiguration<'doughnut'> = {
+    type: 'doughnut',
     data: {
       labels: [],
       datasets: [
         {
           data: [],
-          backgroundColor: 'rgba(255, 99, 132, 0.8)',
-          borderColor: '#E53935',
-          borderWidth: 1,
-          borderRadius: 4,
-        },
-        {
-          data: [],
-          backgroundColor: 'rgba(76, 175, 80, 0.8)',
-          borderColor: '#388E3C',
-          borderWidth: 1,
-          borderRadius: 4,
+          backgroundColor: [
+            '#3f51b5', '#00897b', '#7e57c2', '#26a69a',
+            '#5c6bc0', '#ab47bc', '#42a5f5', '#78909c'
+          ],
+          borderColor: '#ffffff',
+          borderWidth: 2,
         }
       ]
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      indexAxis: 'y',
       plugins: {
         legend: {
-          position: 'top',
-          labels: { padding: 15, font: { size: 12 } }
+          position: 'bottom',
+          labels: { padding: 14, font: { size: 12 } }
         },
         tooltip: {
           callbacks: {
-            label: (context) => `${context.dataset.label}: €${(context.parsed.x as number).toFixed(2)}`
+            label: (context) => `${context.label}: ${(context.parsed || 0).toFixed(2)} €`
           }
         }
       },
-      scales: {
-        x: {
-          beginAtZero: true,
-          ticks: { callback: (value) => `€${value}` }
-        }
-      }
     }
   };
 
   ngOnInit(): void {
-    this.translate.stream(['expenses.title', 'incomes.title']).pipe(takeUntilDestroyed(this.destroyRef)).subscribe((labels) => {
-      this.chartConfig.data.datasets[0].label = labels['expenses.title'];
-      this.chartConfig.data.datasets[1].label = labels['incomes.title'];
-      this.updateChart();
-    });
+    this.updateChart();
   }
 
   private updateChart(): void {
-    const sources = this.summary.totals_by_source;
-
-    const sourceNames = [...new Set(sources.map((s) => s.source_name))];
-
-    const expenseMap = new Map(
-      sources.filter((s) => s.type === 'expense').map((s) => [s.source_name, s.total])
-    );
-    const incomeMap = new Map(
-      sources.filter((s) => s.type === 'income').map((s) => [s.source_name, s.total])
-    );
+    const sourceTotals = new Map<string, number>();
+    for (const source of this.summary.totals_by_source) {
+      sourceTotals.set(
+        source.source_name,
+        (sourceTotals.get(source.source_name) ?? 0) + source.total
+      );
+    }
 
     if (this.chartConfig.data.labels) {
-      this.chartConfig.data.labels = sourceNames;
+      this.chartConfig.data.labels = [...sourceTotals.keys()];
     }
-    this.chartConfig.data.datasets[0].data = sourceNames.map((n) => expenseMap.get(n) ?? 0);
-    this.chartConfig.data.datasets[1].data = sourceNames.map((n) => incomeMap.get(n) ?? 0);
+    this.chartConfig.data.datasets[0].data = [...sourceTotals.values()];
 
     this.chartConfig = { ...this.chartConfig, data: { ...this.chartConfig.data } };
   }

@@ -153,23 +153,32 @@ export class CategoryRulesComponent implements OnInit, OnDestroy {
 
   private loadCategoryLists(): void {
     this.expenseCategoryService.getAll().pipe(takeUntil(this.destroy$)).subscribe({
-      next: (resp) => this.expenseCategories = (resp?.response || [])
-        .filter((c) => c.id !== undefined && c.id !== null)
-        .map((c) => ({ id: c.id as number, name: c.name })),
+      next: (resp) => {
+        this.expenseCategories = (resp?.response || [])
+          .filter((c) => c.id !== undefined && c.id !== null)
+          .map((c) => ({ id: c.id as number, name: c.name }));
+        this.columns.update((columns) => [...columns]);
+      },
       error: err => console.error('Error loading expense categories:', err)
     });
 
     this.incomeCategoryService.getAll().pipe(takeUntil(this.destroy$)).subscribe({
-      next: (resp) => this.incomeCategories = (resp?.response || [])
-        .filter((c) => c.id !== undefined && c.id !== null)
-        .map((c) => ({ id: c.id as number, name: c.name })),
+      next: (resp) => {
+        this.incomeCategories = (resp?.response || [])
+          .filter((c) => c.id !== undefined && c.id !== null)
+          .map((c) => ({ id: c.id as number, name: c.name }));
+        this.columns.update((columns) => [...columns]);
+      },
       error: err => console.error('Error loading income categories:', err)
     });
 
     this.investmentCategoryService.getAll().pipe(takeUntil(this.destroy$)).subscribe({
-      next: (resp) => this.investmentCategories = (resp?.response || [])
-        .filter((c) => c.id !== undefined && c.id !== null)
-        .map((c) => ({ id: c.id as number, name: c.name })),
+      next: (resp) => {
+        this.investmentCategories = (resp?.response || [])
+          .filter((c) => c.id !== undefined && c.id !== null)
+          .map((c) => ({ id: c.id as number, name: c.name }));
+        this.columns.update((columns) => [...columns]);
+      },
       error: err => console.error('Error loading investment categories:', err)
     });
   }

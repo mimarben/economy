@@ -3,7 +3,6 @@ import { provideRouter, TitleStrategy } from '@angular/router';
 import { provideHttpClient, HTTP_INTERCEPTORS, withInterceptorsFromDi } from '@angular/common/http';
 
 import { routes } from './app.routes';
-import { provideHotToastConfig } from '@ngxpert/hot-toast';
 
 import { provideTranslateLoader, provideTranslateService } from '@ngx-translate/core';
 
@@ -32,8 +31,6 @@ export const appConfig: ApplicationConfig = {
       fallbackLang: environment.i18n.defaultLanguage,
       loader: provideTranslateLoader(AppTranslateLoader)
     }),
-
-    provideHotToastConfig(),
 
     ...provideMaterialDateConfig(),
 

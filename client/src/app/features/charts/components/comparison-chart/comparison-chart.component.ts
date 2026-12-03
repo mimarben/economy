@@ -80,7 +80,7 @@ export class ComparisonChartComponent implements OnInit {
             label: (context) => {
               const label = context.dataset.label || '';
               const value = context.parsed.y || 0;
-              return `${label}: $${value.toFixed(2)}`;
+              return `${label}: ${value.toFixed(2)} €`;
             }
           }
         }
@@ -89,7 +89,7 @@ export class ComparisonChartComponent implements OnInit {
         y: {
           beginAtZero: true,
           ticks: {
-            callback: (value) => `$${value}`
+            callback: (value) => `${value} €`
           }
         }
       }
@@ -106,14 +106,16 @@ export class ComparisonChartComponent implements OnInit {
 
   private updateChart(): void {
     const timeData = this.summary.totals_over_time;
+    const locale = this.translate.getCurrentLang() === 'es' ? 'es-ES' : 'en-US';
 
     if (this.chartConfig.data.labels) {
-      this.chartConfig.data.labels = timeData.map((item) =>
-        new Date(item.date).toLocaleDateString(this.translate.getCurrentLang() || 'en', {
+      this.chartConfig.data.labels = timeData.map((item) => {
+        const [year, month, day] = item.date.split('-').map(Number);
+        return new Date(year, month - 1, day).toLocaleDateString(locale, {
           month: 'short',
           day: 'numeric'
-        })
-      );
+        });
+      });
     }
 
     if (this.chartConfig.data.datasets) {

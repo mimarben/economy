@@ -1,11 +1,18 @@
 <div class="charts-container">
+  <div class="sr-only" role="status" aria-live="polite">
+    {{ loading ? ('charts.loading' | translate) : '' }}
+  </div>
+  <div class="sr-only" role="alert" aria-live="assertive">
+    {{ error ? (error | translate) : '' }}
+  </div>
+
   <!-- Filter Section -->
   <mat-card class="filter-card">
     <mat-card-header>
       <mat-card-title>{{ 'charts.filters' | translate }}</mat-card-title>
     </mat-card-header>
     <mat-card-content>
-      <form [formGroup]="filterForm" class="filter-form">
+      <form [formGroup]="filterForm" class="filter-form" (submit)="$event.preventDefault()">
         <mat-form-field appearance="outline" class="form-field">
           <mat-label>{{ 'charts.period' | translate }}</mat-label>
           <mat-select formControlName="period">
@@ -17,15 +24,14 @@
           </mat-select>
         </mat-form-field>
 
-        <!-- Custom Date Range -->
-        <div *ngIf="periodType === 'custom'" class="custom-range">
+        <div class="custom-range">
           <mat-form-field appearance="outline" class="form-field">
             <mat-label>{{ 'charts.start_date' | translate }}</mat-label>
             <input
               matInput
               [matDatepicker]="startPicker"
               formControlName="startDate"
-              [required]="periodType === 'custom'"
+              [attr.aria-label]="'charts.start_date' | translate"
             />
             <mat-datepicker-toggle matSuffix [for]="startPicker"></mat-datepicker-toggle>
             <mat-datepicker #startPicker></mat-datepicker>
@@ -37,23 +43,15 @@
               matInput
               [matDatepicker]="endPicker"
               formControlName="endDate"
-              [required]="periodType === 'custom'"
+              [attr.aria-label]="'charts.end_date' | translate"
             />
             <mat-datepicker-toggle matSuffix [for]="endPicker"></mat-datepicker-toggle>
             <mat-datepicker #endPicker></mat-datepicker>
           </mat-form-field>
 
-          <button
-            mat-raised-button
-            color="primary"
-            (click)="loadCustomRange()"
-            [disabled]="loading"
-            class="load-btn"
-          >
-            {{ 'charts.load' | translate }}
-          </button>
         </div>
       </form>
+      <p class="date-range-hint">{{ 'charts.date_range_hint' | translate }}</p>
     </mat-card-content>
   </mat-card>
 

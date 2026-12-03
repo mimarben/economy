@@ -4,6 +4,8 @@ Uses the designed ``ai_service`` injection seam: a tiny stub stands in for the A
 categorizer. Real CategoryRule/SourceRule rows are seeded into in-memory SQLite
 (no mocking of repositories), matching the suite's no-mock convention.
 """
+import json
+
 import pytest
 
 from models import (
@@ -133,3 +135,35 @@ def test_categorize_with_flags_no_match_returns_empty_bucket(db_session):
     result = service.categorize_transaction_with_flags("nada que coincida", "expense")
 
     assert result == {"category_id": None, "source_id": None, "ignore_in_analysis": False}
+
+
+def test_reference_lists_include_more_than_fifty_entries(db_session):
+    from routers.category_rules.category_rules_router import list_all as list_category_rules
+    from routers.category_rules.source_rules_router import list_all as list_source_rules
+    from routers.finance.source_router import list_all as list_sources
+
+    sources = [
+        Source(name=f"source-{i}", active=True, type=SourceTypeEnum.EXPENSE)
+        for i in range(51)
+    ]
+    db_session.add_all(sources)
+    db_session.flush()
+    db_session.add_all([
+        CategoryRule(name=f"category-{i}", pattern=f"item-{i}", type=TransactionEnum.EXPENSE,
+                     priority=100, is_active=True, category_id=1)
+        for i in range(51)
+    ])
+    db_session.add_all([
+        SourceRule(name=f"source-rule-{i}", pattern=f"item-{i}", type=TransactionEnum.EXPENSE,
+                   priority=100, is_active=True, source_id=sources[i].id)
+        for i in range(51)
+    ])
+    db_session.commit()
+
+    for list_all in (list_sources, list_category_rules, list_source_rules):
+        response = list_all(db=db_session)
+        entries = json.loads(response.body)["response"]
+        assert len(entries) == 51
+        assert [entry["id"] for entry in entries] == sorted(
+            (entry["id"] for entry in entries), reverse=True
+        )

@@ -1,4 +1,34 @@
 <!-- ── Review toolbar: segmented state filter, search, advanced filters ── -->
+@if (reversalPairs; as pairs) {
+  @if (pairs.length > 0) {
+    <section class="reversal-review" aria-labelledby="reversal-heading">
+      <h2 id="reversal-heading">{{ 'excel_import.reversal_heading' | translate: { count: pairs.length } }}</h2>
+      <p>{{ 'excel_import.reversal_help' | translate }}</p>
+      <ul>
+        @for (pair of pairs; track pair.charge) {
+          <li>
+            <div class="reversal-details">
+              <strong>{{ accountName(pair.charge.account_id) }} · {{ pair.charge.date | date:'dd/MM/yyyy' }}</strong>
+              <span>{{ pair.charge.description }}: {{ pair.charge.amount | number:'1.2-2' }} €</span>
+              <span>{{ pair.reversal.description }}: +{{ pair.reversal.amount | number:'1.2-2' }} €</span>
+              <span aria-live="polite" aria-atomic="true">
+                @if (pair.charge.ignore_in_analysis && pair.reversal.ignore_in_analysis) {
+                  {{ 'excel_import.reversal_excluded' | translate }}
+                }
+              </span>
+            </div>
+            <button mat-stroked-button type="button"
+                    (click)="setPairExcluded(pair, !(pair.charge.ignore_in_analysis && pair.reversal.ignore_in_analysis))"
+                    [attr.aria-label]="(pair.charge.ignore_in_analysis && pair.reversal.ignore_in_analysis ? 'excel_import.reversal_include_label' : 'excel_import.reversal_exclude_label') | translate: { account: accountName(pair.charge.account_id), date: (pair.charge.date | date:'dd/MM/yyyy'), amount: (pair.reversal.amount | number:'1.2-2') }">
+              {{ (pair.charge.ignore_in_analysis && pair.reversal.ignore_in_analysis ? 'excel_import.reversal_include' : 'excel_import.reversal_exclude') | translate }}
+            </button>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+}
+
 <div class="review-toolbar">
   <mat-button-toggle-group class="state-toggle"
                            [value]="stateFilter"

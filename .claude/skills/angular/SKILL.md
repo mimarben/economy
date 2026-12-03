@@ -16,7 +16,7 @@ Guía a medida de este repositorio. NO es una guía genérica de Angular: reflej
 - Angular Material 21 (+ material-moment-adapter) — única librería de componentes
 - Tailwind CSS 4.3.5 (`@tailwindcss/postcss`) — layout, espaciado, responsive y presentación
 - ngx-translate 17 — i18n `es`/`en` en `src/assets/i18n/`
-- @ngxpert/hot-toast (toasts), chart.js + ng2-charts (gráficos), xlsx (import), lodash-es, date-fns
+- Angular Material Snackbar (notificaciones), chart.js + ng2-charts (gráficos), xlsx (import), lodash-es, date-fns
 - zone.js — change detection clásica
 
 **NO usar en este proyecto:** SSR/hydration, zoneless, NgModules nuevos, Bootstrap/PrimeNG/Nebular ni migrar componentes a otra librería de UI.
@@ -89,7 +89,7 @@ Usar `@if` / `@for` / `@switch`:
 
 - Tablas: MatTable + MatPaginator + MatSort (Angular Material).
 - Formularios: Reactive Forms + MatFormField/MatInput/MatSelect/MatDatepicker/MatCheckbox.
-- Diálogos: MatDialog. Toasts: `HotToastService`.
+- Diálogos: MatDialog. Notificaciones: `ToastService` con `MatSnackBar`.
 
 ## i18n (ngx-translate)
 

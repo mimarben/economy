@@ -1,25 +1,24 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { TestBed } from '@angular/core/testing';
+import { OverlayContainer } from '@angular/cdk/overlay';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { TranslateService, provideTranslateService } from '@ngx-translate/core';
-import { HotToastRef, HotToastService } from '@ngxpert/hot-toast';
-import { LocalizedToastComponent, ToastService } from './toast.service';
+import { ToastService } from './toast.service';
 
 describe(ToastService.name, () => {
   let service: ToastService;
   let translate: TranslateService;
-  let toast: jasmine.SpyObj<HotToastService>;
-  let close: jasmine.Spy;
+  let snackBar: jasmine.SpyObj<MatSnackBar>;
 
   beforeEach(() => {
-    toast = jasmine.createSpyObj<HotToastService>('HotToastService', ['error', 'success']);
-    close = jasmine.createSpy('close');
+    snackBar = jasmine.createSpyObj<MatSnackBar>('MatSnackBar', ['open']);
     TestBed.configureTestingModule({
       providers: [
         provideTranslateService(),
-        { provide: HotToastService, useValue: toast },
-        { provide: HotToastRef, useValue: { data: { text: '<em>Demo</em>', dismissible: true }, close } },
+        { provide: MatSnackBar, useValue: snackBar },
       ],
     });
+
     translate = TestBed.inject(TranslateService);
     translate.setTranslation('en', {
       api: { REGISTRATION_ERROR: 'Could not register.', DUPLICATE_EMAIL: 'Email {{email}} already exists.' },
@@ -33,7 +32,10 @@ describe(ToastService.name, () => {
         VALIDATION_REQUIRED: 'Este campo es obligatorio.',
       },
       fields: { email: 'Correo electrónico' },
-      toasts: { error: 'Inténtalo de nuevo.', success: 'Guardado.', close: 'Cerrar notificación' },
+      toasts: {
+        error: 'Inténtalo de nuevo.', success: 'Guardado.', info: 'Información.',
+        warning: 'Atención.', close: 'Cerrar notificación',
+      },
     });
     service = TestBed.inject(ToastService);
   });
@@ -48,15 +50,11 @@ describe(ToastService.name, () => {
 
     translate.use('en');
     service.showError(new HttpErrorResponse({ status: 409, error: body }));
-    expect(toast.error.calls.mostRecent().args[1]?.data).toEqual(jasmine.objectContaining({
-      text: 'Email demo@example.com already exists.',
-    }));
+    expect(snackBar.open.calls.mostRecent().args[0]).toBe('Email demo@example.com already exists.');
 
     translate.use('es');
     service.showError(new HttpErrorResponse({ status: 409, error: body }));
-    expect(toast.error.calls.mostRecent().args[1]?.data).toEqual(jasmine.objectContaining({
-      text: 'El correo demo@example.com ya existe.',
-    }));
+    expect(snackBar.open.calls.mostRecent().args[0]).toBe('El correo demo@example.com ya existe.');
   });
 
   it('translates legacy response codes and validation entries without exposing unknown text', () => {
@@ -68,36 +66,70 @@ describe(ToastService.name, () => {
         { field: 'unknown_field', message: 'VALIDATION_REQUIRED' },
       ],
     });
-    expect(toast.error.calls.mostRecent().args[1]?.data).toEqual(jasmine.objectContaining({
-      text: 'Revisa los datos.\nCorreo electrónico: Este campo es obligatorio.\nEste campo es obligatorio.',
-    }));
+    expect(snackBar.open.calls.mostRecent().args[0])
+      .toBe('Revisa los datos.\nCorreo electrónico: Este campo es obligatorio.\nEste campo es obligatorio.');
 
     service.showError({ message: 'Raw backend text' });
-    expect(toast.error.calls.mostRecent().args[1]?.data).toEqual(jasmine.objectContaining({
-      text: 'Inténtalo de nuevo.',
-    }));
+    expect(snackBar.open.calls.mostRecent().args[0]).toBe('Inténtalo de nuevo.');
   });
 
   it('can show a localized success notification for an empty HTTP 204 response', () => {
     translate.use('es');
     service.showToast(null, 'success');
 
-    expect(toast.success.calls.mostRecent().args[1]?.data).toEqual(jasmine.objectContaining({
-      text: 'Guardado.',
+    expect(snackBar.open).toHaveBeenCalledWith('Guardado.', 'Cerrar notificación', jasmine.objectContaining({
+      panelClass: 'toast-success',
+      duration: 4000,
+      announcementMessage: 'Guardado.',
+      politeness: 'polite',
     }));
   });
 
-  it('renders notification content as text and localizes the dismiss button', () => {
+  it('configures each notification type and respects display options', () => {
     translate.use('es');
-    const fixture = TestBed.createComponent(LocalizedToastComponent);
-    fixture.detectChanges();
-
-    const element: HTMLElement = fixture.nativeElement;
-    expect(element.querySelector('span')?.textContent).toBe('<em>Demo</em>');
-    expect(element.querySelector('em')).toBeNull();
-    const button = element.querySelector('button')!;
-    expect(button.getAttribute('aria-label')).toBe('Cerrar notificación');
-    button.click();
-    expect(close).toHaveBeenCalledWith({ dismissedByAction: true });
+    for (const type of ['success', 'error', 'info', 'warning'] as const) {
+      service.showToast(null, type, { duration: 8000, dismissible: false });
+      const [message, action, config] = snackBar.open.calls.mostRecent().args;
+      expect(action).toBeUndefined();
+      expect(config).toEqual(jasmine.objectContaining({
+        panelClass: `toast-${type}`,
+        duration: 8000,
+        announcementMessage: message,
+        politeness: type === 'error' ? 'assertive' : 'polite',
+      }));
+    }
   });
+});
+
+describe('Material notification rendering', () => {
+  it('renders one icon, text-only content, and a working localized close action', fakeAsync(() => {
+    TestBed.configureTestingModule({
+      imports: [MatSnackBarModule],
+      providers: [provideTranslateService()],
+    });
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('es', {
+      toasts: { success: '<em>Guardado</em>', close: 'Cerrar notificación' },
+    });
+    translate.use('es');
+    const snackBar = TestBed.inject(MatSnackBar);
+    const open = spyOn(snackBar, 'open').and.callThrough();
+    TestBed.inject(ToastService).showToast(null, 'success');
+
+    const overlay = TestBed.inject(OverlayContainer).getContainerElement();
+    const label = overlay.querySelector<HTMLElement>('.mat-mdc-simple-snack-bar > .mat-mdc-snack-bar-label')!;
+    const outer = overlay.querySelector<HTMLElement>('mat-snack-bar-container > .mat-mdc-snackbar-surface > .mat-mdc-snack-bar-label')!;
+    expect(label.textContent?.trim()).toBe('<em>Guardado</em>');
+    expect(label.querySelector('em')).toBeNull();
+    expect(getComputedStyle(label, '::before').content).toBe('"check_circle" / ""');
+    expect(getComputedStyle(outer, '::before').content).toBe('none');
+
+    const dismissed = jasmine.createSpy('dismissed');
+    open.calls.mostRecent().returnValue.afterDismissed().subscribe(dismissed);
+    const button = overlay.querySelector<HTMLButtonElement>('button')!;
+    expect(button.textContent?.trim()).toBe('Cerrar notificación');
+    button.click();
+    tick(1000);
+    expect(dismissed).toHaveBeenCalledWith({ dismissedByAction: true });
+  }));
 });

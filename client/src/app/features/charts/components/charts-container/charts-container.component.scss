@@ -33,8 +33,10 @@
   flex-wrap: wrap;
 }
 
-.load-btn {
-  height: 56px;
+.date-range-hint {
+  margin: 0 16px 8px;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
 }
 
 .error-message {
@@ -53,6 +55,25 @@
   min-height: 300px;
   color: var(--text-secondary);
   font-size: 1rem;
+}
+
+@media (max-width: 600px) {
+  .filter-form {
+    gap: 8px;
+  }
+
+  .custom-range {
+    width: 100%;
+    gap: 8px;
+  }
+
+  .custom-range .form-field {
+    flex: 1 1 100%;
+  }
+
+  .date-range-hint {
+    margin-inline: 0;
+  }
 }
 
 .chart-grid {

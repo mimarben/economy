@@ -1,6 +1,6 @@
 <mat-card class="chart-card">
   <mat-card-header>
-    <mat-card-title id="chart-title">{{ 'charts.by_source' | translate }}</mat-card-title>
+    <mat-card-title id="source-chart-title">{{ 'charts.by_source' | translate }}</mat-card-title>
     <div class="header-actions">
       <button mat-icon-button (click)="export()" [attr.aria-label]="'charts.export' | translate" [matTooltip]="'charts.export' | translate">
         <mat-icon>download</mat-icon>
@@ -11,7 +11,7 @@
     <div *ngIf="summary.totals_by_source.length === 0" class="empty-state">
       {{ 'charts.no_sources' | translate }}
     </div>
-    <canvas role="img" aria-labelledby="chart-title" *ngIf="summary.totals_by_source.length > 0"
+    <canvas role="img" aria-labelledby="source-chart-title" *ngIf="summary.totals_by_source.length > 0"
       baseChart
       [type]="chartConfig.type"
       [data]="chartConfig.data"

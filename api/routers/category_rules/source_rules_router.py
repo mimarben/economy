@@ -57,7 +57,7 @@ def list_all(db: Session = Depends(get_db)):
     """List all source rules."""
     try:
         service = _get_service(db)
-        results = service.get_all()
+        results = service.get_all_unpaginated()
         return Response.ok_data([r.model_dump() for r in results], _("SOURCE_RULE_LIST"), 200, name)
     except Exception as e:
         return Response.error(_("DATABASE_ERROR"), str(e), 500, name)

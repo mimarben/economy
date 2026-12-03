@@ -52,7 +52,7 @@ def get_by_id(source_id: int, db: Session = Depends(get_db)):
 @router.get("/sources")
 def list_all(db: Session = Depends(get_db)):
     service = _get_service(db)
-    results = service.get_all()
+    results = service.get_all_unpaginated()
     return Response.ok_data([r.model_dump() for r in results], _("SOURCE_LIST"), 200, NAME)
 
 

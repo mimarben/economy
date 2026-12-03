@@ -1,0 +1,149 @@
+<div class="expense-income-summary">
+  <div class="sr-only" role="status" aria-live="polite">
+    {{ loading() ? ('expense_income_summary.loading' | translate) : '' }}
+  </div>
+  <div class="sr-only" role="alert" aria-live="assertive">
+    {{ error() ? ('expense_income_summary.load_error' | translate) : '' }}
+  </div>
+
+  <header class="summary-hero">
+    <div>
+      <p class="eyebrow">{{ 'expense_income_summary.eyebrow' | translate }}</p>
+      <h1>{{ 'expense_income_summary.title' | translate }}</h1>
+      <p>{{ 'expense_income_summary.description' | translate }}</p>
+    </div>
+    <span class="year-badge">
+      <mat-icon aria-hidden="true">calendar_month</mat-icon>
+      {{ 'expense_income_summary.year_to_date' | translate: { year: year } }}
+    </span>
+  </header>
+
+  @if (!loading() && !error() && hasCashflow()) {
+    <section class="kpi-grid" [attr.aria-label]="'expense_income_summary.annual_overview' | translate">
+      <article class="kpi-card income">
+        <mat-icon aria-hidden="true">south_west</mat-icon>
+        <p>{{ 'expense_income_summary.income' | translate }}</p>
+        <strong>{{ yearIncome() | number:'1.2-2' }} €</strong>
+      </article>
+      <article class="kpi-card expenses">
+        <mat-icon aria-hidden="true">north_east</mat-icon>
+        <p>{{ 'expense_income_summary.expenses' | translate }}</p>
+        <strong>{{ yearExpenses() | number:'1.2-2' }} €</strong>
+      </article>
+      <article class="kpi-card net">
+        <mat-icon aria-hidden="true">account_balance</mat-icon>
+        <p>{{ 'expense_income_summary.net' | translate }}</p>
+        <strong [class.negative]="yearNet() < 0">{{ yearNet() | number:'1.2-2' }} €</strong>
+      </article>
+    </section>
+  }
+
+  @if (loading()) {
+    <div class="state-card loading-state">
+      <mat-spinner diameter="32"></mat-spinner>
+      <span>{{ 'expense_income_summary.loading' | translate }}</span>
+    </div>
+  } @else if (error()) {
+    <div class="state-card error-state">
+      <mat-icon aria-hidden="true">cloud_off</mat-icon>
+      <div>
+        <strong>{{ 'expense_income_summary.load_error' | translate }}</strong>
+        <p>{{ 'expense_income_summary.try_again' | translate }}</p>
+      </div>
+      <button mat-stroked-button type="button" (click)="loadMonthlySummaries()">
+        {{ 'expense_income_summary.retry' | translate }}
+      </button>
+    </div>
+  } @else if (hasCashflow()) {
+    <section class="summary-section" aria-labelledby="cashflow-heading">
+      <div class="section-heading">
+        <div>
+          <p class="section-kicker">{{ 'expense_income_summary.monthly_overview' | translate }}</p>
+          <h2 id="cashflow-heading">{{ 'expense_income_summary.chart_title' | translate }}</h2>
+          <p>{{ 'expense_income_summary.chart_description' | translate }}</p>
+        </div>
+        <a mat-stroked-button routerLink="/charts">
+          <mat-icon aria-hidden="true">show_chart</mat-icon>
+          {{ 'expense_income_summary.view_general' | translate }}
+        </a>
+      </div>
+      <article class="chart-card">
+        <div class="cashflow-chart">
+          <canvas
+            baseChart
+            type="bar"
+            [data]="monthlyCashflowData()"
+            [options]="chartOptions"
+            role="img"
+            [attr.aria-label]="'expense_income_summary.chart_accessible_name' | translate">
+          </canvas>
+        </div>
+      </article>
+
+      <div class="monthly-detail">
+        <div class="section-heading">
+          <div>
+            <h2>{{ 'expense_income_summary.monthly_categories' | translate }}</h2>
+            <p>{{ 'expense_income_summary.monthly_categories_description' | translate }}</p>
+          </div>
+        </div>
+        <mat-accordion multi>
+          @for (month of newestFirst(); track month.key) {
+            <mat-expansion-panel>
+              <mat-expansion-panel-header>
+                <mat-panel-title>{{ monthLabel(month.start) }}</mat-panel-title>
+                <mat-panel-description>
+                  <span class="month-income">+{{ month.income | number:'1.2-2' }} €</span>
+                  <span class="month-expenses">−{{ month.expense | number:'1.2-2' }} €</span>
+                </mat-panel-description>
+              </mat-expansion-panel-header>
+              @if (month.categories.length > 0) {
+                <div class="table-scroll">
+                  <table>
+                    <caption class="sr-only">
+                      {{ 'expense_income_summary.table_caption' | translate: { month: monthLabel(month.start) } }}
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">{{ 'expense_income_summary.category' | translate }}</th>
+                        <th scope="col">{{ 'expense_income_summary.type' | translate }}</th>
+                        <th scope="col" class="numeric">{{ 'expense_income_summary.amount' | translate }}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (category of month.categories; track category.category_id) {
+                        <tr>
+                          <td>{{ category.category_name }}</td>
+                          <td>
+                            <span class="type-badge" [class.income-type]="category.type === 'income'">
+                              {{ category.type === 'income' ? ('expense_income_summary.income' | translate) : ('expense_income_summary.expenses' | translate) }}
+                            </span>
+                          </td>
+                          <td class="numeric" [class.month-income]="category.type === 'income'">
+                            {{ category.type === 'income' ? '+' : '−' }}{{ category.total | number:'1.2-2' }} €
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              } @else {
+                <p class="empty-month">{{ 'expense_income_summary.no_category_data' | translate }}</p>
+              }
+            </mat-expansion-panel>
+          }
+        </mat-accordion>
+      </div>
+    </section>
+  } @else {
+    <div class="state-card empty-state">
+      <mat-icon aria-hidden="true">receipt_long</mat-icon>
+      <h2>{{ 'expense_income_summary.empty_title' | translate }}</h2>
+      <p>{{ 'expense_income_summary.empty_description' | translate }}</p>
+      <div class="empty-actions">
+        <a mat-flat-button routerLink="/incomes">{{ 'expense_income_summary.open_income' | translate }}</a>
+        <a mat-stroked-button routerLink="/expenses">{{ 'expense_income_summary.open_expenses' | translate }}</a>
+      </div>
+    </div>
+  }
+</div>

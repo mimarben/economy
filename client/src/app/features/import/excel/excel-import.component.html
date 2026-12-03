@@ -1,93 +1,132 @@
-<mat-form-field style="margin-left: 16px; width: 240px;">
-  <mat-label>{{ 'excel_import.origin' | translate }}</mat-label>
-  <mat-select [value]="selectedOrigin?.id" (selectionChange)="onOriginSelected($event.value)">
-    <mat-option [value]="null">{{ 'excel_import.select_origin' | translate }}</mat-option>
-    @for (origin of importOrigins; track origin.id) {
-      <mat-option [value]="origin.id">{{ origin.name }}</mat-option>
+<div class="excel-import-page">
+  <header class="page-heading">
+    <span class="page-heading-icon" aria-hidden="true">
+      <mat-icon>table_view</mat-icon>
+    </span>
+    <div>
+      <h1>{{ 'excel_import.title' | translate }}</h1>
+      <p>{{ 'excel_import.page_intro' | translate }}</p>
+    </div>
+  </header>
+
+  <mat-expansion-panel class="setup-card" expanded>
+    <mat-expansion-panel-header class="setup-header">
+      <mat-panel-title class="setup-panel-title">
+        <span class="step-number" aria-hidden="true">1</span>
+        <span>{{ 'excel_import.destination_heading' | translate }}</span>
+      </mat-panel-title>
+    </mat-expansion-panel-header>
+
+    <p class="setup-help">{{ 'excel_import.destination_help' | translate }}</p>
+
+    <fieldset class="destination-grid">
+      <legend class="visually-hidden">{{ 'excel_import.destination_heading' | translate }}</legend>
+
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="destination-field">
+        <mat-label>{{ 'excel_import.origin' | translate }}</mat-label>
+        <mat-select [value]="selectedOrigin?.id" (selectionChange)="onOriginSelected($event.value)">
+          <mat-option [value]="null">{{ 'excel_import.select_origin' | translate }}</mat-option>
+          @for (origin of importOrigins; track origin.id) {
+            <mat-option [value]="origin.id">{{ origin.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="destination-field">
+        <mat-label>{{ 'excel_import.profile' | translate }}</mat-label>
+        <mat-select [value]="selectedProfile?.id" [disabled]="!selectedOrigin" (selectionChange)="onProfileSelected($event.value)">
+          <mat-option [value]="null">{{ 'excel_import.select_profile' | translate }}</mat-option>
+          @for (profile of filteredProfiles; track profile.id) {
+            <mat-option [value]="profile.id">{{ profile.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      @if (cards.length > 0) {
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="destination-field">
+          <mat-label>{{ 'excel_import.card_optional' | translate }}</mat-label>
+          <mat-select [value]="selectedCard" (selectionChange)="onCardSelected($event.value)">
+            <mat-option [value]="null">{{ 'excel_import.account_no_card' | translate }}</mat-option>
+            @for (c of cards; track c.id) {
+              <mat-option [value]="c">{{ c.name }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      }
+
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="destination-field">
+        <mat-label>{{ 'BANK.BANKS' | translate }}</mat-label>
+        <mat-select [value]="selectedBank?.id" (selectionChange)="onBankSelected($event.value)">
+          <mat-option [value]="null">{{ 'BANK.SELECT' | translate }}</mat-option>
+          @for (bank of banks; track bank.id) {
+            <mat-option [value]="bank.id">{{ bank.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      @if (selectedBank) {
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="destination-field">
+          <mat-label>{{ 'ACCOUNT.ACCOUNTS' | translate }}</mat-label>
+          <mat-select required [value]="selectedAccount?.id" (selectionChange)="onAccountSelected($event.value)">
+            <mat-option [value]="null">{{ 'excel_import.select_account' | translate }}</mat-option>
+            @for (account of filteredAccounts; track account.id) {
+              <mat-option [value]="account.id">{{ account.name }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      }
+
+      @if (users.length > 0) {
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="destination-field">
+          <mat-label>{{ 'labels.user' | translate }}</mat-label>
+          <mat-select [value]="selectedUserId" (selectionChange)="onUserSelected($event.value)">
+            @for (u of users; track u.id) {
+              <mat-option [value]="u.id">{{ u.name }} {{ u.surname1 }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      }
+    </fieldset>
+
+    <section class="file-step" aria-labelledby="file-heading">
+      <div class="file-step-copy">
+        <span class="file-step-icon" aria-hidden="true">
+          <mat-icon>description</mat-icon>
+        </span>
+        <div>
+          <h2 id="file-heading">{{ 'excel_import.file_heading' | translate }}</h2>
+          <p>{{ 'excel_import.file_help' | translate }}</p>
+        </div>
+      </div>
+
+      <button mat-flat-button color="primary" type="button" class="file-button"
+              (click)="fileInput.click()" [disabled]="!selectedProfile">
+        <mat-icon aria-hidden="true">upload_file</mat-icon>
+        {{ 'SELECT_EXCEL' | translate }}
+      </button>
+      <input hidden #fileInput type="file" (change)="onFileChange($event)" accept=".xls,.xlsx" />
+    </section>
+  </mat-expansion-panel>
+
+  <div class="classifying-state" role="status" aria-live="polite" aria-atomic="true"
+       [class.classifying-active]="isClassifying">
+    @if (isClassifying) {
+      <mat-spinner diameter="32"></mat-spinner>
+      <span>{{ 'excel_import.classifying' | translate }}</span>
     }
-  </mat-select>
-</mat-form-field>
-<mat-form-field style="margin-left: 16px; width: 280px;">
-  <mat-label>{{ 'excel_import.profile' | translate }}</mat-label>
-  <mat-select [value]="selectedProfile?.id" [disabled]="!selectedOrigin" (selectionChange)="onProfileSelected($event.value)">
-    <mat-option [value]="null">{{ 'excel_import.select_profile' | translate }}</mat-option>
-    @for (profile of filteredProfiles; track profile.id) {
-      <mat-option [value]="profile.id">{{ profile.name }}</mat-option>
-    }
-  </mat-select>
-</mat-form-field>
+  </div>
 
-@if (cards.length > 0) {
-<mat-form-field style="margin-left: 16px; width: 200px;">
-  <mat-label>{{ 'excel_import.card_optional' | translate }}</mat-label>
-  <mat-select [value]="selectedCard" (selectionChange)="onCardSelected($event.value)">
-    <mat-option [value]="null">{{ 'excel_import.account_no_card' | translate }}</mat-option>
-    @for (c of cards; track c.id) {
-      <mat-option [value]="c">{{ c.name }}</mat-option>
-    }
-  </mat-select>
-</mat-form-field>
-}
-
-<mat-form-field style="margin-left: 16px; width: 220px;">
-  <mat-label>{{"BANK.BANKS"|translate}}</mat-label>
-  <mat-select [value]="selectedBank?.id" (selectionChange)="onBankSelected($event.value)">
-    <mat-option [value]="null">{{"BANK.SELECT"|translate}}</mat-option>
-    @for (bank of banks; track bank.id) {
-      <mat-option [value]="bank.id">{{ bank.name }}</mat-option>
-    }
-  </mat-select>
-</mat-form-field>
-
-@if (selectedBank) {
-<mat-form-field style="margin-left: 16px; width: 240px;">
-  <mat-label>{{"ACCOUNT.ACCOUNTS"|translate}}</mat-label>
-  <mat-select required [value]="selectedAccount?.id" (selectionChange)="onAccountSelected($event.value)">
-    <mat-option [value]="null">{{ 'excel_import.select_account' | translate }}</mat-option>
-    @for (account of filteredAccounts; track account.id) {
-      <mat-option [value]="account.id">{{ account.name }}</mat-option>
-    }
-  </mat-select>
-</mat-form-field>
-}
-
-@if (users.length > 0) {
-<mat-form-field style="margin-left: 16px; width: 200px;">
-  <mat-label>{{ 'labels.user' | translate }}</mat-label>
-  <mat-select [value]="selectedUserId" (selectionChange)="onUserSelected($event.value)">
-    @for (u of users; track u.id) {
-      <mat-option [value]="u.id">{{ u.name }} {{ u.surname1 }}</mat-option>
-    }
-  </mat-select>
-</mat-form-field>
-}
-<br><br>
-
-<!-- File upload Material style -->
-
-
-<button matFab extended (click)="fileInput.click()" [disabled]="!selectedProfile">
-  <mat-icon>upload</mat-icon>
-  {{"SELECT_EXCEL"|translate}}
-</button>
-
-<input hidden #fileInput type="file" (change)="onFileChange($event)" accept=".xls,.xlsx" />
-
-@if (isClassifying) {
-<div style="display:flex; align-items:center; gap:12px; margin:24px 0">
-  <mat-spinner diameter="32"></mat-spinner>
-  <span>{{ 'excel_import.classifying' | translate }}</span>
+  @if (!isClassifying && transactions.length > 0) {
+    <div class="preview-section">
+      <app-import-preview
+        [transactions]="transactions"
+        [expenseCategories]="expenseCategories"
+        [incomeCategories]="incomeCategories"
+        [sources]="sources"
+        [accounts]="accounts"
+        [users]="users"
+        (importClick)="confirmImport()">
+      </app-import-preview>
+    </div>
+  }
 </div>
-}
-
-@if (!isClassifying && transactions.length > 0) {
-  <app-import-preview
-    [transactions]="transactions"
-    [expenseCategories]="expenseCategories"
-    [incomeCategories]="incomeCategories"
-    [sources]="sources"
-    [accounts]="accounts"
-    [users]="users"
-    (importClick)="confirmImport()">
-  </app-import-preview>
-}

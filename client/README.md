@@ -70,6 +70,7 @@ Use keys from both [`en.json`](./src/assets/i18n/en.json) and
 [`es.json`](./src/assets/i18n/es.json) for user-facing text. Use
 `ToastService.showError(error)` for HTTP errors and pass a key (plus optional
 parameters) to `ToastService.error`, `success`, or `warning` for local messages.
+Notifications are displayed with Angular Material's `MatSnackBar`.
 API message catalogs are generated from the [API translations](../api/README.md#localized-response-messages).
 
 ## Running unit tests

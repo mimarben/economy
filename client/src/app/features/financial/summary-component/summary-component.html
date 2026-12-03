@@ -1,1 +1,166 @@
-<p>{{ 'labels.summary_unavailable' | translate }}</p>
+<div class="financial-summary">
+  <div class="sr-only" role="status" aria-live="polite">
+    {{ loading() ? ('summary.loading' | translate) : '' }}
+  </div>
+  <div class="sr-only" role="alert" aria-live="assertive">
+    {{ error() ? ('summary.investments_load_error' | translate) : '' }}
+  </div>
+
+  <header class="summary-hero">
+    <div>
+      <p class="eyebrow">{{ 'summary.portfolio_snapshot' | translate }}</p>
+      <h1>{{ 'summary.title' | translate }}</h1>
+      <p>{{ 'summary.hero_description' | translate }}</p>
+    </div>
+    <div class="hero-actions">
+      <a mat-stroked-button routerLink="/income_expense_summary">
+        <mat-icon aria-hidden="true">receipt_long</mat-icon>
+        {{ 'summary.view_cashflow_summary' | translate }}
+      </a>
+      <a mat-flat-button routerLink="/investments">
+        <mat-icon aria-hidden="true">trending_up</mat-icon>
+        {{ 'summary.view_investments' | translate }}
+      </a>
+    </div>
+  </header>
+
+  <section class="summary-section" aria-labelledby="investments-heading">
+    <div class="section-heading">
+      <div>
+        <h2 id="investments-heading">{{ 'summary.investments_title' | translate }}</h2>
+        <p>{{ 'summary.investments_description' | translate }}</p>
+      </div>
+    </div>
+
+    @if (loading()) {
+      <div class="state-card loading-state">
+        <mat-spinner diameter="32"></mat-spinner>
+        <span>{{ 'summary.loading' | translate }}</span>
+      </div>
+    } @else if (error()) {
+      <div class="state-card error-state">
+        <mat-icon aria-hidden="true">cloud_off</mat-icon>
+        <div>
+          <strong>{{ 'summary.investments_load_error' | translate }}</strong>
+          <p>{{ 'summary.try_again_description' | translate }}</p>
+        </div>
+        <button mat-stroked-button type="button" (click)="loadPositions()">
+          {{ 'summary.retry' | translate }}
+        </button>
+      </div>
+    } @else if (positions().length > 0) {
+      <div class="currency-total-grid">
+        @for (total of positionTotals(); track total.currency) {
+          <article class="currency-total-card">
+            <div class="currency-heading">
+              <span class="currency-symbol">{{ total.currency }}</span>
+              <span>{{ 'summary.currency_portfolio' | translate }}</span>
+            </div>
+            <div class="currency-values">
+              <div>
+                <span>{{ 'summary.invested' | translate }}</span>
+                <strong>{{ total.net_contributed | number:'1.2-2' }} {{ total.currency }}</strong>
+              </div>
+              <div>
+                <span>{{ 'summary.current_value' | translate }}</span>
+                @if (total.value != null) {
+                  <strong>{{ total.value | number:'1.2-2' }} {{ total.currency }}</strong>
+                } @else {
+                  <strong class="muted-value">{{ 'summary.not_valued' | translate }}</strong>
+                }
+              </div>
+            </div>
+            @if (total.total_pl != null) {
+              <div class="portfolio-return" [class.negative]="total.total_pl < 0">
+                <span>{{ 'summary.profit_loss' | translate }}</span>
+                <strong>{{ total.total_pl | number:'1.2-2' }} {{ total.currency }}</strong>
+              </div>
+            }
+          </article>
+        }
+      </div>
+
+      <div class="position-chart-grid">
+        @for (group of positionsByCurrency(); track group.currency) {
+          <article class="chart-card position-chart-card">
+            <div class="chart-card-heading">
+              <div>
+                <h3>{{ 'summary.investment_chart_title' | translate: { currency: group.currency } }}</h3>
+                <p>{{ 'summary.investment_chart_description' | translate }}</p>
+              </div>
+              <mat-icon aria-hidden="true">compare_arrows</mat-icon>
+            </div>
+            @if (group.data.labels?.length) {
+              <div class="position-chart">
+                <canvas
+                  baseChart
+                  type="bar"
+                  [data]="group.data"
+                  [options]="chartOptions"
+                  role="img"
+                  [attr.aria-label]="'summary.investment_chart_label' | translate: { currency: group.currency }">
+                </canvas>
+              </div>
+            } @else {
+              <p class="empty-month">{{ 'summary.no_valued_positions' | translate }}</p>
+            }
+          </article>
+        }
+      </div>
+
+      <article class="positions-table-card">
+        <h3>{{ 'summary.positions_title' | translate }}</h3>
+        <div class="table-scroll">
+          <table class="category-table positions-table">
+            <caption class="sr-only">{{ 'summary.positions_table_caption' | translate }}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{{ 'summary.position' | translate }}</th>
+                <th scope="col">{{ 'summary.currency' | translate }}</th>
+                <th scope="col" class="amount-column">{{ 'summary.invested' | translate }}</th>
+                <th scope="col" class="amount-column">{{ 'summary.current_value' | translate }}</th>
+                <th scope="col" class="amount-column">{{ 'summary.profit_loss' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (position of positions(); track position.investment_id) {
+                <tr>
+                  <td>{{ position.name }}</td>
+                  <td>{{ position.currency || 'EUR' }}</td>
+                  <td class="amount-column">{{ position.net_contributed | number:'1.2-2' }} {{ position.currency || 'EUR' }}</td>
+                  <td class="amount-column">
+                    @if (position.value != null) {
+                      {{ position.value | number:'1.2-2' }} {{ position.currency || 'EUR' }}
+                    } @else {
+                      {{ 'summary.not_valued' | translate }}
+                    }
+                  </td>
+                  <td
+                    class="amount-column"
+                    [class.income-amount]="position.total_pl != null && position.total_pl >= 0"
+                    [class.negative]="position.total_pl != null && position.total_pl < 0">
+                    @if (position.total_pl != null) {
+                      {{ position.total_pl | number:'1.2-2' }} {{ position.currency || 'EUR' }}
+                    } @else {
+                      <span>{{ 'summary.not_available' | translate }}</span>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </article>
+    } @else {
+      <div class="state-card empty-state">
+        <div class="empty-icon"><mat-icon aria-hidden="true">account_balance_wallet</mat-icon></div>
+        <h3>{{ 'summary.no_positions_title' | translate }}</h3>
+        <p>{{ 'summary.no_positions_description' | translate }}</p>
+        <a mat-flat-button routerLink="/investments">
+          <mat-icon aria-hidden="true">add</mat-icon>
+          {{ 'summary.add_investment' | translate }}
+        </a>
+      </div>
+    }
+  </section>
+</div>

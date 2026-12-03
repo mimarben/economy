@@ -90,7 +90,7 @@ class SummaryRepository:
                         InvestmentLog.date <= end_date,
                         InvestmentLog.action.in_((ActionEnum.BUY, ActionEnum.DEPOSIT)),
                         InvestmentLog.deleted_at.is_(None),
-                        Investment.deleted_at.is_(False)
+                        Investment.deleted_at.is_(None)
                     )
                 ).group_by(Investment.category_id, InvestmentsCategory.name)
             ).all()

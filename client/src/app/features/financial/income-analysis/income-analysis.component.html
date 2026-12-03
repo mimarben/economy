@@ -1,0 +1,186 @@
+<div class="income-analysis">
+  <div class="sr-only" role="status" aria-live="polite">
+    {{ loading() ? ('income_analysis.loading' | translate) : '' }}
+  </div>
+  <div class="sr-only" role="alert" aria-live="assertive">
+    {{ error() ? ('income_analysis.load_error' | translate) : '' }}
+  </div>
+
+  <header class="analysis-hero">
+    <div>
+      <p class="eyebrow">{{ 'income_analysis.eyebrow' | translate }}</p>
+      <h1>{{ 'income_analysis.title' | translate }}</h1>
+      <p>{{ 'income_analysis.description' | translate }}</p>
+    </div>
+    <span class="year-badge">
+      <mat-icon aria-hidden="true">calendar_month</mat-icon>
+      {{ 'income_analysis.year_to_date' | translate: { year: year } }}
+    </span>
+  </header>
+
+  @if (loading()) {
+    <div class="state-card loading-state">
+      <mat-spinner diameter="32"></mat-spinner>
+      <span>{{ 'income_analysis.loading' | translate }}</span>
+    </div>
+  } @else if (error()) {
+    <div class="state-card error-state">
+      <mat-icon aria-hidden="true">cloud_off</mat-icon>
+      <div>
+        <strong>{{ 'income_analysis.load_error' | translate }}</strong>
+        <p>{{ 'income_analysis.try_again' | translate }}</p>
+      </div>
+      <button mat-stroked-button type="button" (click)="loadData()">
+        {{ 'income_analysis.retry' | translate }}
+      </button>
+    </div>
+  } @else {
+    @if (hasIncome()) {
+    <section class="income-totals" [attr.aria-label]="'income_analysis.annual_totals' | translate">
+      @for (total of currencyTotals(); track total.currency) {
+        <article class="income-total-card">
+          <div class="total-label">
+            <mat-icon aria-hidden="true">payments</mat-icon>
+            <span>{{ 'income_analysis.total_income' | translate }} · {{ total.currency }}</span>
+          </div>
+          <strong>{{ total.total | number:'1.2-2' }} {{ total.currency }}</strong>
+          <span class="transaction-count">
+            {{ 'income_analysis.transaction_count' | translate: { count: total.count } }}
+          </span>
+        </article>
+      }
+    </section>
+    }
+
+    <section class="analysis-section" aria-labelledby="income-chart-heading">
+      <div class="section-heading">
+        <div>
+          <p class="section-kicker">{{ selectedChartYear() }}</p>
+          <h2 id="income-chart-heading">{{ 'income_analysis.monthly_income' | translate }}</h2>
+          <p>{{ 'income_analysis.monthly_income_description' | translate }}</p>
+        </div>
+      </div>
+      @if (accountsLoading()) {
+        <div class="state-card loading-state" role="status">
+          {{ 'income_analysis.loading_accounts' | translate }}
+        </div>
+      } @else if (accountsError()) {
+        <div class="state-card error-state" role="alert">
+          <span>{{ 'income_analysis.accounts_error' | translate }}</span>
+          <button mat-stroked-button type="button" (click)="loadAccounts()">
+            {{ 'income_analysis.retry' | translate }}
+          </button>
+        </div>
+      } @else {
+      <div class="chart-filters">
+      <mat-form-field appearance="outline" class="chart-filter">
+        <mat-label>{{ 'income_analysis.chart_year' | translate }}</mat-label>
+        <mat-select [value]="selectedChartYear()" (selectionChange)="selectedChartYear.set($event.value)">
+          @for (chartYear of chartYears(); track chartYear) {
+            <mat-option [value]="chartYear">{{ chartYear }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline" class="chart-filter">
+        <mat-label>{{ 'income_analysis.chart_account' | translate }}</mat-label>
+        <mat-select [value]="selectedAccount()" (selectionChange)="selectedAccount.set($event.value)">
+          <mat-option [value]="null">{{ 'income_analysis.all_accounts' | translate }}</mat-option>
+          @for (account of accountOptions(); track account.id) {
+            <mat-option [value]="account.id">{{ account.label }}</mat-option>
+          }
+        </mat-select>
+        <mat-hint>{{ 'income_analysis.chart_filter_hint' | translate }}</mat-hint>
+      </mat-form-field>
+      </div>
+      <div class="chart-grid">
+        @for (chart of chartsByCurrency(); track chart.currency) {
+          <article class="chart-card">
+            <h3>{{ 'income_analysis.currency_chart_title' | translate: { currency: chart.currency } }}</h3>
+            <div class="income-chart">
+              <canvas
+                baseChart
+                type="bar"
+                [data]="chart.data"
+                [options]="chartOptions"
+                role="img"
+                [attr.aria-label]="'income_analysis.chart_label' | translate: { currency: chart.currency }">
+              </canvas>
+            </div>
+          </article>
+        } @empty {
+          <p class="empty-month">{{ 'income_analysis.no_chart_data' | translate }}</p>
+        }
+      </div>
+      }
+    </section>
+
+    @if (hasIncome()) {
+    <section class="analysis-section" aria-labelledby="income-details-heading">
+      <div class="section-heading">
+        <div>
+          <h2 id="income-details-heading">{{ 'income_analysis.monthly_details' | translate }}</h2>
+          <p>{{ 'income_analysis.monthly_details_description' | translate }}</p>
+        </div>
+      </div>
+      <mat-accordion multi>
+        @for (month of monthsNewestFirst(); track month.key) {
+          <mat-expansion-panel>
+            <mat-expansion-panel-header>
+              <mat-panel-title>{{ monthLabel(month.date) }}</mat-panel-title>
+              <mat-panel-description>
+                @for (currency of month.currencies; track currency.currency) {
+                  <span>{{ currency.total | number:'1.2-2' }} {{ currency.currency }}</span>
+                } @empty {
+                  <span>{{ 'income_analysis.no_income' | translate }}</span>
+                }
+              </mat-panel-description>
+            </mat-expansion-panel-header>
+            @for (currency of month.currencies; track currency.currency) {
+              <div class="currency-details">
+                <h3>{{ 'income_analysis.currency_detail_title' | translate: { currency: currency.currency } }}</h3>
+                <div class="table-scroll">
+                  <table>
+                    <caption class="sr-only">
+                      {{ 'income_analysis.table_caption' | translate: { month: monthLabel(month.date), currency: currency.currency } }}
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">{{ 'income_analysis.category' | translate }}</th>
+                        <th scope="col">{{ 'income_analysis.source' | translate }}</th>
+                        <th scope="col" class="numeric">{{ 'income_analysis.transactions' | translate }}</th>
+                        <th scope="col" class="numeric">{{ 'income_analysis.amount' | translate }}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (row of currency.breakdown; track row.key) {
+                        <tr>
+                          <td>{{ row.category }}</td>
+                          <td>{{ row.source }}</td>
+                          <td class="numeric">{{ row.count }}</td>
+                          <td class="numeric">{{ row.amount | number:'1.2-2' }} {{ currency.currency }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            } @empty {
+              <p class="empty-month">{{ 'income_analysis.no_income' | translate }}</p>
+            }
+          </mat-expansion-panel>
+        }
+      </mat-accordion>
+    </section>
+    } @else {
+    <div class="state-card empty-state">
+      <mat-icon aria-hidden="true">payments</mat-icon>
+      <h2>{{ 'income_analysis.empty_title' | translate }}</h2>
+      <p>{{ 'income_analysis.empty_description' | translate }}</p>
+      <a mat-flat-button routerLink="/incomes">
+        <mat-icon aria-hidden="true">add</mat-icon>
+        {{ 'income_analysis.open_incomes' | translate }}
+      </a>
+    </div>
+    }
+  }
+</div>

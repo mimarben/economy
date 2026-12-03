@@ -47,6 +47,11 @@ class BaseService(
         objs = self.repository.get_all(page=page, per_page=per_page)
         return [self.read_schema.model_validate(o) for o in objs]
 
+    def get_all_unpaginated(self) -> List[ReadT]:
+        objs = self.repository.get_all_unpaginated()
+        objs.sort(key=lambda obj: obj.id, reverse=True)
+        return [self.read_schema.model_validate(o) for o in objs]
+
     def update(self, id: int, data: UpdateT) -> Optional[ReadT]:
         update_data = data.model_dump(exclude_unset=True)
         obj = self.repository.update(id, **update_data)

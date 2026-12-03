@@ -104,7 +104,9 @@ const SECTIONS: MenuSection[] = [
     title: 'menu.analytics',
     icon: 'bar_chart',
     links: [
-      { label: 'charts.title',            route: '/charts' },
+      { label: 'charts.title', route: '/charts' },
+      { label: 'income_analysis.title', route: '/income_analysis' },
+      { label: 'expense_income_summary.title', route: '/income_expense_summary' },
       { label: 'summary.title', route: '/financial_summary' }
     ]
   },

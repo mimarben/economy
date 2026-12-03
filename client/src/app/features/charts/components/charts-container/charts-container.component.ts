@@ -1,9 +1,9 @@
 import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormBuilder, FormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
+import { FormBuilder, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { SummaryService, SummaryResponse, PeriodType } from '@app/services/summary.service';
-import { Subject } from 'rxjs';
-import { takeUntil } from 'rxjs/operators';
+import { ApiResponse } from '@app/models/core/APIResponse';
+import { EMPTY, Observable, Subject, catchError, combineLatest, finalize, startWith, switchMap, takeUntil, tap } from 'rxjs';
 import { MATERIAL_IMPORTS } from '@app/utils/material.imports';
 import { ExpenseChartComponent } from '../expense-chart/expense-chart.component';
 import { IncomeChartComponent } from '../income-chart/income-chart.component';
@@ -40,6 +40,7 @@ export class ChartsContainerComponent implements OnInit, OnDestroy {
   error: string | null = null;
   periodType: PeriodType = 'month';
   private destroy$ = new Subject<void>();
+  private summaryRequests$ = new Subject<Observable<ApiResponse<SummaryResponse>>>();
 
   constructor(
     private fb: FormBuilder,
@@ -53,18 +54,57 @@ export class ChartsContainerComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    // Load default month summary
-    this.loadMonthlySummary();
-    this.filterForm.get('startDate')?.disable();
-    this.filterForm.get('endDate')?.disable();
+    this.summaryRequests$
+      .pipe(
+        switchMap(request => {
+          this.loading = true;
+          this.error = null;
+          return request.pipe(
+            tap(response => this.summary = response.response),
+            catchError(() => {
+              this.summary = null;
+              this.error = 'charts.load_error';
+              return EMPTY;
+            }),
+            finalize(() => this.loading = false),
+          );
+        }),
+        takeUntil(this.destroy$),
+      )
+      .subscribe();
 
-    // Subscribe to period changes
     this.filterForm.get('period')?.valueChanges
       .pipe(takeUntil(this.destroy$))
       .subscribe((period) => {
-        this.periodType = period;
+        this.periodType = period as PeriodType;
         this.onPeriodChange();
       });
+
+    const startDateControl = this.filterForm.get('startDate');
+    const endDateControl = this.filterForm.get('endDate');
+    if (startDateControl && endDateControl) {
+      combineLatest([
+        startDateControl.valueChanges.pipe(startWith(startDateControl.value)),
+        endDateControl.valueChanges.pipe(startWith(endDateControl.value)),
+      ])
+        .pipe(takeUntil(this.destroy$))
+        .subscribe(([startDate, endDate]) => {
+          if (!startDate || !endDate) {
+            if (this.periodType === 'custom') {
+              this.summaryRequests$.next(EMPTY);
+              this.summary = null;
+              this.error = null;
+            }
+            return;
+          }
+
+          this.periodType = 'custom';
+          this.filterForm.get('period')?.setValue('custom', { emitEvent: false });
+          this.loadCustomRange();
+        });
+    }
+
+    this.loadMonthlySummary();
   }
 
   ngOnDestroy(): void {
@@ -73,24 +113,31 @@ export class ChartsContainerComponent implements OnInit, OnDestroy {
   }
 
   onPeriodChange(): void {
-    this.filterForm.get('startDate')?.disable();
-    this.filterForm.get('endDate')?.disable();
-
     switch (this.periodType) {
       case 'today':
+        this.clearDateRange();
         this.loadTodaySummary();
         break;
       case 'week':
+        this.clearDateRange();
         this.loadWeeklySummary();
         break;
       case 'month':
+        this.clearDateRange();
         this.loadMonthlySummary();
         break;
       case 'year':
+        this.clearDateRange();
         this.loadYearlySummary();
         break;
       case 'custom':
-        this.enableCustomDateRange();
+        if (this.hasCompleteDateRange()) {
+          this.loadCustomRange();
+        } else {
+          this.summaryRequests$.next(EMPTY);
+          this.summary = null;
+          this.error = null;
+        }
         break;
     }
   }
@@ -99,101 +146,59 @@ export class ChartsContainerComponent implements OnInit, OnDestroy {
     const startDate = this.filterForm.get('startDate')?.value;
     const endDate = this.filterForm.get('endDate')?.value;
 
-    if (!startDate || !endDate) {
+    const start = this.toValidDate(startDate);
+    const end = this.toValidDate(endDate);
+    if (!start || !end) {
       this.error = 'charts.dates_required';
+      this.summary = null;
       return;
     }
 
-    const formattedStart = this.formatDate(startDate);
-    const formattedEnd = this.formatDate(endDate);
+    if (start > end) {
+      this.summaryRequests$.next(EMPTY);
+      this.error = 'charts.invalid_date_range';
+      this.summary = null;
+      return;
+    }
 
-    this.loading = true;
-    this.summaryService.getSummary(formattedStart, formattedEnd)
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({
-        next: (response) => {
-          this.summary = response.response;
-          this.loading = false;
-          this.error = null;
-        },
-        error: (err) => {
-          this.error = 'charts.load_error';
-          this.loading = false;
-        },
-      });
+    this.requestSummary(this.summaryService.getSummary(this.formatDate(start), this.formatDate(end)));
   }
 
   private loadTodaySummary(): void {
-    this.loading = true;
-    this.summaryService.getTodaySummary()
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({
-        next: (response) => {
-          this.summary = response.response;
-          this.loading = false;
-          this.error = null;
-        },
-        error: (err) => {
-          this.error = 'charts.load_error';
-          this.loading = false;
-        },
-      });
+    this.requestSummary(this.summaryService.getTodaySummary());
   }
 
   private loadWeeklySummary(): void {
-    this.loading = true;
-    this.summaryService.getWeekSummary()
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({
-        next: (response) => {
-          this.summary = response.response;
-          this.loading = false;
-          this.error = null;
-        },
-        error: (err) => {
-          this.error = 'charts.load_error';
-          this.loading = false;
-        },
-      });
+    this.requestSummary(this.summaryService.getWeekSummary());
   }
 
   private loadMonthlySummary(): void {
-    this.loading = true;
-    this.summaryService.getMonthSummary()
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({
-        next: (response) => {
-          this.summary = response.response;
-          this.loading = false;
-          this.error = null;
-        },
-        error: (err) => {
-          this.error = 'charts.load_error';
-          this.loading = false;
-        },
-      });
+    this.requestSummary(this.summaryService.getMonthSummary());
   }
 
   private loadYearlySummary(): void {
-    this.loading = true;
-    this.summaryService.getYearSummary()
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({
-        next: (response) => {
-          this.summary = response.response;
-          this.loading = false;
-          this.error = null;
-        },
-        error: (err) => {
-          this.error = 'charts.load_error';
-          this.loading = false;
-        },
-      });
+    this.requestSummary(this.summaryService.getYearSummary());
   }
 
-  private enableCustomDateRange(): void {
-    this.filterForm.get('startDate')?.enable();
-    this.filterForm.get('endDate')?.enable();
+  private requestSummary(request: Observable<ApiResponse<SummaryResponse>>): void {
+    this.summaryRequests$.next(request);
+  }
+
+  private hasCompleteDateRange(): boolean {
+    return !!this.toValidDate(this.filterForm.get('startDate')?.value)
+      && !!this.toValidDate(this.filterForm.get('endDate')?.value);
+  }
+
+  private clearDateRange(): void {
+    this.filterForm.get('startDate')?.setValue(null, { emitEvent: false });
+    this.filterForm.get('endDate')?.setValue(null, { emitEvent: false });
+  }
+
+  private toValidDate(value: unknown): Date | null {
+    if (!(value instanceof Date) || Number.isNaN(value.getTime())) {
+      return null;
+    }
+    return value;
   }
 
   private formatDate(date: Date): string {

@@ -35,6 +35,8 @@ export const routes: Routes = [
       { path: 'investments_dashboard', loadComponent: () => import('./features/investments/investments-dashboard/investments-dashboard.component').then((m) => m.InvestmentsDashboardComponent), data: { title: 'investments_dashboard.title' } },
       { path: 'instruments', loadComponent: () => import('./features/investments/instruments/instruments.component').then((m) => m.InstrumentsComponent), data: { title: 'instruments.title' } },
       { path: 'financial_summary', loadComponent: () => import('./features/financial/summary-component/summary-component').then((m) => m.SummaryComponent), data: { title: 'summary.title' } },
+      { path: 'income_expense_summary', loadComponent: () => import('./features/financial/expense-income-summary/expense-income-summary.component').then((m) => m.ExpenseIncomeSummaryComponent), data: { title: 'expense_income_summary.title' } },
+      { path: 'income_analysis', loadComponent: () => import('./features/financial/income-analysis/income-analysis.component').then((m) => m.IncomeAnalysisComponent), data: { title: 'income_analysis.title' } },
       { path: 'excel_import', loadComponent: () => import('./features/import/excel/excel-import.component').then((m) => m.ExcelImportComponent), data: { title: 'excel_import.title' } },
       { path: 'import_origins', loadComponent: () => import('./features/import/origins/import-origins.component').then((m) => m.ImportOriginsComponent), data: { title: 'import_origins.title' } },
       { path: 'import_profiles', loadComponent: () => import('./features/import/profiles/import-profiles.component').then((m) => m.ImportProfilesComponent), data: { title: 'import_profiles.title' } },

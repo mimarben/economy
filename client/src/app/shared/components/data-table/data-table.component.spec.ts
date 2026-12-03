@@ -128,6 +128,33 @@ describe(DataTableComponent.name, () => {
     expect(getComputedStyle(scroll).maxHeight).toBe('150px');
   });
 
+  it('fits the table and paginator within the available viewport height', () => {
+    fixture.nativeElement.classList.add('fit-viewport');
+    fixture.componentRef.setInput('title', 'Rules');
+    fixture.componentRef.setInput('subtitle', 'Rule details');
+    fixture.componentRef.setInput('data', Array.from({ length: 25 }, (_, index) => ({
+      ...ROWS[0], id: index + 1,
+    })));
+    fixture.detectChanges();
+
+    const host: HTMLElement = fixture.nativeElement;
+    const card: HTMLElement = host.querySelector('.data-table-card')!;
+    const scroll: HTMLElement = host.querySelector('.table-scroll')!;
+    const paginator: HTMLElement = host.querySelector('mat-paginator')!;
+    host.style.blockSize = '700px';
+    expect(card.getBoundingClientRect().height).toBeCloseTo(700, 0);
+    expect(card.getBoundingClientRect().bottom).toBeLessThanOrEqual(host.getBoundingClientRect().bottom + 1);
+    expect(paginator.getBoundingClientRect().bottom).toBeLessThanOrEqual(card.getBoundingClientRect().bottom + 1);
+    expect(scroll.scrollHeight).toBeGreaterThan(scroll.clientHeight);
+
+    component.toggleFilters();
+    fixture.detectChanges();
+    expect(paginator.getBoundingClientRect().bottom).toBeLessThanOrEqual(card.getBoundingClientRect().bottom + 1);
+    host.style.blockSize = '280px';
+    expect(card.getBoundingClientRect().bottom).toBeLessThanOrEqual(host.getBoundingClientRect().bottom + 1);
+    expect(paginator.getBoundingClientRect().bottom).toBeLessThanOrEqual(card.getBoundingClientRect().bottom + 1);
+  });
+
   it('shows 20 rows per page by default', () => {
     fixture.componentRef.setInput('data', Array.from({ length: 22 }, (_, index) => ({
       ...ROWS[0], id: index + 1,

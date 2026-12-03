@@ -1,28 +1,13 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, Injectable, inject } from '@angular/core';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { HotToastRef, HotToastService, ToastOptions } from '@ngxpert/hot-toast';
+import { Injectable, inject } from '@angular/core';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { TranslateService } from '@ngx-translate/core';
 import { take } from 'rxjs';
 import { environment } from '@env/environment';
 
 type ToastType = 'success' | 'error' | 'info' | 'warning';
 type Params = Record<string, unknown>;
-type DisplayData = { text: string; dismissible: boolean; closeStyle?: Record<string, string> };
-type DisplayOptions = Omit<ToastOptions<DisplayData>, 'data'>;
-
-@Component({
-  imports: [TranslateModule],
-  template: `
-    <span class="whitespace-pre-line">{{ ref.data.text }}</span>
-    @if (ref.data.dismissible) {
-      <button type="button" class="hot-toast-close-btn" [style]="ref.data.closeStyle"
-        [attr.aria-label]="'toasts.close' | translate" (click)="ref.close({ dismissedByAction: true })"></button>
-    }
-  `,
-})
-export class LocalizedToastComponent {
-  protected readonly ref = inject<HotToastRef<DisplayData>>(HotToastRef);
-}
+type DisplayOptions = { duration?: number; dismissible?: boolean };
 
 function isRecord(value: unknown): value is Params {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -37,7 +22,7 @@ function messageKey(value: unknown): string | undefined {
 
 @Injectable({ providedIn: 'root' })
 export class ToastService {
-  private readonly toast = inject(HotToastService);
+  private readonly snackBar = inject(MatSnackBar);
   private readonly translate = inject(TranslateService);
 
   showToast(payload: unknown, type: ToastType = 'info', options?: DisplayOptions): void {
@@ -106,7 +91,7 @@ export class ToastService {
   ): void {
     const generic = `toasts.${type}`;
     const validationKeys = validation.flatMap(({ key, fieldKey }) => fieldKey ? [key, fieldKey] : [key]);
-    const requested = [...new Set([...keys, fallbackKey, generic, ...validationKeys])];
+    const requested = [...new Set([...keys, fallbackKey, generic, 'toasts.close', ...validationKeys])];
     this.translate.get(requested, params).pipe(take(1)).subscribe((translations) => {
       const lookup = (key: string) => {
         const text: unknown = translations[key];
@@ -126,16 +111,14 @@ export class ToastService {
         const field = fieldKey ? lookup(fieldKey) : undefined;
         return detail ? [field ? `${field}: ${detail}` : detail] : [];
       });
-      this.toast[type](LocalizedToastComponent, {
-        duration: 4000,
-        className: `toast-${type}`,
-        ...options,
-        dismissible: false,
-        data: {
-          text: [text, ...details].join('\n'),
-          dismissible: options?.dismissible ?? true,
-          closeStyle: options?.closeStyle,
-        },
+      const message = [text, ...details].join('\n');
+      this.snackBar.open(message, options?.dismissible === false ? undefined : lookup('toasts.close'), {
+        duration: options?.duration ?? 4000,
+        panelClass: `toast-${type}`,
+        horizontalPosition: 'end',
+        verticalPosition: 'top',
+        announcementMessage: message,
+        politeness: type === 'error' ? 'assertive' : 'polite',
       });
     });
   }
