@@ -1,4 +1,4 @@
-"""Positions: an investment with its movements added up and valued."""
+"""Positions: an investment with its instruments and movements added up and valued."""
 from datetime import date as DateType, datetime
 from decimal import Decimal
 from typing import Dict, List, Optional, Sequence
@@ -7,14 +7,13 @@ from sqlalchemy.orm import Session
 
 from models import Instrument
 from models.investments.instrument_model import AssetClassEnum
-from repositories.investments.investment_composition_repository import (
-    InvestmentCompositionRepository,
+from repositories.investments.investment_instrument_repository import (
+    InvestmentInstrumentRepository,
 )
 from repositories.investments.instrument_repository import InstrumentRepository
 from repositories.investments.investment_log_repository import InvestmentLogRepository
 from repositories.investments.investment_repository import InvestmentRepository
 from schemas.investments.market_quote_schema import MarketQuoteOut
-from schemas.investments.managed_portfolio_schema import ManagedPortfolioOut
 from schemas.investments.position_schema import (
     CompositionPart,
     MovementOut,
@@ -66,7 +65,7 @@ class PositionService:
         self.investment_repository = InvestmentRepository(db)
         self.log_repository = InvestmentLogRepository(db)
         self.instrument_repository = InstrumentRepository(db)
-        self.composition_repository = InvestmentCompositionRepository(db)
+        self.instrument_leg_repo = InvestmentInstrumentRepository(db)
         self.market = MarketQuoteService(db, providers=providers)
         self.managed = ManagedPortfolioService(db)
 
@@ -104,57 +103,47 @@ class PositionService:
         logs_by_investment = self.log_repository.get_logs_for_investments(
             [row.id for row in rows]
         )
-        position_instrument_ids = [
-            row.instrument_id for row in rows if row.instrument_id is not None
-        ]
-        composition_rows = self.composition_repository.get_current_rows_for_instruments(
-            position_instrument_ids
-        )
-        compositions: Dict[int, list] = {}
-        for composition_row in composition_rows:
-            compositions.setdefault(composition_row.instrument_id, []).append(composition_row)
 
-        instrument_ids = set(position_instrument_ids) | {
-            composition_row.component_instrument_id for composition_row in composition_rows
+        # Read instruments (legs) for all positions
+        position_ids = [row.id for row in rows]
+        legs_by_investment = self.instrument_leg_repo.get_by_investments(position_ids)
+        all_legs = [leg for legs in legs_by_investment.values() for leg in legs]
+
+        # Collect instrument ids from legs
+        instrument_ids = {
+            leg.instrument_id for leg in all_legs if leg.instrument_id is not None
         }
         instruments = self.instrument_repository.get_by_ids_with_identifiers(
             list(instrument_ids)
         )
 
         quotes = {
-            instrument_id: self.market.get_quote_for_instrument(instrument, force_refresh=refresh)
+            instrument_id: self.market.get_quote_for_instrument(
+                instrument, force_refresh=refresh
+            )
             for instrument_id, instrument in instruments.items()
         }
-        ledgers = {row.id: calculate(logs_by_investment.get(row.id, [])) for row in rows}
-        group_ids = {row.parent_investment_id for row in rows if row.parent_investment_id is not None}
-        managed_rows = [
-            row for row in rows
-            if row.id not in group_ids and row.instrument_id in instruments
-            and instruments[row.instrument_id].asset_class == AssetClassEnum.MANAGED_PORTFOLIO
-        ]
-        tracked = self.managed.build(
-            {row.id: _currency_code(row.currency) or "EUR" for row in managed_rows},
-            {row.id: ledgers[row.id][1] for row in managed_rows},
-            (lambda instrument: self.market.get_quote_for_instrument(instrument, force_refresh=True)
-             if instrument.id not in quotes else None) if refresh else None,
-        )
-        managed_rows = [row for row in managed_rows if row.id not in tracked and ledgers[row.id][0].bank_date is not None]
-        series = {
-            (component_id, key)
-            for row in managed_rows
-            for part in compositions.get(row.instrument_id, [])
-            if (component_id := part.component_instrument_id) in instruments
-            and (key := verified_close_key(instruments[component_id])) is not None
+        ledgers = {
+            row.id: _aggregate_ledgers(logs_by_investment.get(row.id, []))
+            for row in rows
         }
-        close_prices: dict[tuple[int, str], dict[DateType, Decimal]] = {}
-        if series:
-            start = min(
-                bank_date for row in managed_rows
-                if (bank_date := ledgers[row.id][0].bank_date) is not None
-            )
-            for close in self.market.repository.get_closes_for_series(series, start, DateType.today()):
-                if close.price.is_finite() and close.price > ZERO:
-                    close_prices.setdefault((close.instrument_id, close.currency), {})[close.day] = close.price
+        leg_ledgers = {
+            leg.id: calculate([
+                log for log in logs_by_investment.get(leg.investment_id, [])
+                if log.investment_instrument_id == leg.id
+            ])[0]
+            for leg in all_legs
+        }
+        movement_lines = {
+            row.id: _movement_lines_by_id(logs_by_investment.get(row.id, []))
+            for row in rows
+        }
+
+        group_ids = {
+            row.parent_investment_id
+            for row in rows
+            if row.parent_investment_id is not None
+        }
 
         positions = [
             self._build(
@@ -163,20 +152,21 @@ class PositionService:
                 *ledgers[row.id],
                 instruments,
                 quotes,
-                compositions.get(row.instrument_id, []) if row.instrument_id else [],
-                close_prices,
-                tracked.get(row.id),
+                legs_by_investment.get(row.id, []),
+                leg_ledgers,
+                movement_lines[row.id],
             )
             for row in rows
         ]
+
         if group_ids:
             members: dict[int, list[PositionDetailOut]] = {}
-            for position in positions:
-                if position.parent_investment_id is not None:
-                    members.setdefault(position.parent_investment_id, []).append(position)
-            for position in positions:
-                if position.investment_id in members:
-                    _summarize_group(position, members[position.investment_id])
+            for pos in positions:
+                if pos.parent_investment_id is not None:
+                    members.setdefault(pos.parent_investment_id, []).append(pos)
+            for pos in positions:
+                if pos.investment_id in members:
+                    _summarize_group(pos, members[pos.investment_id])
         return positions
 
     def _build(
@@ -187,62 +177,100 @@ class PositionService:
         lines: List[MovementLine],
         instruments: Dict[int, Instrument],
         quotes: Dict[int, MarketQuoteOut],
-        composition_rows: Sequence,
-        close_prices: dict[tuple[int, str], dict[DateType, Decimal]],
-        tracked: ManagedPortfolioOut | None,
+        legs: Sequence,
+        leg_ledgers: Dict[int, PositionMetrics],
+        movement_lines: Dict[int, MovementLine],
     ) -> PositionDetailOut:
         currency = _currency_code(row.currency) or "EUR"
-        instrument = instruments.get(row.instrument_id) if row.instrument_id else None
-        quote = quotes.get(row.instrument_id) if row.instrument_id else None
-        value, valuation_source = _valuation(metrics, quote, currency)
-        if (row.parent_investment_id is not None and metrics.bank_price is not None
-                and metrics.bank_date is not None and metrics.units is not None and metrics.units > ZERO
-                and (valuation_source != "market" or quote is None or quote.quoted_at is None
-                     or quote.quoted_at.date() < metrics.bank_date)):
-            value, valuation_source = _market_value(metrics.units, metrics.bank_price), "bank"
-        managed = instrument is not None and instrument.asset_class == AssetClassEnum.MANAGED_PORTFOLIO
-        bank_outdated = managed and metrics.bank_date is not None and any(
-            line.amount is not None and line.movement.date is not None
-            and line.movement.date > metrics.bank_date
-            for line in lines
-        )
-        performance_value = (
-            None if managed and (metrics.cash_in <= ZERO or (valuation_source == "bank" and bank_outdated))
-            else value
-        )
-        estimate_date, estimate_values = (
-            _estimate_market(composition_rows, close_prices, currency, metrics.bank_date, metrics.bank_value)
-            if managed and tracked is None and not bank_outdated
-            and metrics.bank_date is not None and metrics.bank_value is not None else (None, {})
-        )
 
+        # Build composition parts from instruments (legs)
         parts: List[CompositionPart] = []
-        for composition_row in composition_rows:
-            component_quote = quotes.get(composition_row.component_instrument_id)
-            parts.append(CompositionPart(
-                instrument_id=composition_row.component_instrument_id,
-                name=composition_row.name,
-                isin=composition_row.isin,
-                asset_class=_enum_value(composition_row.asset_class),
-                currency=_currency_code(composition_row.currency),
-                weight=composition_row.weight,
-                note=composition_row.note,
-                estimated_value=money(metrics.bank_value * composition_row.weight / 100)
-                if managed and tracked is None and metrics.bank_value is not None else None,
-                estimated_market_value=money(estimate_values.get(composition_row.component_instrument_id)),
-                last_price=component_quote.last_price if component_quote else None,
-                quote_currency=component_quote.currency if component_quote else None,
-                quoted_at=component_quote.quoted_at if component_quote else None,
-                quote_status=component_quote.status if component_quote else STATUS_UNAVAILABLE,
-            ))
+        total_value = ZERO
+        has_market = False
+        val_source = "none"
+        last_value = None
 
-        buys = [line for line in lines if line.movement.action == BUY]
-        contributions = [
-            line for line in lines if line.movement.action in CONTRIBUTION_ACTIONS and line.amount is not None
+        if legs:
+            # Calculate total value for % distribution
+            leg_values = []
+            for leg in legs:
+                ledger = leg_ledgers.get(leg.id)
+                units = (
+                    ledger.units if ledger and ledger.units is not None
+                    else Decimal(str(leg.units)) if leg.units is not None
+                    else None
+                )
+                avg_price = (
+                    ledger.avg_price if ledger and ledger.avg_price is not None
+                    else Decimal(str(leg.price_per_unit)) if leg.price_per_unit is not None
+                    else None
+                )
+                if units is not None and avg_price is not None:
+                    v = units * avg_price
+                else:
+                    v = ZERO
+                leg_values.append((v, units, avg_price))
+                total_value += v
+
+            for i, leg in enumerate(legs):
+                instrument = instruments.get(leg.instrument_id) if leg.instrument_id else None
+                quote = quotes.get(leg.instrument_id) if leg.instrument_id else None
+                leg_value, units, avg_price = leg_values[i]
+                pct = (leg_value * 100 / total_value).quantize(CENT) if total_value > ZERO else ZERO
+
+                parts.append(CompositionPart(
+                    instrument_id=leg.instrument_id or 0,
+                    name=instrument.name if instrument else (leg.isin or leg.ticker or "—"),
+                    isin=leg.isin,
+                    asset_class=str(instrument.asset_class.value) if instrument and instrument.asset_class else None,
+                    currency=currency,
+                    weight=pct,
+                    note=leg.ticker,
+                    units=units,
+                    avg_price=avg_price,
+                    estimated_value=leg_value,
+                    estimated_market_value=(
+                        units * quote.last_price
+                        if quote and quote.last_price is not None and units is not None
+                        else None
+                    ),
+                    last_price=quote.last_price if quote else None,
+                    quote_currency=quote.currency if quote else None,
+                    quoted_at=quote.quoted_at if quote else None,
+                    quote_status=quote.status if quote else STATUS_UNAVAILABLE,
+                ))
+
+            # Use total_value as the position's base value
+            if total_value > ZERO:
+                last_value = total_value
+                val_source = "market" if any(
+                    q and q.last_price for q in [quotes.get(l.instrument_id) for l in legs if l.instrument_id]
+                ) else "manual"
+                has_market = val_source == "market"
+
+        elif metrics.bank_value is not None:
+            last_value = metrics.bank_value
+            val_source = "bank"
+
+        value = last_value
+        valuation_source = val_source
+        known_leg_units = [
+            ledger.units for ledger in (leg_ledgers.get(leg.id) for leg in legs)
+            if ledger is not None and ledger.units is not None
         ]
-        units = metrics.units
-        if tracked is not None and tracked.value is not None:
-            value, valuation_source = tracked.value, "market"
+        if len(legs) > 1:
+            position_units = None
+            position_avg_price = None
+            is_closed = bool(known_leg_units) and all(units <= ZERO for units in known_leg_units)
+        elif legs and known_leg_units:
+            position_units = known_leg_units[0]
+            position_avg_price = leg_ledgers[legs[0].id].avg_price
+            is_closed = position_units <= ZERO
+        else:
+            position_units = metrics.units
+            position_avg_price = metrics.avg_price
+            is_closed = metrics.units is not None and metrics.units <= ZERO
+
         return PositionDetailOut(
             investment_id=row.id,
             name=row.description,
@@ -253,111 +281,65 @@ class PositionService:
             category_name=row.category_name,
             parent_investment_id=row.parent_investment_id,
             currency=currency,
-            position_status="CLOSED" if units is not None and units <= 0 else "ACTIVE",
-            instrument_id=instrument.id if instrument else None,
-            instrument_name=instrument.name if instrument else None,
-            isin=instrument.isin if instrument else None,
-            ticker=instrument.ticker if instrument else None,
-            exchange=instrument.exchange if instrument else None,
-            asset_class=_enum_value(instrument.asset_class) if instrument else None,
-            units=units,
-            avg_price=metrics.avg_price,
+            position_status="CLOSED" if is_closed else "ACTIVE",
+            instrument_id=legs[0].instrument_id if len(legs) == 1 else None,
+            instrument_name=parts[0].name if len(parts) == 1 else None,
+            isin=legs[0].isin if len(legs) == 1 else None,
+            ticker=legs[0].ticker if len(legs) == 1 else None,
+            units=position_units,
+            avg_price=position_avg_price,
             cash_in=metrics.cash_in,
             cash_out=metrics.cash_out,
             net_contributed=metrics.net_contributed,
             dividends=metrics.dividends,
             fees=metrics.fees,
-            realized_pl=tracked.realized_gain if tracked is not None else metrics.realized_pl,
+            realized_pl=metrics.realized_pl,
             movement_count=metrics.movement_count,
-            buy_count=len(buys),
-            contribution_count=len(contributions),
+            buy_count=sum(1 for l in lines if l.movement.action == BUY),
+            contribution_count=sum(
+                1 for l in lines if l.movement.action in CONTRIBUTION_ACTIONS and l.amount is not None
+            ),
             first_movement_date=metrics.first_movement_date,
             last_movement_date=metrics.last_movement_date,
-            last_buy_date=buys[-1].movement.date if buys else None,
-            last_contribution_date=contributions[-1].movement.date if contributions else None,
-            incomplete_count=metrics.incomplete_count,
             value=value,
             valuation_source=valuation_source,
-            unrealized_pl=money(tracked.gain - tracked.realized_gain) if tracked is not None and tracked.gain is not None
-            else metrics.unrealized_pl(performance_value) if tracked is None else None,
-            total_pl=tracked.gain if tracked is not None else metrics.total_pl(performance_value),
-            pl_pct=metrics.pl_pct(performance_value) if tracked is None else None,
+            unrealized_pl=None,
+            total_pl=None,
+            pl_pct=None,
             bank_value=metrics.bank_value,
             bank_units=metrics.bank_units,
             bank_price=metrics.bank_price,
             bank_date=metrics.bank_date,
-            estimated_market_date=estimate_date,
-            estimated_market_value=money(sum(estimate_values.values(), ZERO)) if estimate_date else None,
-            last_price=quote.last_price if quote else None,
-            quote_currency=quote.currency if quote else None,
-            quote_symbol=quote.symbol if quote else None,
-            previous_close=quote.previous_close if quote else None,
-            change_abs=quote.change_abs if quote else None,
-            change_pct=quote.change_pct if quote else None,
-            quote_source=quote.source if quote else None,
-            fetched_at=quote.fetched_at if quote else None,
-            quoted_at=quote.quoted_at if quote else None,
-            price_type=quote.price_type if quote else None,
-            quote_status=_quote_status(quote, currency),
-            has_composition=bool(parts) or tracked is not None,
+            has_composition=len(parts) > 0,
             composition=parts,
-            managed_portfolio=tracked,
+            last_price=None,
+            quote_currency=None,
+            quote_symbol=None,
+            quote_status=STATUS_UNAVAILABLE,
             movements=[
                 MovementOut(
-                    id=line.movement.id,
-                    date=line.movement.date,
-                    action=line.movement.action,
-                    quantity=line.movement.quantity,
-                    price_per_unit=line.movement.price_per_unit,
-                    fees=line.movement.fees,
+                    id=l.movement.id,
+                    date=l.movement.date,
+                    action=l.movement.action,
+                    quantity=l.movement.quantity,
+                    price_per_unit=l.movement.price_per_unit,
+                    fees=l.movement.fees,
                     currency=_currency_code(log.currency),
-                    amount=line.amount,
-                    current_value=line.movement.current_value,
+                    amount=l.amount,
+                    current_value=l.movement.current_value,
                     note=getattr(log, "note", None),
                     origin=_enum_value(getattr(log, "origin", None)),
-                    units_after=line.units_after,
-                    avg_price_after=line.avg_price_after,
+                    investment_instrument_id=log.investment_instrument_id,
+                    units_after=movement_lines[log.id].units_after,
+                    avg_price_after=movement_lines[log.id].avg_price_after,
                 )
-                for line, log in zip(lines, _ordered_logs(logs))
+                for log in _ordered_logs(logs)
+                if (l := movement_lines.get(log.id)) is not None
             ],
         )
 
 
-def _estimate_market(
-    composition_rows: Sequence,
-    close_prices: dict[tuple[int, str], dict[DateType, Decimal]],
-    currency: str,
-    bank_date: DateType,
-    bank_value: Decimal,
-) -> tuple[Optional[DateType], dict[int, Decimal]]:
-    if (
-        sum((part.weight for part in composition_rows), ZERO) != 100
-        or any(part.valid_from > bank_date for part in composition_rows)
-    ):
-        return None, {}
-    series = {
-        part.component_instrument_id: close_prices.get((part.component_instrument_id, currency), {})
-        for part in composition_rows
-    }
-    if any(bank_date not in prices for prices in series.values()):
-        return None, {}
-
-    common_days = set.intersection(*(set(prices) for prices in series.values()))
-    day = max(common_days)
-    if day <= bank_date:
-        return None, {}
-
-    return day, {
-        part.component_instrument_id: (
-            bank_value * part.weight / 100
-            * series[part.component_instrument_id][day] / series[part.component_instrument_id][bank_date]
-        )
-        for part in composition_rows
-    }
-
-
 def _ordered_logs(logs: Sequence) -> Sequence:
-    """The logs the calculator turned into lines, in the same order."""
     ordered = sorted(
         (log for log in logs if getattr(log, "deleted_at", None) is None),
         key=lambda log: (log.date or DateType.min, log.id or 0),
@@ -368,37 +350,86 @@ def _ordered_logs(logs: Sequence) -> Sequence:
     ]
 
 
+def _movement_lines_by_id(logs: Sequence) -> Dict[int, MovementLine]:
+    groups: dict[Optional[int], list] = {}
+    for log in logs:
+        if getattr(log, "deleted_at", None) is not None:
+            continue
+        groups.setdefault(log.investment_instrument_id, []).append(log)
+    result: Dict[int, MovementLine] = {}
+    for group in groups.values():
+        _, lines = calculate(group)
+        result.update(
+            (line.movement.id, line)
+            for line in lines
+            if line.movement.id is not None
+        )
+    return result
+
+
+def _aggregate_ledgers(logs: Sequence) -> tuple[PositionMetrics, List[MovementLine]]:
+    groups: dict[Optional[int], list] = {}
+    for log in logs:
+        if getattr(log, "deleted_at", None) is None:
+            groups.setdefault(log.investment_instrument_id, []).append(log)
+    if len(groups) <= 1:
+        return calculate(logs)
+
+    metrics = PositionMetrics()
+    unit_ledgers: list[PositionMetrics] = []
+    lines: List[MovementLine] = []
+    for group in groups.values():
+        ledger, group_lines = calculate(group)
+        lines.extend(group_lines)
+        metrics.cash_in += ledger.cash_in
+        metrics.cash_out += ledger.cash_out
+        metrics.dividends += ledger.dividends
+        metrics.fees += ledger.fees
+        metrics.standalone_fees += ledger.standalone_fees
+        metrics.realized_pl += ledger.realized_pl
+        metrics.movement_count += ledger.movement_count
+        metrics.incomplete_count += ledger.incomplete_count
+        if ledger.first_movement_date is not None:
+            metrics.first_movement_date = min(
+                metrics.first_movement_date or ledger.first_movement_date,
+                ledger.first_movement_date,
+            )
+        if ledger.last_movement_date is not None:
+            metrics.last_movement_date = max(
+                metrics.last_movement_date or ledger.last_movement_date,
+                ledger.last_movement_date,
+            )
+        if ledger.units is not None:
+            unit_ledgers.append(ledger)
+
+    if len(unit_ledgers) == 1:
+        metrics.units = unit_ledgers[0].units
+        metrics.avg_price = unit_ledgers[0].avg_price
+
+    latest_hold = max(
+        (
+            log for log in logs
+            if getattr(log, "deleted_at", None) is None
+            and _enum_value(log.action) == "hold"
+        ),
+        key=lambda log: (log.date or DateType.min, log.id or 0),
+        default=None,
+    )
+    if latest_hold is not None:
+        metrics.bank_value = latest_hold.current_value
+        metrics.bank_units = latest_hold.quantity
+        metrics.bank_price = latest_hold.price_per_unit
+        metrics.bank_date = latest_hold.date
+
+    return metrics, lines
+
+
 def _quote_status(quote: Optional[MarketQuoteOut], currency: str) -> str:
     if quote is None or quote.last_price is None or quote.status == STATUS_UNAVAILABLE:
         return STATUS_UNAVAILABLE
     if quote.currency != currency:
         return STATUS_CURRENCY_MISMATCH
     return quote.status
-
-
-def _valuation(
-    metrics: PositionMetrics, quote: Optional[MarketQuoteOut], currency: str
-):
-    """Value of the position and where it comes from.
-
-    Market (units x price) whenever a usable quote exists in the position's
-    currency; otherwise the latest valuation recorded from the bank.
-    """
-    units = metrics.units
-    if units is not None and units == 0:
-        return ZERO, "market"
-    if (
-        units is not None
-        and units > 0
-        and quote is not None
-        and quote.last_price is not None
-        and quote.status != STATUS_UNAVAILABLE
-        and quote.currency == currency
-    ):
-        return _market_value(units, quote.last_price), "market"
-    if metrics.bank_value is not None:
-        return metrics.bank_value, "bank"
-    return None, "none"
 
 
 def _summarize_group(parent: PositionDetailOut, members: list[PositionDetailOut]) -> None:
@@ -419,8 +450,6 @@ def _summarize_group(parent: PositionDetailOut, members: list[PositionDetailOut]
 
 
 def _totals(positions: Sequence[PositionOut]) -> List[PositionTotals]:
-    """Totals per currency. ``value`` and ``total_pl`` stay None when nothing
-    is valued, so a missing quote never reads as a zero."""
     grouped: Dict[str, List[PositionOut]] = {}
     for position in positions:
         if position.parent_investment_id is not None:

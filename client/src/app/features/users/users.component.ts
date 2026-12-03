@@ -1,8 +1,9 @@
-import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, signal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { TranslateModule } from '@ngx-translate/core';
 
-import { GenericTableComponent, TableColumn } from '@shared/generic-table/generic-table.component';
+import { DataTableComponent } from '@shared/data-table/data-table.component';
+import { DataTableColumn } from '@shared/data-table/data-table.types';
 import { UserService } from '@users_services/user.service';
 import { UserBase as User } from '@users_models/UserBase';
 import { ApiResponse } from '@app/models/core/APIResponse';
@@ -11,45 +12,43 @@ import { UserFromDialogComponent } from './user-form-dialog/user-form-dialog.com
 @Component({
   selector: 'app-users',
   standalone: true,
-  imports: [GenericTableComponent, TranslateModule],
+  imports: [DataTableComponent, TranslateModule],
   templateUrl: './users.component.html',
-  styleUrl: './users.component.css'
+  styleUrl: './users.component.css',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class UsersComponent implements OnInit {
-  users: User[] = [];
-  isLoading = true;
-  errorMessage = '';
+  readonly users = signal<User[]>([]);
+  readonly isLoading = signal(true);
+  readonly errorMessage = signal('');
   details = '';
-  filterValue = '';
-
-  columns: TableColumn<User>[] = [
-    { key: 'id', label: 'labels.id', sortable: true },
-    { key: 'name', label: 'labels.name', sortable: true },
-    { key: 'surname1', label: 'labels.first_surname', sortable: true },
-    { key: 'surname2', label: 'labels.second_surname', sortable: true },
-    { key: 'dni', label: 'labels.dni', sortable: true },
-    { key: 'email', label: 'labels.email', sortable: true },
-    { key: 'active', label: 'labels.active', sortable: true, formatter: (value) => (value ? 'labels.yes' : 'labels.no') },
-    { key: 'telephone', label: 'labels.telephone', sortable: true },
-    { key: 'role', label: 'labels.role', sortable: true, formatter: (role) => role ? `enum.role.${role}` : '' },
+  readonly columns = signal<DataTableColumn<User>[]>([
+    { field: 'id', header: 'labels.id', type: 'text', sortable: true },
+    { field: 'name', header: 'labels.name', type: 'text', sortable: true },
+    { field: 'surname1', header: 'labels.first_surname', type: 'text', sortable: true },
+    { field: 'surname2', header: 'labels.second_surname', type: 'text', sortable: true },
+    { field: 'dni', header: 'labels.dni', type: 'text', sortable: true },
+    { field: 'email', header: 'labels.email', type: 'text', sortable: true },
+    { field: 'active', header: 'labels.active', type: 'category', sortable: true, formatter: (value) => (value ? 'labels.yes' : 'labels.no') },
+    { field: 'telephone', header: 'labels.telephone', type: 'text', sortable: true },
+    { field: 'role', header: 'labels.role', type: 'category', sortable: true, formatter: (role) => role ? `enum.role.${role}` : '' },
     {
-      key: 'accounts',
-      label: 'labels.accounts',
+      field: 'accounts' as Extract<keyof User, string>,
+      header: 'labels.accounts',
+      type: 'text',
       sortable: false,
-      formatter: (value: { id: number; name: string }[]) => {
-        if (!value?.length) return 'labels.none';
-        const names = value.map(account => account.name).filter(Boolean);
+      formatter: (value: unknown) => {
+        const accounts = value as { id: number; name: string }[] | null | undefined;
+        if (!accounts?.length) return 'labels.none';
+        const names = accounts.map(a => a.name).filter(Boolean);
         return names.length <= 2 ? names.join(', ') : `${names.slice(0, 2).join(', ')} +${names.length - 2}`;
       },
-      tooltipFormatter: (value: { id: number; name: string }[]) =>
-        value?.map(account => account.name).filter(Boolean).join(', ') || 'labels.none',
     },
-  ];
+  ]);
 
   constructor(
     private userService: UserService,
     private dialog: MatDialog,
-    private cdRef: ChangeDetectorRef
   ) {}
 
   ngOnInit(): void {
@@ -57,23 +56,23 @@ export class UsersComponent implements OnInit {
   }
 
   loadUsers(): void {
-    this.isLoading = true;
+    this.isLoading.set(true);
     this.userService.getUsers().subscribe({
       next: (data: ApiResponse<User[]>) => {
         if (Array.isArray(data.response)) {
-          this.users = data.response;
-          this.errorMessage = '';
+          this.users.set(data.response);
+          this.errorMessage.set('');
         } else {
-          this.errorMessage = 'crud.load_users';
-          this.users = [];
+          this.errorMessage.set('crud.load_users');
+          this.users.set([]);
         }
         this.details = data.details;
-        this.isLoading = false;
+        this.isLoading.set(false);
       },
       error: () => {
-        this.errorMessage = 'crud.load_users';
-        this.users = [];
-        this.isLoading = false;
+        this.errorMessage.set('crud.load_users');
+        this.users.set([]);
+        this.isLoading.set(false);
       },
     });
   }
@@ -89,12 +88,13 @@ export class UsersComponent implements OnInit {
 
     dialogRef.afterClosed().subscribe((result) => {
       if (result) {
-        const index = this.users.findIndex((u) => u.id === result.id);
+        const index = this.users().findIndex((u) => u.id === result.id);
         if (index !== -1) {
-          const updatedUsers = [...this.users];
-          updatedUsers[index] = result;
-          this.users = updatedUsers;
-          this.cdRef.detectChanges();
+          this.users.update(arr => {
+            const updatedUsers = [...arr];
+            updatedUsers[index] = result;
+            return updatedUsers;
+          });
         }
       }
     });
@@ -123,15 +123,8 @@ export class UsersComponent implements OnInit {
 
     dialogRef.afterClosed().subscribe((result) => {
       if (result) {
-        this.users = [result, ...this.users];
-        this.cdRef.detectChanges();
+        this.users.update(arr => [result, ...arr]);
       }
     });
-  }
-
-  applyFilter(event: Event): void {
-    this.filterValue = (event.target as HTMLInputElement).value
-      .trim()
-      .toLowerCase();
   }
 }

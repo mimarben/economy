@@ -224,5 +224,11 @@
   "VALIDATION_OUT_OF_RANGE": "The value is outside the allowed range.",
   "VALIDATION_REQUIRED": "This field is required.",
   "VALIDATION_TOO_LONG": "This value is too long.",
-  "VALIDATION_TOO_SHORT": "This value is too short."
+  "VALIDATION_TOO_SHORT": "This value is too short.",
+  "INVESTMENT_INSTRUMENT_LIST": "Investment instruments retrieved correctly.",
+  "INVESTMENT_INSTRUMENT_CREATED": "Instrument added to investment correctly.",
+  "INVESTMENT_INSTRUMENT_UPDATED": "Investment instrument updated correctly.",
+  "INVESTMENT_INSTRUMENT_DELETED": "Investment instrument deleted correctly.",
+  "INVESTMENT_INSTRUMENT_NOT_FOUND": "Investment instrument not found.",
+  "INVESTMENT_INSTRUMENT_MISMATCH": "The instrument does not belong to this investment."
 }

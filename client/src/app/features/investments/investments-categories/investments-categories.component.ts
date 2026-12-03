@@ -1,8 +1,11 @@
-import { Component, ChangeDetectorRef, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, signal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { forkJoin } from 'rxjs';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
-import { GenericTableComponent, TableColumn } from '@shared/generic-table/generic-table.component';
+import { DataTableComponent } from '@shared/data-table/data-table.component';
+import { DataTableColumn } from '@shared/data-table/data-table.types';
+import { DataTableCellDirective } from '@shared/data-table/data-table-cell.directive';
+import { TranslateModule } from '@ngx-translate/core';
 import { ApiResponse } from '@app/models/core/APIResponse';
 import { FormFactoryService } from '@app/core/factories/form-factory.service';
 import { FormFieldConfig } from '@shared/generic-form/form-config';
@@ -14,21 +17,21 @@ import { InvestmentCategoryService } from '@investments_services/investment-cate
 
 @Component({
   selector: 'app-investmentsCategories-categories',
-  imports: [GenericTableComponent],
+  standalone: true,
+  imports: [DataTableComponent, DataTableCellDirective, TranslateModule],
   templateUrl: './investments-categories.component.html',
-  styleUrl: './investments-categories.component.css'
+  styleUrl: './investments-categories.component.css',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class InvestmentsCategoriesComponent implements OnInit {
-  investmentsCategories: InvestmentCategory[] = [];
-  filterValue = '';
-  errorMessage = '';
-  isLoading = false;
+  readonly investmentsCategories = signal<InvestmentCategory[]>([]);
+  readonly errorMessage = signal('');
+  readonly isLoading = signal(false);
   formFields: FormFieldConfig[] = [];
-  columns: TableColumn<InvestmentCategory>[] = [];
+  readonly columns = signal<DataTableColumn<InvestmentCategory>[]>([]);
 
   constructor(
     private investmentCategoryService: InvestmentCategoryService,
-    private cdr: ChangeDetectorRef,
     private dialog: MatDialog,
     private toastService: ToastService,
     private formFactory: FormFactoryService,
@@ -40,23 +43,41 @@ export class InvestmentsCategoriesComponent implements OnInit {
   }
 
   private loadInitialData(): void {
-    this.isLoading = true;
+    this.isLoading.set(true);
     forkJoin({
       categories: this.investmentCategoryService.getAll(),
       meta: this.metaService.getMeta('investment-category'),
     }).subscribe({
       next: ({ categories, meta }) => {
-        this.investmentsCategories = categories.response;
+        this.investmentsCategories.set(categories.response);
         this.formFields = this.formFactory.enrichMetadataFields(meta.fields);
-        this.columns = this.formFactory.getTableColumnsFromMetadata<InvestmentCategory>(this.formFields);
-        this.isLoading = false;
-        this.cdr.detectChanges();
+        this.columns.set(this.buildColumns(this.formFields));
+        this.isLoading.set(false);
       },
       error: () => {
-        this.errorMessage = 'crud.load_investment_categories';
-        this.isLoading = false;
+        this.errorMessage.set('crud.load_investment_categories');
+        this.isLoading.set(false);
       },
     });
+  }
+
+  private buildColumns(fields: FormFieldConfig[]): DataTableColumn<InvestmentCategory>[] {
+    return fields.map(field => this.mapToDataTableColumn(field));
+  }
+
+  private mapToDataTableColumn(field: FormFieldConfig): DataTableColumn<any> {
+    let type: DataTableColumn<any>['type'] = 'text';
+    if (field.type === 'date') type = 'date';
+    else if (field.type === 'checkbox') type = 'category';
+    else if (field.type === 'number') type = 'text';
+    else if (field.type === 'select') type = 'category';
+
+    return {
+      field: field.key,
+      header: field.label,
+      type,
+      sortable: true,
+    };
   }
 
   editInvestmentCategory(investmentCategory: InvestmentCategory): void {
@@ -87,13 +108,16 @@ export class InvestmentsCategoriesComponent implements OnInit {
     this.investmentCategoryService.update(investmentCategory.id!, investmentCategory).subscribe({
       next: (response: ApiResponse<InvestmentCategory>) => {
         const updated = response.response;
-        const index = this.investmentsCategories.findIndex((h) => h.id === updated.id);
-        if (index !== -1) {
-          this.investmentsCategories[index] = updated;
-          this.investmentsCategories = [...this.investmentsCategories];
-        }
+        this.investmentsCategories.update(rows => {
+          const index = rows.findIndex((h) => h.id === updated.id);
+          if (index !== -1) {
+            const next = [...rows];
+            next[index] = updated;
+            return next;
+          }
+          return rows;
+        });
         this.toastService.showToast(response, environment.toastType.Success, {});
-        this.cdr.detectChanges();
       },
       error: (err) => {
         this.toastService.showError(err);
@@ -104,18 +128,12 @@ export class InvestmentsCategoriesComponent implements OnInit {
   createInvestmentCategory(investmentCategory: InvestmentCategory): void {
     this.investmentCategoryService.create(investmentCategory).subscribe({
       next: (response: ApiResponse<InvestmentCategory>) => {
-        this.investmentsCategories.push(response.response);
-        this.investmentsCategories = [...this.investmentsCategories];
+        this.investmentsCategories.update(rows => [...rows, response.response]);
         this.toastService.showToast(response, environment.toastType.Success, {});
-        this.cdr.detectChanges();
       },
       error: (err) => {
         this.toastService.showError(err);
       },
     });
-  }
-
-  applyFilter(event: Event) {
-    this.filterValue = (event.target as HTMLInputElement).value.trim().toLowerCase();
   }
 }

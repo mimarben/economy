@@ -30,6 +30,7 @@ export interface Movement {
   current_value?: number | null;
   note?: string | null;
   origin?: string | null;
+  investment_instrument_id?: number | null;
   units_after?: number | null;
   avg_price_after?: number | null;
 }
@@ -43,6 +44,8 @@ export interface CompositionPart {
   currency?: string | null;
   weight: number;
   note?: string | null;
+  units?: number | null;
+  avg_price?: number | null;
   estimated_value?: number | null;
   estimated_market_value?: number | null;
   last_price?: number | null;

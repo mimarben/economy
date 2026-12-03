@@ -1,8 +1,9 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, signal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
 import { HouseholdBase as Household } from '@households_models/HouseholdBase';
-import { GenericTableComponent, TableColumn } from "@shared/generic-table/generic-table.component";
+import { DataTableComponent } from '@shared/data-table/data-table.component';
+import { DataTableColumn } from '@shared/data-table/data-table.types';
 import { ApiResponse } from '@app/models/core/APIResponse';
 import { FormFactoryService } from '@app/core/factories/form-factory.service';
 import { FormFieldConfig } from '@shared/generic-form/form-config';
@@ -14,22 +15,21 @@ import { forkJoin } from 'rxjs';
 
 @Component({
   selector: 'app-households',
-  imports: [GenericTableComponent],
+  imports: [DataTableComponent],
   templateUrl: './households.component.html',
-  styleUrl: './households.component.css'
+  styleUrl: './households.component.css',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class HouseholdsComponent implements OnInit{
-houseHolds: Household[]=[]
-filterValue=''
-isLoading= false
-errorMessage=''
+readonly houseHolds = signal<Household[]>([]);
+readonly isLoading = signal(false);
+readonly errorMessage = signal('');
 formFields: FormFieldConfig[]=[]
 isFormValid= false
-columns: TableColumn<Household>[]=[]
+readonly columns = signal<DataTableColumn<Household>[]>([]);
 
 constructor(
           private householdService: HouseholdService,
-          private cdr: ChangeDetectorRef,
           private dialog: MatDialog,
           private toastService: ToastService,
           private formFactory: FormFactoryService,
@@ -39,22 +39,40 @@ constructor(
     this.loadInitialData();
   }
   private loadInitialData(): void {
-    this.isLoading = true;
+    this.isLoading.set(true);
     forkJoin({
       households: this.householdService.getAll(),
       meta: this.metaService.getMeta('household'),
     }).subscribe({
       next: ({ households, meta }) => {
-        this.houseHolds = households.response;
+        this.houseHolds.set(households.response);
         this.formFields = this.formFactory.enrichMetadataFields(meta.fields);
-        this.columns = this.formFactory.getTableColumnsFromMetadata<Household>(this.formFields);
-        this.isLoading = false;
+        this.columns.set(this.buildColumns(this.formFields));
+        this.isLoading.set(false);
       },
       error: () => {
-        this.errorMessage = 'crud.load_households';
-        this.isLoading = false;
+        this.errorMessage.set('crud.load_households');
+        this.isLoading.set(false);
       },
     });
+  }
+  private buildColumns(fields: FormFieldConfig[]): DataTableColumn<Household>[] {
+    return fields.map(field => this.mapToDataTableColumn(field));
+  }
+
+  private mapToDataTableColumn(field: FormFieldConfig): DataTableColumn<any> {
+    let type: DataTableColumn<any>['type'] = 'text';
+    if (field.type === 'date') type = 'date';
+    else if (field.type === 'checkbox') type = 'category';
+    else if (field.type === 'number') type = 'text';
+    else if (field.type === 'select') type = 'category';
+
+    return {
+      field: field.key,
+      header: field.label,
+      type,
+      sortable: true,
+    };
   }
   editHouseHold(houseHold: Household): void{
     this.openDialog(houseHold)
@@ -81,13 +99,16 @@ constructor(
     this.householdService.update(houseHold.id!, houseHold).subscribe({
     next: (response: ApiResponse<Household>) => {
       const updated = response.response;
-      const index = this.houseHolds.findIndex(h => h.id === updated.id);
-      if (index !== -1) {
-        this.houseHolds[index] = updated;
-        this.houseHolds = [...this.houseHolds];
-      }
+      this.houseHolds.update(rows => {
+        const index = rows.findIndex(h => h.id === updated.id);
+        if (index !== -1) {
+          const next = [...rows];
+          next[index] = updated;
+          return next;
+        }
+        return rows;
+      });
       this.toastService.showToast(response, environment.toastType.Success, {});
-      this.cdr.detectChanges();
     },
     error: (err) => {
       this.toastService.showError(err);
@@ -97,20 +118,12 @@ constructor(
   createHouseHold(houseHold: Household): void {
     this.householdService.create(houseHold).subscribe({
     next: (response: ApiResponse<Household>) => {
-      this.houseHolds.push(response.response);
-      this.houseHolds = [...this.houseHolds];
+      this.houseHolds.update(rows => [...rows, response.response]);
       this.toastService.showToast(response, environment.toastType.Success, {});
-      this.cdr.detectChanges();
     },
     error: (err) => {
       this.toastService.showError(err);
     }
   });
-  }
-
-  applyFilter(event: Event) {
-    this.filterValue = (event.target as HTMLInputElement).value
-      .trim()
-      .toLowerCase();
   }
 }

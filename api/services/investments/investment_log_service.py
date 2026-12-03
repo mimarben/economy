@@ -4,6 +4,7 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 from repositories.investments.investment_log_repository import InvestmentLogRepository
+from repositories.investments.investment_instrument_repository import InvestmentInstrumentRepository
 from repositories.investments.investment_repository import InvestmentRepository
 from repositories.investments.managed_portfolio_repository import ManagedPortfolioRepository
 from schemas.investments.investment_log_schema import InvestmentLogCreate, InvestmentLogRead, InvestmentLogUpdate
@@ -36,7 +37,7 @@ from services.logs.logger_service import setup_logger
 logger = setup_logger("investment_log_service")
 
 _MERGE_FIELDS = (
-    "date", "action", "investment_id", "quantity", "price_per_unit",
+    "date", "action", "investment_id", "investment_instrument_id", "quantity", "price_per_unit",
     "fees", "invested_amount", "current_value", "note", "origin",
 )
 _UNIT_STEP = Decimal("0.00000001")
@@ -59,13 +60,21 @@ class InvestmentLogService(BaseService[InvestmentLog, InvestmentLogRead, Investm
             read_schema=InvestmentLogRead
         )
         self.investment_repository = InvestmentRepository(db)
+        self.instrument_leg_repository = InvestmentInstrumentRepository(db)
 
     def create(self, data: InvestmentLogCreate) -> InvestmentLogRead:
         investment = self._investment(data.investment_id)
-        before, _ = calculate([
+        self._validate_instrument_leg(data.investment_id, data.investment_instrument_id)
+        previous_logs = [
             log for log in self.repository.get_by_investment(data.investment_id)
             if log.date <= data.date
-        ])
+        ]
+        if data.investment_instrument_id is not None:
+            previous_logs = [
+                log for log in previous_logs
+                if log.investment_instrument_id == data.investment_instrument_id
+            ]
+        before, _ = calculate(previous_logs)
         values = self._movement_values(
             {field: getattr(data, field) for field in _MERGE_FIELDS},
             investment,
@@ -96,10 +105,18 @@ class InvestmentLogService(BaseService[InvestmentLog, InvestmentLogRead, Investm
             ):
                 payload["invested_amount"] = None
         investment = self._investment(payload["investment_id"])
+        self._validate_instrument_leg(
+            payload["investment_id"], payload["investment_instrument_id"]
+        )
         others = [
             log for log in self.repository.get_by_investment(payload["investment_id"])
             if (log.date, log.id) < (payload["date"], id)
         ]
+        if payload["investment_instrument_id"] is not None:
+            others = [
+                log for log in others
+                if log.investment_instrument_id == payload["investment_instrument_id"]
+            ]
         before, _ = calculate(others)
         values = self._movement_values(payload, investment, before=before)
         self._validate_portfolio_movement(investment, values)
@@ -119,21 +136,40 @@ class InvestmentLogService(BaseService[InvestmentLog, InvestmentLogRead, Investm
             raise ValueError("INVESTMENT_NOT_FOUND")
         return investment
 
+    def _validate_instrument_leg(
+        self, investment_id: int, investment_instrument_id: Optional[int]
+    ) -> None:
+        if investment_instrument_id is None:
+            return
+        leg = self.instrument_leg_repository.get_by_id(investment_instrument_id)
+        if (
+            leg is None
+            or leg.deleted_at is not None
+            or leg.investment_id != investment_id
+        ):
+            raise ValueError("INVESTMENT_INSTRUMENT_MISMATCH")
+
+    def _has_managed_portfolio_instrument(self, investment_id: int) -> bool:
+        return any(
+            leg.instrument is not None
+            and leg.instrument.deleted_at is None
+            and leg.instrument.asset_class == AssetClassEnum.MANAGED_PORTFOLIO
+            for leg in self.instrument_leg_repository.get_by_investment(investment_id)
+        )
+
     def _validate_portfolio_movement(self, investment: Investment, values: dict) -> None:
         if action_key(values["action"]) not in (BUY, SELL, TRANSFER):
             return
         if self.investment_repository.has_group_members(investment.id):
             raise ValueError("PORTFOLIO_RECORD_TRADE_BY_FUND")
-        if (investment.instrument is None
-                or investment.instrument.asset_class != AssetClassEnum.MANAGED_PORTFOLIO):
+        if not self._has_managed_portfolio_instrument(investment.id):
             return
         openings = ManagedPortfolioRepository(self.db).get_openings([investment.id])
         if openings and values["date"] > openings[0].date:
             raise ValueError("PORTFOLIO_RECORD_TRADE_BY_FUND")
 
-    @staticmethod
     def _movement_values(
-        payload: dict, investment: Investment, before: PositionMetrics
+        self, payload: dict, investment: Investment, before: PositionMetrics
     ) -> dict:
         """Validate the movement and fill what the user does not type:
         the amount and the currency (always the position's)."""
@@ -145,11 +181,7 @@ class InvestmentLogService(BaseService[InvestmentLog, InvestmentLogRead, Investm
         current_value = to_decimal(payload.get("current_value"))
 
         if action in (DEPOSIT, WITHDRAW):
-            instrument = investment.instrument
-            if (
-                instrument is None or instrument.deleted_at is not None
-                or instrument.asset_class != AssetClassEnum.MANAGED_PORTFOLIO
-            ):
+            if not self._has_managed_portfolio_instrument(investment.id):
                 raise ValueError("DEPOSIT_MANAGED_ONLY")
 
         if action in (BUY, SELL) and given_amount is not None and (quantity is None) != (price is None):
@@ -189,6 +221,7 @@ class InvestmentLogService(BaseService[InvestmentLog, InvestmentLogRead, Investm
             "date": payload.get("date"),
             "action": payload["action"],
             "investment_id": payload["investment_id"],
+            "investment_instrument_id": payload.get("investment_instrument_id"),
             "quantity": quantity if action in (BUY, SELL, TRANSFER, HOLD) else None,
             "price_per_unit": price if action in (BUY, SELL, TRANSFER, HOLD) else None,
             "fees": fees if action in (BUY, SELL, DIVIDEND) else None,

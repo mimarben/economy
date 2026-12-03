@@ -16,6 +16,8 @@ export type CategoryId = number;
 export type AccountId = number;
 export type ignore_in_analysis = boolean | null;
 export type CardId = number | null;
+export type IsPersonal = boolean;
+export type UserId = number | null;
 
 export interface ExpenseBase {
   id?: number;
@@ -30,4 +32,6 @@ export interface ExpenseBase {
   account_id: AccountId;
   ignore_in_analysis?: ignore_in_analysis;
   card_id?: CardId;
+  is_personal: IsPersonal;
+  user_id?: UserId;
 }

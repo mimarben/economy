@@ -1,14 +1,16 @@
-<app-generic-table
-  [filter]="filterValue"
-  [data]="profiles"
-  [columns]="columns"
-  [isLoading]="isLoading"
-  [errorMessage]="errorMessage"
+<app-data-table
+  [data]="profiles()"
+  [columns]="columns()"
+  [loading]="isLoading()"
+  [errorMessage]="errorMessage()"
   title="import_profiles.title"
-  addButtonLabel="dialogs.new_profile"
-  [showDeleteAction]="true"
+  [addLabel]="'dialogs.new_profile'"
+  [showAdd]="true"
+  [showEdit]="true"
+  [showDelete]="true"
+  [showRefresh]="true"
   (edit)="editProfile($event)"
   (add)="addProfile()"
   (delete)="deleteProfile($event)"
   (refresh)="loadInitialData()">
-</app-generic-table>
+</app-data-table>

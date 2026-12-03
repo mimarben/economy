@@ -27,6 +27,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 export class GenericFormComponent implements OnChanges, AfterViewInit, OnDestroy {
   @Input() fields: FormFieldConfig[] = [];
   @Input() initialData: Record<string, any> = {};
+  @Input() twoColumnLayout = false;
   @Output() formSubmit = new EventEmitter<Record<string, any>>();
   @Output() formValidity = new EventEmitter<boolean>();
   @Output() formDirty = new EventEmitter<boolean>();
@@ -114,10 +115,12 @@ export class GenericFormComponent implements OnChanges, AfterViewInit, OnDestroy
       if (field.onChange && this.form.get(field.key)) {
         this.form.get(field.key)!.valueChanges.subscribe((value) => {
           field.onChange?.(value, this.form);
+          this.refreshConditionalValidators();
         });
       }
     });
 
+    this.refreshConditionalValidators();
     this.emitFormValidity();
     this.initColumnsRows();
   }
@@ -196,6 +199,12 @@ export class GenericFormComponent implements OnChanges, AfterViewInit, OnDestroy
         validators.push(Validators.required);
       }
     }
+    if (field.requiredWhen) {
+      validators.push((control) => {
+        const parent = control.parent as FormGroup | null;
+        return parent && field.requiredWhen?.(parent) ? Validators.required(control) : null;
+      });
+    }
 
     if (field.type === 'text' || field.type === 'email') {
       if (field.minLength) validators.push(Validators.minLength(field.minLength));
@@ -208,6 +217,16 @@ export class GenericFormComponent implements OnChanges, AfterViewInit, OnDestroy
     }
 
     return validators;
+  }
+
+  isFieldRequired(field: FormFieldConfig): boolean {
+    return Boolean(field.required || field.requiredWhen?.(this.form));
+  }
+
+  private refreshConditionalValidators(): void {
+    this.fields
+      .filter(field => field.requiredWhen)
+      .forEach(field => this.form.get(field.key)?.updateValueAndValidity());
   }
 
   /**

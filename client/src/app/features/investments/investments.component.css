@@ -1,0 +1,66 @@
+/* Truncated instrument name with ellipsis */
+.instrument-name-cell {
+  display: inline-block;
+  max-width: 24rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+/* Expandable instrument panel */
+.investment-instruments-panel {
+  margin-top: 0.5rem;
+  padding: 1rem;
+  border-radius: 0.5rem;
+  background: var(--bg-surface-muted, #f5f5f5);
+}
+
+.instruments-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0 0 0.5rem 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.instruments-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+.instruments-table th,
+.instruments-table td {
+  padding: 0.375rem 0.75rem;
+  text-align: start;
+  border-bottom: 1px solid var(--mat-sys-outline-variant, #e0e0e0);
+}
+
+.instruments-table th.num,
+.instruments-table td.num {
+  text-align: end;
+}
+
+.instruments-table th.actions-col,
+.instruments-table td.actions-col {
+  width: 6rem;
+  text-align: center;
+}
+
+.instruments-table tbody tr:hover {
+  background: var(--bg-surface-hover, #f0f0f0);
+}
+
+.add-instrument-btn mat-icon {
+  margin-right: 0.25rem;
+}
+
+.chevron-icon {
+  font-size: 1.125rem;
+  vertical-align: middle;
+  margin-right: 0.25rem;
+  opacity: 0.6;
+}

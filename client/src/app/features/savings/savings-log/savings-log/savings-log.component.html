@@ -1,10 +1,9 @@
-<app-generic-table
-  [filter]="filterValue"
-  [data]="savinglogs"
-  [columns]="columns"
-  [isLoading]="isLoading"
-  [errorMessage]="errorMessage"
+<app-data-table
+  [data]="savinglogs()"
+  [columns]="columns()"
+  [loading]="isLoading()"
+  [errorMessage]="errorMessage()"
+  [showAdd]="true"
   (edit)="editSavingLog($event)"
   (add)="addSavingLog()"
-></app-generic-table>
-
+></app-data-table>

@@ -1,6 +1,7 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, signal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
-import { GenericTableComponent, TableColumn } from '@shared/generic-table/generic-table.component';
+import { DataTableComponent } from '@shared/data-table/data-table.component';
+import { DataTableColumn } from '@shared/data-table/data-table.types';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
 import { ToastService } from '@core_services/toast.service';
 import { environment } from '@env/environment';
@@ -10,59 +11,73 @@ import { FormFactoryService } from '@app/core/factories/form-factory.service';
 import { MetaService } from '@core_services/meta.service';
 import { ExpenseCategoryBase as ExpenseCategory } from '@expenses_models/ExpenseCategoryBase';
 import { ExpenseCategoryService } from '@expenses_services/expense-category.service';
-import { CommonModule } from '@angular/common'; // Required when structural directives are used
+import { CommonModule } from '@angular/common';
 
 @Component({
   selector: 'app-expenses-categories',
   standalone: true,
-  // CommonModule and GenericTableComponent are required by this view.
-  imports: [GenericTableComponent, CommonModule],
+  imports: [DataTableComponent, CommonModule],
   templateUrl: './expenses-categories.component.html',
   styleUrl: './expenses-categories.component.css',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ExpensesCategoriesComponent implements OnInit {
-  expensesCategories: ExpenseCategory[] = [];
-  filterValue = '';
-  isLoading = false;
-  errorMessage = '';
+  readonly expensesCategories = signal<ExpenseCategory[]>([]);
+  readonly isLoading = signal(false);
+  readonly errorMessage = signal('');
   formFields: FormFieldConfig[] = [];
-  columns: TableColumn<any>[] = [];
+  readonly columns = signal<DataTableColumn<any>[]>([]);
   isFormValid = false;
-  expensesCategoriesMap: Record<number, string> = {}; // Initialize as an empty object
+  expensesCategoriesMap: Record<number, string> = {};
 
   ngOnInit(): void {
     this.metaService.getMeta('expense-category').subscribe(meta => {
       this.formFields = meta.fields;
-      this.columns = [
-        { key: 'id', label: 'labels.id', sortable: true },
-        ...this.formFactory.getTableColumnsFromMetadata(meta.fields)
-      ];
+      this.columns.set([
+        { field: 'id', header: 'labels.id', type: 'text', sortable: true },
+        ...this.buildColumns(meta.fields)
+      ]);
       this.loadExpensesCategories();
     });
   }
 
   constructor(
-    private cdr: ChangeDetectorRef,
     private dialog: MatDialog,
     private toastService: ToastService,
     private formFactory: FormFactoryService,
     private metaService: MetaService,
-    private expenseCategoryService: ExpenseCategoryService // Expense categories service
+    private expenseCategoryService: ExpenseCategoryService
   ) {}
 
-  /**
-   * Load expense categories from the service.
-   */
+  private buildColumns(fields: FormFieldConfig[]): DataTableColumn<any>[] {
+    return fields.map(field => this.mapToDataTableColumn(field));
+  }
+
+  private mapToDataTableColumn(field: FormFieldConfig): DataTableColumn<any> {
+    let type: DataTableColumn<any>['type'] = 'text';
+    if (field.type === 'date') type = 'date';
+    else if (field.type === 'checkbox') type = 'category';
+    else if (field.type === 'number') type = 'text';
+    else if (field.type === 'select') type = 'category';
+
+    return {
+      field: field.key,
+      header: field.label,
+      type,
+      sortable: true,
+    };
+  }
+
   loadExpensesCategories() {
-    this.isLoading = true;
+    this.isLoading.set(true);
         this.expenseCategoryService.getAll().subscribe({
           next: (data: ApiResponse<ExpenseCategory[]>) => {
-            this.expensesCategories = data.response;
-            this.isLoading = false;
+            this.expensesCategories.set(data.response);
+            this.isLoading.set(false);
           },
           error: (err: any) => {
-            this.errorMessage = 'crud.load_accounts';
-            this.isLoading = false;
+            this.errorMessage.set('crud.load_accounts');
+            this.isLoading.set(false);
           },
         });
   }
@@ -94,23 +109,26 @@ export class ExpensesCategoriesComponent implements OnInit {
     update(expensecategory: ExpenseCategory): void {
           this.expenseCategoryService.update(expensecategory.id!, expensecategory).subscribe({
             next: (response: ApiResponse<ExpenseCategory>) => {
-              this.isLoading = false;
+              this.isLoading.set(false);
               this.toastService.showToast(
                 response,
                 environment.toastType.Success,
                 {}
               );
               const updateIExpenseCategory = response.response;
-              const index = this.expensesCategories.findIndex((r) => r.id === updateIExpenseCategory.id);
-              if (index !== -1) {
-                this.expensesCategories[index] = updateIExpenseCategory;
-                this.expensesCategories = [...this.expensesCategories]; // Reassign to trigger change detection
-              }
-              this.cdr.detectChanges();
+              this.expensesCategories.update(rows => {
+                const index = rows.findIndex((r) => r.id === updateIExpenseCategory.id);
+                if (index !== -1) {
+                  const next = [...rows];
+                  next[index] = updateIExpenseCategory;
+                  return next;
+                }
+                return rows;
+              });
             },
             error: (error: any) => {
               console.error('Error updating expense categories:', error.error);
-              this.isLoading = false;
+              this.isLoading.set(false);
               this.toastService.showError(error);
             },
           });
@@ -118,29 +136,21 @@ export class ExpensesCategoriesComponent implements OnInit {
     create(expensecategory: ExpenseCategory): void {
       this.expenseCategoryService.create(expensecategory).subscribe({
         next: (response: ApiResponse<ExpenseCategory>) => {
-          this.isLoading = false;
+          this.isLoading.set(false);
           this.toastService.showToast(
             response,
             environment.toastType.Success,
             {}
           );
           const newExpenseCategory = response.response;
-          this.expensesCategories.push(newExpenseCategory); // Add the new bank to the array
-          this.expensesCategories = [...this.expensesCategories]; // Reassign to trigger change detection
-          this.cdr.detectChanges();
+          this.expensesCategories.update(rows => [...rows, newExpenseCategory]);
         },
         error: (error: any) => {
           console.error('Error creating expense category:', error.error);
-          this.isLoading = false;
-          this.errorMessage = 'crud.create_expense_category';
+          this.isLoading.set(false);
+          this.errorMessage.set('crud.create_expense_category');
           this.toastService.showError(error);
         },
       });
-    }
-
-    applyFilter(event: Event) {
-      this.filterValue = (event.target as HTMLInputElement).value
-        .trim()
-        .toLowerCase();
     }
 }

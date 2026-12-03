@@ -386,6 +386,9 @@ msgstr "Instrument updated successfully."
 msgid "INVESTMENT_LOG_UPDATED"
 msgstr "Investment log updated successfully."
 
+msgid "INVESTMENT_INSTRUMENT_MISMATCH"
+msgstr "The instrument does not belong to this investment."
+
 msgid "INVESTMENT_NOT_FOUND"
 msgstr "Investment not found."
 

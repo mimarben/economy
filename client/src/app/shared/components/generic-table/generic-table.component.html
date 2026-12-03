@@ -38,7 +38,22 @@
       <div *ngIf="!isLoading" class="table-container"
            [class.table-scroll]="scrollable"
            [style.max-height]="scrollable ? scrollHeight : null">
-        <table mat-table [dataSource]="dataSource" matSort [ngClass]="tableClass">
+        <table mat-table [dataSource]="dataSource" matSort multiTemplateDataRows [ngClass]="tableClass">
+          <ng-container matColumnDef="expand">
+            <th mat-header-cell *matHeaderCellDef scope="col" class="expand-cell">
+              <span class="sr-only">{{ nestedLabel | translate }}</span>
+            </th>
+            <td mat-cell *matCellDef="let row" class="expand-cell">
+              @if (childrenOf(row).length) {
+                <button mat-icon-button type="button" (click)="toggleRow(row)"
+                        [attr.aria-expanded]="isExpanded(row)"
+                        [attr.aria-label]="(isExpanded(row) ? 'common.collapse' : 'common.expand') | translate">
+                  <mat-icon>{{ isExpanded(row) ? 'expand_less' : 'expand_more' }}</mat-icon>
+                </button>
+              }
+            </td>
+          </ng-container>
+
           <ng-container *ngFor="let col of columns" [matColumnDef]="col.key">
             <th mat-header-cell *matHeaderCellDef mat-sort-header [disabled]="!col.sortable">
               {{ col.label | translate }}
@@ -56,28 +71,65 @@
           <ng-container matColumnDef="actions">
             <th mat-header-cell *matHeaderCellDef>{{ 'common.actions' | translate }}</th>
             <td mat-cell *matCellDef="let row">
-              <button mat-icon-button [attr.aria-label]="'common.edit' | translate"
-                      matTooltip="{{ 'common.edit' | translate }}" (click)="onEdit(row)">
-                <mat-icon>edit</mat-icon>
-              </button>
-              <button *ngIf="showCompositionAction"
-                      mat-icon-button
-                      matTooltip="{{ 'investments_dashboard.composition.manage' | translate }}"
-                      (click)="onComposition(row)">
-                <mat-icon>account_tree</mat-icon>
-              </button>
-              <button *ngIf="showDuplicateAction" mat-icon-button matTooltip="{{ 'common.duplicate' | translate }}" (click)="onDuplicate(row)">
-                <mat-icon>content_copy</mat-icon>
-              </button>
-              <button *ngIf="showDeleteAction" mat-icon-button [attr.aria-label]="'common.delete' | translate"
-                      matTooltip="{{ 'common.delete' | translate }}" (click)="onDelete(row)">
-                <mat-icon color="warn">delete</mat-icon>
-              </button>
+              <ng-container *ngTemplateOutlet="rowActions; context: { $implicit: row }"></ng-container>
             </td>
           </ng-container>
 
+          <ng-container matColumnDef="detail">
+            <td mat-cell *matCellDef="let row" [attr.colspan]="displayedColumns.length" class="nested-cell">
+              <table class="nested-table">
+                <caption class="sr-only">{{ nestedLabel | translate }}</caption>
+                <thead>
+                  <tr>
+                    @for (col of detailColumns; track col.key) {
+                      <th scope="col">{{ col.label | translate }}</th>
+                    }
+                    <th scope="col"><span class="sr-only">{{ 'common.actions' | translate }}</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (child of childrenOf(row); track child) {
+                    <tr>
+                      @for (col of detailColumns; track col.key) {
+                        <td [matTooltip]="col.tooltipFormatter ? (tooltipCell(child, col) | translate) : ''"
+                            [matTooltipClass]="'tooltip-multiline'"
+                            matTooltipPosition="above">
+                          {{ col.formatter ? (formattedCell(child, col) | translate) : cellValue(child, col.key) }}
+                        </td>
+                      }
+                      <td class="nested-actions">
+                        <ng-container *ngTemplateOutlet="rowActions; context: { $implicit: child }"></ng-container>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </td>
+          </ng-container>
+
+          <ng-template #rowActions let-row>
+            <button mat-icon-button [attr.aria-label]="'common.edit' | translate"
+                    matTooltip="{{ 'common.edit' | translate }}" (click)="onEdit(row)">
+              <mat-icon>edit</mat-icon>
+            </button>
+            <button *ngIf="showCompositionAction"
+                    mat-icon-button
+                    matTooltip="{{ 'investments_dashboard.composition.manage' | translate }}"
+                    (click)="onComposition(row)">
+              <mat-icon>account_tree</mat-icon>
+            </button>
+            <button *ngIf="showDuplicateAction" mat-icon-button matTooltip="{{ 'common.duplicate' | translate }}" (click)="onDuplicate(row)">
+              <mat-icon>content_copy</mat-icon>
+            </button>
+            <button *ngIf="showDeleteAction" mat-icon-button [attr.aria-label]="'common.delete' | translate"
+                    matTooltip="{{ 'common.delete' | translate }}" (click)="onDelete(row)">
+              <mat-icon color="warn">delete</mat-icon>
+            </button>
+          </ng-template>
+
           <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
           <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+          <tr mat-row *matRowDef="let row; columns: ['detail']; when: isDetailRow"></tr>
         </table>
 
         <div *ngIf="dataSource.data.length === 0" class="no-data-message">
@@ -87,7 +139,7 @@
       </div>
 
       @if (!scrollable) {
-        <mat-paginator [pageSizeOptions]="[10, 25, 50]" showFirstLastButtons></mat-paginator>
+        <mat-paginator [pageSize]="20" [pageSizeOptions]="[10, 20, 25, 50]" showFirstLastButtons></mat-paginator>
       }
     </mat-card-content>
   </mat-card>

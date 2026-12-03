@@ -21,6 +21,7 @@ class MovementOut(BaseModel):
     current_value: Optional[Decimal] = Field(None, description="Bank valuation (hold only)")
     note: Optional[str] = None
     origin: Optional[str] = None
+    investment_instrument_id: Optional[int] = None
     units_after: Optional[Decimal] = None
     avg_price_after: Optional[Decimal] = None
 
@@ -35,7 +36,9 @@ class CompositionPart(BaseModel):
     currency: Optional[str] = None
     weight: Decimal
     note: Optional[str] = None
-    estimated_value: Optional[Decimal] = Field(None, description="Latest bank value times weight, in the position's currency")
+    units: Optional[Decimal] = None
+    avg_price: Optional[Decimal] = None
+    estimated_value: Optional[Decimal] = Field(None, description="Units times average acquisition price, in the position's currency")
     estimated_market_value: Optional[Decimal] = None
     last_price: Optional[Decimal] = None
     quote_currency: Optional[str] = None

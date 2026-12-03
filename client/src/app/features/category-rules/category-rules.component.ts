@@ -3,7 +3,7 @@ import { TranslateService } from '@ngx-translate/core';
  * Category Rule Management Component
  */
 
-import { inject, Component, OnInit, OnDestroy } from '@angular/core';
+import { inject, Component, OnInit, OnDestroy, ChangeDetectionStrategy, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatDialog } from '@angular/material/dialog';
 import { Subject } from 'rxjs';
@@ -16,52 +16,57 @@ import { CategoryRuleService, CategoryRule } from '@app/services/rules/category-
 import { ExpenseCategoryService } from '@services/expenses/expense-category.service';
 import { IncomeCategoryService } from '@services/incomes/income-category.service';
 import { InvestmentCategoryService } from '@services/investments/investment-category.service';
-import { GenericTableComponent, TableColumn } from '@shared/generic-table/generic-table.component';
+import { DataTableComponent } from '@shared/data-table/data-table.component';
+import { DataTableColumn } from '@shared/data-table/data-table.types';
 import { regexValidator } from '@utils/validators/regex.validator';
 
 @Component({
   selector: 'app-category-rules',
   standalone: true,
-  imports: [CommonModule, ...MATERIAL_IMPORTS, GenericTableComponent],
+  imports: [CommonModule, ...MATERIAL_IMPORTS, DataTableComponent],
   templateUrl: './category-rules.component.html',
   styleUrls: ['./category-rules.component.scss'],
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CategoryRulesComponent implements OnInit, OnDestroy {
   private readonly translate = inject(TranslateService);
 
-  rules: CategoryRule[] = [];
-  loading = false;
-  error: string | null = null;
+  readonly rules = signal<CategoryRule[]>([]);
+  readonly loading = signal(false);
+  readonly error = signal<string | null>(null);
   filterType: 'expense' | 'income' | 'investment' | 'all' = 'all';
 
   expenseCategories: { id: number; name: string }[] = [];
   incomeCategories: { id: number; name: string }[] = [];
   investmentCategories: { id: number; name: string }[] = [];
 
-  columns: TableColumn<CategoryRule>[] = [
-    { key: 'name', label: 'labels.name', sortable: true },
-    { key: 'type', label: 'labels.type', sortable: true },
-    { key: 'pattern', label: 'rule_form.pattern', sortable: false },
+  readonly columns = signal<DataTableColumn<CategoryRule>[]>([
+    { field: 'name', header: 'labels.name', type: 'text', sortable: true },
+    { field: 'type', header: 'labels.type', type: 'category', sortable: true },
+    { field: 'pattern', header: 'rule_form.pattern', type: 'text', sortable: false },
     {
-      key: 'category_id',
-      label: 'labels.category',
+      field: 'category_id',
+      header: 'labels.category',
+      type: 'category',
       sortable: true,
-      formatter: (value: number, row: CategoryRule) => this.getCategoryLabel(row.type, value),
+      formatter: (value: unknown, row: CategoryRule) => this.getCategoryLabel(row.type, value as number),
     },
-    { key: 'priority', label: 'rule_form.priority', sortable: true },
+    { field: 'priority', header: 'rule_form.priority', type: 'text', sortable: true },
     {
-      key: 'is_active',
-      label: 'labels.active',
+      field: 'is_active',
+      header: 'labels.active',
+      type: 'category',
       sortable: true,
-      formatter: (value: boolean) => (value ? 'labels.yes' : 'labels.no'),
+      formatter: (value: unknown) => ((value as boolean) ? 'labels.yes' : 'labels.no'),
     },
     {
-      key: 'ignore_in_analysis',
-      label: 'rule_form.ignore',
+      field: 'ignore_in_analysis',
+      header: 'rule_form.ignore',
+      type: 'category',
       sortable: true,
-      formatter: (value: boolean) => (value ? 'labels.yes' : 'labels.no'),
+      formatter: (value: unknown) => ((value as boolean) ? 'labels.yes' : 'labels.no'),
     },
-  ];
+  ]);
   dialogFields: FormFieldConfig[] = [
     { key: 'id', label: 'labels.id', type: 'number' },
     {
@@ -127,21 +132,21 @@ export class CategoryRulesComponent implements OnInit, OnDestroy {
   }
 
   loadRules(): void {
-    this.loading = true;
-    this.error = null;
+    this.loading.set(true);
+    this.error.set(null);
 
     this.categoryRuleService
       .getAllRules()
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: (rules) => {
-          this.rules = rules;
-          this.loading = false;
+          this.rules.set(rules);
+          this.loading.set(false);
         },
         error: (error) => {
-          this.error = 'crud.load_rules';
+          this.error.set('crud.load_rules');
           console.error('Error loading rules:', error);
-          this.loading = false;
+          this.loading.set(false);
         },
       });
   }
@@ -327,38 +332,38 @@ export class CategoryRulesComponent implements OnInit, OnDestroy {
       return;
     }
 
-    this.loading = true;
+    this.loading.set(true);
     this.categoryRuleService
       .createRule(rule)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: () => this.loadRules(),
         error: (error) => {
-          this.error = 'crud.create_rule';
+          this.error.set('crud.create_rule');
           console.error('Error creating rule:', error);
-          this.loading = false;
+          this.loading.set(false);
         },
       });
   }
 
   private invalidCategory(category: number, type: CategoryRule['type']): void {
-    this.error = this.translate.instant('rule_form.invalid_category', {
+    this.error.set(this.translate.instant('rule_form.invalid_category', {
       category,
       type: this.translate.instant(`enum.type.${type}`),
-    });
+    }));
   }
 
   private updateRule(id: number, updates: Partial<CategoryRule>): void {
-    this.loading = true;
+    this.loading.set(true);
     this.categoryRuleService
       .updateRule(id, updates)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: () => this.loadRules(),
         error: (error) => {
-          this.error = 'crud.update_rule';
+          this.error.set('crud.update_rule');
           console.error('Error updating rule:', error);
-          this.loading = false;
+          this.loading.set(false);
         },
       });
   }
@@ -368,16 +373,16 @@ export class CategoryRulesComponent implements OnInit, OnDestroy {
       return;
     }
 
-    this.loading = true;
+    this.loading.set(true);
     this.categoryRuleService
       .deleteRule(id)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: () => this.loadRules(),
         error: (error) => {
-          this.error = 'crud.delete_rule';
+          this.error.set('crud.delete_rule');
           console.error('Error deleting rule:', error);
-          this.loading = false;
+          this.loading.set(false);
         },
       });
   }

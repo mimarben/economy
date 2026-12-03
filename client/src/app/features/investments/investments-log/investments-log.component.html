@@ -1,15 +1,14 @@
-<app-generic-table
-  [filter]="filterValue"
-  [data]="investmentlogs"
-  [columns]="columns"
-  [isLoading]="isLoading"
-  [errorMessage]="errorMessage"
-  [showDeleteAction]="true"
-  [showDuplicateAction]="true"
-  [filterPredicate]="logFilterPredicate"
+<app-data-table
+  [data]="investmentlogs()"
+  [columns]="columns()"
+  [loading]="isLoading()"
+  [errorMessage]="errorMessage()"
+  [showAdd]="true"
+  [showEdit]="true"
+  [showDelete]="true"
+  [showDuplicate]="true"
   (edit)="edit($event)"
   (add)="add()"
   (delete)="deleteLog($event)"
   (duplicate)="duplicate($event)"
-></app-generic-table>
-
+></app-data-table>

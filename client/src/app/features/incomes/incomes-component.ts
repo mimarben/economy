@@ -1,7 +1,8 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, ChangeDetectionStrategy, signal } from '@angular/core';
 import { forkJoin } from 'rxjs';
 import { MatDialog } from '@angular/material/dialog';
-import { GenericTableComponent, TableColumn } from '@shared/generic-table/generic-table.component';
+import { DataTableComponent } from '@shared/data-table/data-table.component';
+import { DataTableColumn } from '@shared/data-table/data-table.types';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
 import { ToastService } from '@core_services/toast.service';
 import { environment } from '@env/environment';
@@ -21,17 +22,17 @@ import { MetaService } from '@core_services/meta.service';
 
 @Component({
   selector: 'app-incomes-component',
-  imports: [GenericTableComponent],
+  imports: [DataTableComponent],
   templateUrl: './incomes-component.html',
   styleUrl: './incomes-component.css',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class IncomesComponent implements OnInit {
-  incomes: Income[] = [];
-  filterValue = '';
-  isLoading = false;
-  errorMessage = '';
+  readonly incomes = signal<Income[]>([]);
+  readonly isLoading = signal(false);
+  readonly errorMessage = signal('');
   formFields: FormFieldConfig[] = [];
-  columns: TableColumn<Income>[] = [];
+  readonly columns = signal<DataTableColumn<Income>[]>([]);
   categoryMap: Record<number, string> = {};
   accountsMap: Record<number, string> = {};
   sourcesMap: Record<number, string> = {};
@@ -40,7 +41,6 @@ export class IncomesComponent implements OnInit {
     private incomeService: IncomeService,
     private incomecategoryService: IncomeCategoryService,
     private utilsService: UtilsService,
-    private cdr: ChangeDetectorRef,
     private dialog: MatDialog,
     private toastService: ToastService,
     private formFactory: FormFactoryService,
@@ -54,7 +54,7 @@ export class IncomesComponent implements OnInit {
   }
 
   private loadInitialData(): void {
-    this.isLoading = true;
+    this.isLoading.set(true);
     forkJoin({
       incomes: this.incomeService.getAll(),
       meta: this.metaService.getMeta('income'),
@@ -63,7 +63,7 @@ export class IncomesComponent implements OnInit {
       accounts: this.accountService.getAll(),
     }).subscribe({
       next: ({ incomes, meta, categories, sources, accounts }) => {
-        this.incomes = incomes.response || [];
+        this.incomes.set(incomes.response || []);
 
         this.categoryMap = Object.fromEntries(
           categories.response.map((c: IncomeCategory) => [c.id as number, c.name])
@@ -82,21 +82,20 @@ export class IncomesComponent implements OnInit {
         };
 
         this.formFields = this.formFactory.enrichMetadataFields(meta.fields, relationOptions);
-        const baseCols = this.formFactory.getTableColumnsFromMetadata<Income>(this.formFields);
-        this.columns = baseCols.map((col) => {
-          if (col.key === 'category_id') return { ...col, formatter: (v: number) => this.categoryMap[v] ?? String(v) };
-          if (col.key === 'source_id') return { ...col, formatter: (v: number) => this.sourcesMap[v] ?? String(v) };
-          if (col.key === 'account_id') return { ...col, formatter: (v: number) => this.accountsMap[v] ?? String(v) };
-          if (col.key === 'date') return { ...col, formatter: (v: string) => this.utilsService.formatDateShortStr(v) };
+        const baseCols = this.buildColumns(this.formFields);
+        this.columns.set(baseCols.map((col) => {
+          if (col.field === 'category_id') return { ...col, formatter: (value: unknown) => this.categoryMap[value as number] ?? String(value) };
+          if (col.field === 'source_id') return { ...col, formatter: (value: unknown) => this.sourcesMap[value as number] ?? String(value) };
+          if (col.field === 'account_id') return { ...col, formatter: (value: unknown) => this.accountsMap[value as number] ?? String(value) };
+          if (col.field === 'date') return { ...col, formatter: (value: unknown) => this.utilsService.formatDateShortStr(value as string) };
           return col;
-        });
+        }));
 
-        this.isLoading = false;
-        this.cdr.detectChanges();
+        this.isLoading.set(false);
       },
       error: () => {
-        this.errorMessage = 'crud.load_income';
-        this.isLoading = false;
+        this.errorMessage.set('crud.load_income');
+        this.isLoading.set(false);
       },
     });
   }
@@ -129,13 +128,16 @@ export class IncomesComponent implements OnInit {
     this.incomeService.update(income.id!, income).subscribe({
       next: (response: ApiResponse<Income>) => {
         const updated = response.response;
-        const index = this.incomes.findIndex((h) => h.id === updated.id);
-        if (index !== -1) {
-          this.incomes[index] = updated;
-          this.incomes = [...this.incomes];
-        }
+        this.incomes.update(arr => {
+          const index = arr.findIndex((h) => h.id === updated.id);
+          if (index !== -1) {
+            const newArr = [...arr];
+            newArr[index] = updated;
+            return newArr;
+          }
+          return arr;
+        });
         this.toastService.showToast(response, environment.toastType.Success, {});
-        this.cdr.detectChanges();
       },
       error: (err) => {
         this.toastService.showError(err);
@@ -146,10 +148,8 @@ export class IncomesComponent implements OnInit {
   create(income: Income): void {
     this.incomeService.create(income).subscribe({
       next: (response: ApiResponse<Income>) => {
-        this.incomes.push(response.response);
-        this.incomes = [...this.incomes];
+        this.incomes.update(arr => [...arr, response.response]);
         this.toastService.showToast(response, environment.toastType.Success, {});
-        this.cdr.detectChanges();
       },
       error: (err) => {
         this.toastService.showError(err);
@@ -157,7 +157,20 @@ export class IncomesComponent implements OnInit {
     });
   }
 
-  applyFilter(event: Event) {
-    this.filterValue = (event.target as HTMLInputElement).value.trim().toLowerCase();
+  private buildColumns(fields: FormFieldConfig[]): DataTableColumn<Income>[] {
+    return fields.map(field => ({
+      field: field.key,
+      header: field.label,
+      type: this.columnType(field),
+      sortable: true,
+    })) as DataTableColumn<Income>[];
+  }
+
+  private columnType(field: FormFieldConfig): DataTableColumn<Income>['type'] {
+    if (field.type === 'date') return 'date';
+    if (field.type === 'checkbox') return 'category';
+    if (field.type === 'number') return 'text';
+    if (field.type === 'select' && field.options?.length) return 'category';
+    return 'text';
   }
 }

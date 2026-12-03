@@ -1,9 +1,10 @@
 import { TranslateService } from '@ngx-translate/core';
-import { inject, Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { inject, Component, OnInit, ChangeDetectionStrategy, signal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { ImportProfileBase as ImportProfile } from '@app/models/import/import-profileBase';
 import { ImportOriginBase as ImportOrigin } from '@app/models/import/import-originBase';
-import { GenericTableComponent, TableColumn } from '@shared/generic-table/generic-table.component';
+import { DataTableComponent } from '@shared/data-table/data-table.component';
+import { DataTableColumn } from '@shared/data-table/data-table.types';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
 import { FormFactoryService } from '@app/core/factories/form-factory.service';
 import {
@@ -20,26 +21,25 @@ import { forkJoin } from 'rxjs';
 
 @Component({
   selector: 'app-import-profiles',
-  imports: [GenericTableComponent],
+  imports: [DataTableComponent],
   templateUrl: './import-profiles.component.html',
   styleUrls: ['./import-profiles.component.scss'],
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ImportProfilesComponent implements OnInit {
   private readonly translate = inject(TranslateService);
 
-  profiles: ImportProfile[] = [];
+  readonly profiles = signal<ImportProfile[]>([]);
   origins: ImportOrigin[] = [];
-  filterValue = '';
-  isLoading = false;
-  errorMessage = '';
+  readonly isLoading = signal(false);
+  readonly errorMessage = signal('');
   formFields: FormFieldConfig[] = [];
   isFormValid = false;
-  columns: TableColumn<ImportProfile>[] = [];
+  readonly columns = signal<DataTableColumn<ImportProfile>[]>([]);
 
   constructor(
     private importProfilesService: ImportProfilesService,
     private importOriginsService: ImportOriginsService,
-    private cdr: ChangeDetectorRef,
     private dialog: MatDialog,
     private toastService: ToastService,
     private formFactory: FormFactoryService,
@@ -51,14 +51,14 @@ export class ImportProfilesComponent implements OnInit {
   }
 
   loadInitialData() {
-    this.isLoading = true;
+    this.isLoading.set(true);
     forkJoin({
       profiles: this.importProfilesService.getProfiles(),
       origins: this.importOriginsService.getOrigins(),
       meta: this.metaService.getMeta('import-profile'),
     }).subscribe({
       next: ({ profiles, origins, meta }) => {
-        this.profiles = profiles.response;
+        this.profiles.set(profiles.response);
         this.origins = origins.response;
         this.formFields = this.formFactory.enrichMetadataFields(meta.fields, {
           origin: this.origins.map((origin) => ({
@@ -75,54 +75,51 @@ export class ImportProfilesComponent implements OnInit {
             : field,
         );
 
-        this.columns = this.formFactory.getTableColumnsFromMetadata<ImportProfile>(
-          this.formFields,
-        );
-
+        this.columns.set(this.buildColumns(this.formFields));
         this.enrichColumns();
 
-        this.isLoading = false;
+        this.isLoading.set(false);
       },
       error: (err: any) => {
-        this.errorMessage = 'crud.load_data';
-        this.isLoading = false;
+        this.errorMessage.set('crud.load_data');
+        this.isLoading.set(false);
       },
     });
   }
 
   private enrichColumns() {
-    if (!this.columns || this.columns.length === 0) return;
+    const current = this.columns();
+    if (!current || current.length === 0) return;
     const selectOptionsMap = Object.fromEntries(
       this.formFields
         .filter((field) => field.type === 'select' && field.options?.length)
         .map((field) => [field.key, field.options ?? []]),
     ) as Record<string, { value: string | number; label: string }[]>;
 
-    this.columns = this.columns.map((col) => {
-      if (col.key === 'origin_id') {
+    this.columns.set(current.map((col) => {
+      if (col.field === 'origin_id') {
         return {
           ...col,
-          formatter: (value: number) => this.getOriginName(value),
+          formatter: (value: unknown) => this.getOriginName(value as number),
         };
       }
-      if (col.key === 'columns') {
+      if (col.field === 'columns') {
         return {
           ...col,
-          label: 'labels.mappings',
+          header: 'labels.mappings',
           formatter: (value: any) => this.getColumnsPreview(value),
-          tooltipFormatter: (value: any) => this.getColumnsTooltip(value),
         };
       }
-      if (col.key.endsWith('_id') && selectOptionsMap[col.key]) {
+      if (col.field.endsWith('_id') && selectOptionsMap[col.field]) {
         return {
           ...col,
-          formatter: (value: string | number) =>
-            selectOptionsMap[col.key].find((opt) => opt.value === value)?.label ??
+          formatter: (value: unknown) =>
+            selectOptionsMap[col.field].find((opt) => opt.value === value)?.label ??
             String(value ?? '—'),
         };
       }
       return col;
-    });
+    }));
   }
 
   getOriginName(originId: number): string {
@@ -239,14 +236,6 @@ export class ImportProfilesComponent implements OnInit {
     return keys.slice(0, 4).join(', ');
   }
 
-  private getColumnsTooltip(value: unknown): string {
-    const columns = this.parseColumns(value, false);
-    if (!columns) return 'excel_import.invalid_mapping';
-    return Object.entries(columns)
-      .map(([key, aliases]) => `${key}: ${(aliases || []).join(', ')}`)
-      .join('\n');
-  }
-
   private parseColumns(
     value: unknown,
     showError = true,
@@ -278,5 +267,22 @@ export class ImportProfilesComponent implements OnInit {
       }
       return null;
     }
+  }
+
+  private buildColumns(fields: FormFieldConfig[]): DataTableColumn<ImportProfile>[] {
+    return fields.map(field => ({
+      field: field.key,
+      header: field.label,
+      type: this.columnType(field),
+      sortable: true,
+    }));
+  }
+
+  private columnType(field: FormFieldConfig): DataTableColumn<ImportProfile>['type'] {
+    if (field.type === 'date') return 'date';
+    if (field.type === 'checkbox') return 'category';
+    if (field.type === 'number') return 'text';
+    if (field.type === 'select' && field.options?.length) return 'category';
+    return 'text';
   }
 }

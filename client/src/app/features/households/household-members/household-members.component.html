@@ -1,10 +1,9 @@
-<app-generic-table
-  [filter]="filterValue"
-  [data]="houseHoldsMembers"
-  [columns]="columns"
-  [isLoading]="isLoading"
-  [errorMessage]="errorMessage"
+<app-data-table
+  [data]="houseHoldsMembers()"
+  [columns]="columns()"
+  [loading]="isLoading()"
+  [errorMessage]="errorMessage()"
+  [showAdd]="true"
   (edit)="editHouseHoldMember($event)"
   (add)="addHouseHoldMember()"
-></app-generic-table>
-
+></app-data-table>

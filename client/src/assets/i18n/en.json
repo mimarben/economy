@@ -17,6 +17,8 @@
     "fullscreen": "Fullscreen",
     "notifications": "Notifications",
     "no_notifications": "No notifications",
+    "view_as_user": "View as user",
+    "back_to_admin": "Back to administrator view",
     "logout": "Log out"
   },
   "app": {
@@ -38,10 +40,31 @@
     "add": "Add",
     "refresh": "Refresh",
     "sync_valuation": "Create automatic valuation without overwriting history",
-    "duplicate": "Duplicate"
+    "duplicate": "Duplicate",
+    "expand": "Expand",
+    "collapse": "Collapse"
   },
   "table": {
-    "no_data": "No records found."
+    "no_data": "No records found.",
+    "no_results": "No records match the selected filters.",
+    "caption": "Data table",
+    "region_label": "Scrollable data table",
+    "confirm_delete_title": "Delete record",
+    "confirm_delete_message": "Are you sure you want to delete this record? This action cannot be undone.",
+    "filters": "Filters",
+    "filters_hint": "Filters are combined with the search box.",
+    "clear_filters": "Clear filters",
+    "clear_search": "Clear search",
+    "export_csv": "Export CSV",
+    "export_default": "data",
+    "results": "{{filtered}} of {{total}} records",
+    "records": "{{total}} records",
+    "total": "Total",
+    "mixed_currency": "Amounts in different currencies cannot be added together.",
+    "from": "From",
+    "to": "To",
+    "min": "Min",
+    "max": "Max"
   },
   "charts": {
     "title": "Charts",
@@ -198,7 +221,7 @@
   "investments_log": {
     "title": "Investments Log",
     "contribution": "Contribution",
-    "trade_calculation_hint": "For buys and sells, enter two values (units, price, or total) to calculate the third, including fees. For a managed portfolio, use Contribution with the invested amount, without units or price. Record the bank balance separately with Hold, under Current value."
+    "trade_calculation_hint": "For buys and sells, enter two values (units, price, or total) to calculate the third, including fees. If the investment has associated instruments, link each buy, sell, or transfer to its instrument. For a managed portfolio, use Contribution with the invested amount, without units or price. Record the bank balance separately with Hold, under Current value."
   },
   "instruments": {
     "title": "Instruments",
@@ -467,36 +490,55 @@
       "BACK_TO_LOGIN": "Back to login",
       "NAME": {
         "LABEL": "Name",
-        "ERROR": { "REQUIRED": "Name is mandatory", "MINLENGTH": "Minimum 2 characters" }
+        "ERROR": {
+          "REQUIRED": "Name is mandatory",
+          "MINLENGTH": "Minimum 2 characters"
+        }
       },
       "SURNAME1": {
         "LABEL": "First surname",
-        "ERROR": { "REQUIRED": "First surname is mandatory" }
+        "ERROR": {
+          "REQUIRED": "First surname is mandatory"
+        }
       },
       "SURNAME2": {
         "LABEL": "Second surname (optional)"
       },
       "DNI": {
         "LABEL": "ID (DNI)",
-        "ERROR": { "REQUIRED": "DNI is mandatory", "INVALID": "Invalid DNI (8 digits + letter)" }
+        "ERROR": {
+          "REQUIRED": "DNI is mandatory",
+          "INVALID": "Invalid DNI (8 digits + letter)"
+        }
       },
       "EMAIL": {
         "LABEL": "Email",
         "PLACEHOLDER": "sample@email.com",
-        "ERROR": { "REQUIRED": "Email is mandatory", "INVALID": "Invalid email" }
+        "ERROR": {
+          "REQUIRED": "Email is mandatory",
+          "INVALID": "Invalid email"
+        }
       },
       "TELEPHONE": {
         "LABEL": "Telephone (optional)",
-        "ERROR": { "PATTERN": "Must be 9 digits" }
+        "ERROR": {
+          "PATTERN": "Must be 9 digits"
+        }
       },
       "PASSWORD": {
         "LABEL": "Password",
         "TOGGLE": "Show and hide password",
-        "ERROR": { "REQUIRED": "The password is mandatory", "MINLENGTH": "Minimum 8 characters", "WEAK": "Use upper and lower case, a digit and a symbol" }
+        "ERROR": {
+          "REQUIRED": "The password is mandatory",
+          "MINLENGTH": "Minimum 8 characters",
+          "WEAK": "Use upper and lower case, a digit and a symbol"
+        }
       },
       "CONFIRM": {
         "LABEL": "Confirm password",
-        "ERROR": { "MISMATCH": "Passwords do not match" }
+        "ERROR": {
+          "MISMATCH": "Passwords do not match"
+        }
       }
     }
   },
@@ -545,7 +587,9 @@
     "create_instrument": "Create an instrument",
     "search_in_market": "Search the market",
     "instrument_created": "Instrument created.",
-    "hint": { "instrument": "Link an instrument to retrieve market quotes." },
+    "hint": {
+      "instrument": "Link an instrument to retrieve market quotes."
+    },
     "field": {
       "name": "Name",
       "name_placeholder": "Position name",
@@ -705,7 +749,9 @@
     "new_origin": "New import origin",
     "edit_origin": "Edit import origin",
     "new_rule": "New rule",
-    "edit_rule": "Edit rule"
+    "edit_rule": "Edit rule",
+    "new_investment_instrument": "New investment instrument",
+    "edit_investment_instrument": "Edit investment instrument"
   },
   "crud": {
     "load_users": "Could not load users.",
@@ -782,6 +828,7 @@
     "instrument_type": "Instrument type",
     "invested_amount": "Amount invested",
     "investment_id": "Investment",
+    "investment_instrument_id": "Investment instrument",
     "is_active": "Active",
     "is_personal": "Personal",
     "isin": "ISIN",
@@ -856,5 +903,19 @@
       "OTHER": "Other",
       "STOCK": "Stock"
     }
+  },
+  "investments_instrument": {
+    "title": "Investment instruments",
+    "add": "Add instrument",
+    "catalog_instrument": "Catalog instrument",
+    "log_note": "Associating an instrument does not record units or price. Add those details as movements in Investments Log.",
+    "no_available_instruments": "No instruments are available. Create one in the instrument catalog first.",
+    "units": "Units",
+    "price_per_unit": "Price/unit",
+    "price": "Price",
+    "total": "Total",
+    "pct": "%",
+    "none": "This investment has no instruments. Add one with the button above.",
+    "edit_on_investments_page": "Composition is managed from the investments table (expand + button)."
   }
 }

@@ -1,0 +1,398 @@
+<mat-card [class]="'data-table-card' + (tableClass() ? ' ' + tableClass() : '')">
+  @if (title() || subtitle()) {
+    <mat-card-header>
+      @if (title()) {
+        <mat-card-title>{{ title() | translate }}</mat-card-title>
+      }
+      @if (subtitle()) {
+        <mat-card-subtitle>{{ subtitle() | translate }}</mat-card-subtitle>
+      }
+    </mat-card-header>
+  }
+
+  <mat-card-content class="data-table-content">
+    @if (errorMessage()) {
+      <div class="error-message" role="alert">
+        <mat-icon aria-hidden="true">error_outline</mat-icon>
+        <span>{{ errorMessage() | translate }}</span>
+      </div>
+    }
+
+    <div class="table-toolbar">
+      @if (showSearch()) {
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search-field">
+          <mat-label>{{ 'common.search' | translate }}</mat-label>
+          <mat-icon matPrefix aria-hidden="true">search</mat-icon>
+          <input
+            matInput
+            type="text"
+            autocomplete="off"
+            [value]="searchTerm()"
+            (input)="onSearchInput($event)"
+            [attr.aria-label]="'common.search' | translate"
+          />
+          @if (searchTerm()) {
+            <button
+              mat-icon-button
+              matSuffix
+              type="button"
+              [attr.aria-label]="'table.clear_search' | translate"
+              [matTooltip]="'table.clear_search' | translate"
+              (click)="clearSearch()"
+            >
+              <mat-icon>close</mat-icon>
+            </button>
+          }
+        </mat-form-field>
+      }
+
+      @if (showFilters() && filterableColumns().length > 0) {
+        <button
+          mat-stroked-button
+          type="button"
+          class="filters-toggle"
+          [attr.aria-expanded]="filtersOpen()"
+          (click)="toggleFilters()"
+        >
+          <mat-icon aria-hidden="true">filter_list</mat-icon>
+          {{ 'table.filters' | translate }}
+          @if (activeFilterCount() > 0) {
+            <span class="filter-count">{{ activeFilterCount() }}</span>
+          }
+        </button>
+      }
+
+      <span class="toolbar-spacer"></span>
+
+      <span class="results-counter" role="status" aria-live="polite">
+        @if (hasActiveFilters()) {
+          {{
+            'table.results'
+              | translate: { filtered: filteredCount(), total: data().length }
+          }}
+        } @else {
+          {{ 'table.records' | translate: { total: data().length } }}
+        }
+      </span>
+
+      @if (showAdd()) {
+        <button mat-flat-button color="primary" type="button" (click)="onAdd()">
+          <mat-icon aria-hidden="true">add</mat-icon>
+          {{ addLabel() | translate }}
+        </button>
+      }
+
+      @if (showRefresh()) {
+        <button mat-stroked-button type="button" (click)="onRefresh()">
+          <mat-icon aria-hidden="true">refresh</mat-icon>
+          {{ 'common.refresh' | translate }}
+        </button>
+      }
+
+      @if (showExport()) {
+        <button
+          mat-stroked-button
+          type="button"
+          [disabled]="filteredCount() === 0"
+          (click)="exportCsv()"
+        >
+          <mat-icon aria-hidden="true">download</mat-icon>
+          {{ 'table.export_csv' | translate }}
+        </button>
+      }
+    </div>
+
+    @if (filtersOpen() && filterableColumns().length > 0) {
+      <div class="filter-panel" role="group" [attr.aria-label]="'table.filters' | translate">
+        @for (column of filterableColumns(); track column.field) {
+          <div class="filter-field">
+            @if (column.type === 'date') {
+              <mat-form-field appearance="outline" subscriptSizing="dynamic" class="filter-control">
+                <mat-label>{{ column.header | translate }}</mat-label>
+                <mat-date-range-input
+                  [formGroup]="dateRangeGroup(column.field)"
+                  [rangePicker]="picker"
+                >
+                  <input
+                    matStartDate
+                    [placeholder]="'table.from' | translate"
+                    [attr.aria-label]="(column.header | translate) + ' ' + ('table.from' | translate)"
+                    (dateChange)="onDateFilterChange(column.field, 'from', $event.value)"
+                  />
+                  <input
+                    matEndDate
+                    [placeholder]="'table.to' | translate"
+                    [attr.aria-label]="(column.header | translate) + ' ' + ('table.to' | translate)"
+                    (dateChange)="onDateFilterChange(column.field, 'to', $event.value)"
+                  />
+                </mat-date-range-input>
+                <mat-datepicker-toggle matIconSuffix [for]="picker"></mat-datepicker-toggle>
+                <mat-date-range-picker #picker></mat-date-range-picker>
+              </mat-form-field>
+            } @else if (column.type === 'amount' || column.type === 'percentage') {
+              <div class="filter-range">
+                <span class="filter-label">{{ column.header | translate }}</span>
+                <div class="filter-range-inputs">
+                  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                    <mat-label>{{ 'table.min' | translate }}</mat-label>
+                    <input
+                      matInput
+                      type="number"
+                      inputmode="decimal"
+                      step="any"
+                      [value]="filterNumberValue(column.field, 'min')"
+                      (input)="onNumberFilterInput(column.field, 'min', $event)"
+                      [attr.aria-label]="(column.header | translate) + ' ' + ('table.min' | translate)"
+                    />
+                  </mat-form-field>
+                  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                    <mat-label>{{ 'table.max' | translate }}</mat-label>
+                    <input
+                      matInput
+                      type="number"
+                      inputmode="decimal"
+                      step="any"
+                      [value]="filterNumberValue(column.field, 'max')"
+                      (input)="onNumberFilterInput(column.field, 'max', $event)"
+                      [attr.aria-label]="(column.header | translate) + ' ' + ('table.max' | translate)"
+                    />
+                  </mat-form-field>
+                </div>
+              </div>
+            } @else if (column.filterOptions?.length) {
+              <mat-form-field appearance="outline" subscriptSizing="dynamic" class="filter-control">
+                <mat-label>{{ column.header | translate }}</mat-label>
+                <mat-select
+                  multiple
+                  [value]="filterSelectedValues(column.field)"
+                  [placeholder]="'labels.all' | translate"
+                  (selectionChange)="onCategoryFilterChange(column.field, $event.value)"
+                >
+                  @for (option of column.filterOptions ?? []; track option.value) {
+                    <mat-option [value]="option.value">{{ option.label }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+            } @else {
+              <mat-form-field appearance="outline" subscriptSizing="dynamic" class="filter-control">
+                <mat-label>{{ column.header | translate }}</mat-label>
+                <input
+                  matInput
+                  type="text"
+                  autocomplete="off"
+                  [value]="filterTextValue(column.field)"
+                  (input)="onTextFilterInput(column.field, $event)"
+                />
+              </mat-form-field>
+            }
+          </div>
+        }
+
+        <div class="filter-panel-footer">
+          <span class="filter-hint">{{ 'table.filters_hint' | translate }}</span>
+          <button
+            mat-button
+            type="button"
+            [disabled]="!hasActiveFilters()"
+            (click)="clearFilters()"
+          >
+            <mat-icon aria-hidden="true">filter_alt_off</mat-icon>
+            {{ 'table.clear_filters' | translate }}
+          </button>
+        </div>
+      </div>
+    }
+
+    <div
+      class="table-scroll"
+      [style.--table-max-height]="maxHeight()"
+      [attr.aria-busy]="loading()"
+      tabindex="0"
+      role="region"
+      [attr.aria-label]="(title() || 'table.region_label') | translate"
+    >
+      <table mat-table [dataSource]="dataSource" matSort class="data-table">
+        <caption class="sr-only">{{ (title() || 'table.caption') | translate }}</caption>
+
+        @for (column of columns(); track column.field; let first = $first) {
+          <ng-container [matColumnDef]="column.field" [sticky]="stickyFirst() && first">
+            <th
+              mat-header-cell
+              *matHeaderCellDef
+              scope="col"
+              [mat-sort-header]="column.field"
+              [disabled]="!isSortable(column)"
+              [style.min-width]="column.minWidth"
+              [ngClass]="alignClass(column)"
+            >
+              {{ column.header | translate }}
+            </th>
+            <td
+              mat-cell
+              *matCellDef="let row"
+              [style.min-width]="column.minWidth"
+              [ngClass]="cellClass(row, column)"
+            >
+              @if (cellTemplate(column.field); as template) {
+                <ng-container
+                  *ngTemplateOutlet="
+                    template;
+                    context: { $implicit: row, row: row, value: value(row, column), column: column }
+                  "
+                ></ng-container>
+              } @else if (value(row, column) === true || value(row, column) === false) {
+                <span class="boolean-chip" [class.boolean-chip-true]="value(row, column) === true"
+                  [class.boolean-chip-false]="value(row, column) === false">
+                  {{ (column.formatter ? textValue(row, column) : (value(row, column) === true ? 'labels.yes' : 'labels.no')) | translate }}
+                </span>
+              } @else if (column.formatter) {
+                {{ textValue(row, column) | translate }}
+              } @else {
+                @switch (column.type) {
+                  @case ('date') {
+                    @if (dateValue(row, column); as date) {
+                      {{ date | date: 'dd/MM/yyyy' }}
+                    } @else {
+                      —
+                    }
+                  }
+                  @case ('amount') {
+                    @let amount = numberValue(row, column);
+                    @if (amount !== null) {
+                      {{ amount | currency: currencyFor(row, column) : 'symbol' : '1.2-2' }}
+                    } @else {
+                      —
+                    }
+                  }
+                  @case ('percentage') {
+                    @let percentage = numberValue(row, column);
+                    @if (percentage !== null) {
+                      {{ percentage | number: '1.2-2' }} %
+                    } @else {
+                      —
+                    }
+                  }
+                  @default {
+                    {{ textValue(row, column) | translate }}
+                  }
+                }
+              }
+            </td>
+            <td
+              mat-footer-cell
+              *matFooterCellDef
+              [ngClass]="alignClass(column)"
+              class="footer-cell"
+            >
+              @if (isSumColumn(column)) {
+                @if (footerMixed(column)) {
+                  <span
+                    class="mixed-total"
+                    tabindex="0"
+                    [matTooltip]="'table.mixed_currency' | translate"
+                    [attr.aria-label]="'table.mixed_currency' | translate"
+                    >—</span
+                  >
+                } @else {
+                  {{ footerTotal(column) | currency: footerCurrency(column) : 'symbol' : '1.2-2' }}
+                }
+              } @else if (isTotalLabelColumn(column)) {
+                {{ 'table.total' | translate }}
+              }
+            </td>
+          </ng-container>
+        }
+
+        @if (hasActions()) {
+          <ng-container matColumnDef="actions" stickyEnd>
+            <th mat-header-cell *matHeaderCellDef scope="col" class="actions-header">
+              <span class="sr-only">{{ 'common.actions' | translate }}</span>
+            </th>
+            <td
+              mat-cell
+              *matCellDef="let row"
+              class="actions-cell"
+              (click)="$event.stopPropagation()"
+            >
+              @if (showEdit()) {
+                <button
+                  mat-icon-button
+                  type="button"
+                  [matTooltip]="'common.edit' | translate"
+                  [attr.aria-label]="'common.edit' | translate"
+                  (click)="onEdit(row)"
+                >
+                  <mat-icon>edit</mat-icon>
+                </button>
+              }
+              @if (showDuplicate()) {
+                <button
+                  mat-icon-button
+                  type="button"
+                  [matTooltip]="'common.duplicate' | translate"
+                  [attr.aria-label]="'common.duplicate' | translate"
+                  (click)="onDuplicate(row)"
+                >
+                  <mat-icon>content_copy</mat-icon>
+                </button>
+              }
+              @if (showDelete()) {
+                <button
+                  mat-icon-button
+                  type="button"
+                  class="delete-button"
+                  [matTooltip]="'common.delete' | translate"
+                  [attr.aria-label]="'common.delete' | translate"
+                  (click)="onDelete(row)"
+                >
+                  <mat-icon>delete_outline</mat-icon>
+                </button>
+              }
+            </td>
+            <td mat-footer-cell *matFooterCellDef class="actions-cell footer-cell"></td>
+          </ng-container>
+        }
+
+        <tr mat-header-row *matHeaderRowDef="displayedColumns(); sticky: true"></tr>
+        <tr
+          mat-row
+          *matRowDef="let row; columns: displayedColumns()"
+          [class.selectable]="selectable()"
+          [attr.tabindex]="selectable() ? 0 : null"
+          (click)="onRowClick(row)"
+          (keydown)="onRowKeydown(row, $event)"
+        ></tr>
+        @if (hasFooter()) {
+          <tr mat-footer-row *matFooterRowDef="displayedColumns(); sticky: true"></tr>
+        }
+
+        <tr *matNoDataRow>
+          <td [attr.colspan]="displayedColumns().length" class="no-data">
+            @if (loading()) {
+              <mat-spinner diameter="36"></mat-spinner>
+              <p>{{ 'common.loading' | translate }}</p>
+            } @else if (hasActiveFilters()) {
+              <mat-icon aria-hidden="true">search_off</mat-icon>
+              <p>{{ noResultsMessage() | translate }}</p>
+            } @else {
+              <mat-icon aria-hidden="true">inbox</mat-icon>
+              <p>{{ emptyMessage() | translate }}</p>
+            }
+          </td>
+        </tr>
+      </table>
+
+      @if (loading() && data().length > 0) {
+        <div class="loading-overlay" aria-hidden="true">
+          <mat-spinner diameter="36"></mat-spinner>
+        </div>
+      }
+    </div>
+
+    <mat-paginator
+      [pageSizeOptions]="pageSizeOptions()"
+      [pageSize]="pageSize()"
+      showFirstLastButtons
+    ></mat-paginator>
+  </mat-card-content>
+</mat-card>

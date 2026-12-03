@@ -1,8 +1,9 @@
 import { TranslateService } from '@ngx-translate/core';
-import { inject, Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { inject, Component, OnInit, ChangeDetectionStrategy, signal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
-import { GenericTableComponent, TableColumn } from '@shared/generic-table/generic-table.component';
+import { DataTableComponent } from '@shared/data-table/data-table.component';
+import { DataTableColumn } from '@shared/data-table/data-table.types';
 import { FormFieldConfig } from '@shared/generic-form/form-config';
 import { FormFactoryService } from '@app/core/factories/form-factory.service';
 import { MetaService } from '@core_services/meta.service';
@@ -12,24 +13,23 @@ import { SourceService } from '@finance_services/source.service';
 @Component({
   selector: 'app-source-rules',
   standalone: true,
-  imports: [GenericTableComponent],
+  imports: [DataTableComponent],
   templateUrl: './source-rules.component.html',
   styleUrls: ['./source-rules.component.scss'],
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SourceRulesComponent implements OnInit {
   private readonly translate = inject(TranslateService);
 
-  rules: SourceRule[] = [];
-  filterValue = '';
-  isLoading = false;
-  errorMessage = '';
+  readonly rules = signal<SourceRule[]>([]);
+  readonly isLoading = signal(false);
+  readonly errorMessage = signal('');
   formFields: FormFieldConfig[] = [];
-  columns: TableColumn<SourceRule>[] = [];
+  readonly columns = signal<DataTableColumn<SourceRule>[]>([]);
 
   constructor(
     private sourceRuleService: SourceRuleService,
     private sourceService: SourceService,
-    private cdr: ChangeDetectorRef,
     private dialog: MatDialog,
     private formFactory: FormFactoryService,
     private metaService: MetaService,
@@ -47,10 +47,10 @@ export class SourceRulesComponent implements OnInit {
             source_id: sourceOptions,
           });
           this.formFields = [{ key: 'id', label: 'labels.id', type: 'number' }, ...enriched];
-          this.columns = [
-            { key: 'id', label: 'labels.id', sortable: true },
-            ...this.formFactory.getTableColumnsFromMetadata(enriched),
-          ];
+          this.columns.set([
+            { field: 'id' as Extract<keyof SourceRule, string>, header: 'labels.id', type: 'text', sortable: true },
+            ...this.buildColumns(enriched),
+          ]);
           this.loadRules();
         });
       },
@@ -59,16 +59,16 @@ export class SourceRulesComponent implements OnInit {
   }
 
   loadRules(): void {
-    this.isLoading = true;
+    this.isLoading.set(true);
     this.sourceRuleService.getAllRules().subscribe({
       next: (rules) => {
-        this.rules = rules;
-        this.isLoading = false;
+        this.rules.set(rules);
+        this.isLoading.set(false);
       },
       error: (err: unknown) => {
-        this.errorMessage = 'crud.load_rules';
+        this.errorMessage.set('crud.load_rules');
         console.error('Error loading rules:', err);
-        this.isLoading = false;
+        this.isLoading.set(false);
       },
     });
   }
@@ -85,11 +85,10 @@ export class SourceRulesComponent implements OnInit {
     if (!rule.id || !confirm(this.translate.instant('confirm.delete_rule', { name: rule.name }))) return;
     this.sourceRuleService.deleteRule(rule.id).subscribe({
       next: () => {
-        this.rules = this.rules.filter((r) => r.id !== rule.id);
-        this.cdr.detectChanges();
+        this.rules.update(arr => arr.filter((r) => r.id !== rule.id));
       },
       error: (err) => {
-        this.errorMessage = 'crud.delete_rule';
+        this.errorMessage.set('crud.delete_rule');
         console.error('Error deleting rule:', err);
       },
     });
@@ -113,11 +112,10 @@ export class SourceRulesComponent implements OnInit {
   private createRule(rule: SourceRule): void {
     this.sourceRuleService.createRule(rule).subscribe({
       next: (created) => {
-        this.rules = [...this.rules, created];
-        this.cdr.detectChanges();
+        this.rules.update(arr => [...arr, created]);
       },
       error: (err) => {
-        this.errorMessage = 'crud.create_rule';
+        this.errorMessage.set('crud.create_rule');
         console.error('Error creating rule:', err);
       },
     });
@@ -126,21 +124,36 @@ export class SourceRulesComponent implements OnInit {
   private updateRule(rule: SourceRule): void {
     this.sourceRuleService.updateRule(rule.id!, rule).subscribe({
       next: (updated) => {
-        const index = this.rules.findIndex((r) => r.id === updated.id);
+        const index = this.rules().findIndex((r) => r.id === updated.id);
         if (index !== -1) {
-          this.rules[index] = updated;
-          this.rules = [...this.rules];
+          this.rules.update(arr => {
+            const newArr = [...arr];
+            newArr[index] = updated;
+            return newArr;
+          });
         }
-        this.cdr.detectChanges();
       },
       error: (err) => {
-        this.errorMessage = 'crud.update_rule';
+        this.errorMessage.set('crud.update_rule');
         console.error('Error updating rule:', err);
       },
     });
   }
 
-  applyFilter(event: Event): void {
-    this.filterValue = (event.target as HTMLInputElement).value.trim().toLowerCase();
+  private buildColumns(fields: FormFieldConfig[]): DataTableColumn<SourceRule>[] {
+    return fields.map(field => ({
+      field: field.key as Extract<keyof SourceRule, string>,
+      header: field.label,
+      type: this.columnType(field),
+      sortable: true,
+    }));
+  }
+
+  private columnType(field: FormFieldConfig): DataTableColumn<SourceRule>['type'] {
+    if (field.type === 'date') return 'date';
+    if (field.type === 'checkbox') return 'category';
+    if (field.type === 'number') return 'text';
+    if (field.type === 'select' && field.options?.length) return 'category';
+    return 'text';
   }
 }

@@ -14,9 +14,6 @@ class InvestmentRepository(BaseRepository[Investment]):
     def __init__(self, db):
         super().__init__(db, Investment)
 
-    def _base_query(self):
-        return super()._base_query().options(selectinload(Investment.instrument))
-
     def exists_by_dedup(self, account_id: int, dedup_hash: str) -> bool:
         stmt = self._base_query().where(
             Investment.account_id == account_id,
@@ -33,8 +30,9 @@ class InvestmentRepository(BaseRepository[Investment]):
     def get_positions_for_user(self, user_id: Optional[int]) -> List[tuple]:
         """One row per position with its category and account names.
 
-        Row shape: (id, description, date, currency, instrument_id,
-        category_id, category_name, account_id, account_name).
+        Row shape: (id, description, date, currency,
+        parent_investment_id, category_id, category_name,
+        account_id, account_name).
         Money and units are not selected: they are computed from the
         movements by the position service.
         """
@@ -44,7 +42,6 @@ class InvestmentRepository(BaseRepository[Investment]):
                 Investment.description,
                 Investment.date,
                 Investment.currency,
-                Investment.instrument_id,
                 Investment.parent_investment_id,
                 Investment.category_id,
                 InvestmentsCategory.name.label("category_name"),

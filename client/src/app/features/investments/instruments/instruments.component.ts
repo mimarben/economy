@@ -1,10 +1,11 @@
 import { TranslateModule } from '@ngx-translate/core';
-import { Component, ChangeDetectorRef, OnInit, TemplateRef } from '@angular/core';
+import { Component, ChangeDetectionStrategy, OnInit, signal, TemplateRef } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
-import { filter, forkJoin, switchMap } from 'rxjs';
+import { forkJoin } from 'rxjs';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
-import { GenericTableComponent, TableColumn } from '@shared/generic-table/generic-table.component';
+import { DataTableComponent } from '@shared/data-table/data-table.component';
+import { DataTableColumn } from '@shared/data-table/data-table.types';
 import { ApiResponse } from '@app/models/core/APIResponse';
 import { FormFactoryService } from '@app/core/factories/form-factory.service';
 import { FormFieldConfig } from '@shared/generic-form/form-config';
@@ -14,26 +15,27 @@ import { Instrument } from '@investments_models/Instrument';
 import { InvestmentCategoryBase as InvestmentCategory } from '@investments_models/InvestmentCategoryBase';
 import { InstrumentService } from '@investments_services/instrument.service';
 import { InvestmentCategoryService } from '@investments_services/investment-category.service';
+import { MarketEnum } from '@app/core/const/Market.enum';
 
 type InstrumentFormValue = Omit<Instrument, 'category_id'> & { category_id?: number | '' | null };
 
 @Component({
   selector: 'app-instruments',
-  imports: [GenericTableComponent, MatButtonModule, MatDialogModule, TranslateModule],
+  imports: [DataTableComponent, MatButtonModule, MatDialogModule, TranslateModule],
   templateUrl: './instruments.component.html',
-  styleUrl: './instruments.component.css'
+  styleUrl: './instruments.component.css',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class InstrumentsComponent implements OnInit {
-  instruments: Instrument[] = [];
-  errorMessage = '';
-  isLoading = false;
+  readonly instruments = signal<Instrument[]>([]);
+  readonly errorMessage = signal('');
+  readonly isLoading = signal(false);
   formFields: FormFieldConfig[] = [];
-  columns: TableColumn<Instrument>[] = [];
+  readonly columns = signal<DataTableColumn<Instrument>[]>([]);
 
   constructor(
     private instrumentService: InstrumentService,
     private investmentCategoryService: InvestmentCategoryService,
-    private cdr: ChangeDetectorRef,
     private dialog: MatDialog,
     private toastService: ToastService,
     private formFactory: FormFactoryService,
@@ -45,15 +47,15 @@ export class InstrumentsComponent implements OnInit {
   }
 
   loadInitialData(): void {
-    this.isLoading = true;
-    this.errorMessage = '';
+    this.isLoading.set(true);
+    this.errorMessage.set('');
     forkJoin({
       instruments: this.instrumentService.getAll(),
       categories: this.investmentCategoryService.getAll(),
       meta: this.metaService.getMeta('instrument'),
     }).subscribe({
       next: ({ instruments, categories, meta }) => {
-        this.instruments = instruments.response;
+        this.instruments.set(instruments.response);
 
         const categoryMap = Object.fromEntries(
           categories.response.map((c: InvestmentCategory) => [c.id as number, c.name])
@@ -67,23 +69,37 @@ export class InstrumentsComponent implements OnInit {
           ],
         };
 
+        const currencyOptions = this.formFactory.getCurrencyOptions();
+        const marketOptions = Object.values(MarketEnum).map(value => ({ value, label: value }));
         this.formFields = this.formFactory.enrichMetadataFields(meta.fields, relationOptions)
-          .map(field => field.key === 'is_active' ? { ...field, defaultValue: true } : field);
-        const baseCols = this.formFactory.getTableColumnsFromMetadata<Instrument>(this.formFields);
-        this.columns = baseCols.map((col) => {
-          if (col.key === 'category_id') {
-            return { ...col, formatter: (value: number | null) => value == null ? 'labels.none' : categoryMap[value] ?? String(value) };
+          .map(field => {
+            if (field.key === 'is_active') return { ...field, defaultValue: true };
+            if (field.key === 'currency') return { ...field, type: 'select', options: currencyOptions };
+            if (field.key === 'exchange' || field.key === 'quote_currency') {
+              return {
+                ...field,
+                type: 'select',
+                options: [
+                  { value: '', label: 'labels.none' },
+                  ...(field.key === 'exchange' ? marketOptions : currencyOptions),
+                ],
+              };
+            }
+            return field;
+          });
+        const baseCols = this.buildColumns(this.formFields);
+        this.columns.set(baseCols.map((col) => {
+          if (col.field === 'category_id') {
+            return { ...col, formatter: (value: unknown) => value == null ? 'labels.none' : categoryMap[value as number] ?? String(value) };
           }
           return col;
-        });
+        }));
 
-        this.isLoading = false;
-        this.cdr.detectChanges();
+        this.isLoading.set(false);
       },
       error: () => {
-        this.errorMessage = 'crud.load_instruments';
-        this.isLoading = false;
-        this.cdr.detectChanges();
+        this.errorMessage.set('crud.load_instruments');
+        this.isLoading.set(false);
       },
     });
   }
@@ -96,21 +112,16 @@ export class InstrumentsComponent implements OnInit {
     this.openDialog();
   }
 
-  deleteInstrument(instrument: Instrument, confirmation: TemplateRef<{ data: Instrument }>): void {
+  deleteInstrument(instrument: Instrument): void {
     const id = instrument.id;
     if (id == null) {
       this.toastService.error('api.INSTRUMENT_NOT_FOUND');
       return;
     }
-
-    this.dialog.open(confirmation, { data: instrument, role: 'alertdialog' }).afterClosed().pipe(
-      filter(confirmed => confirmed === true),
-      switchMap(() => this.instrumentService.delete(id)),
-    ).subscribe({
+    this.instrumentService.delete(id).subscribe({
       next: () => {
-        this.instruments = this.instruments.filter(i => i.id !== id);
+        this.instruments.set(this.instruments().filter(i => i.id !== id));
         this.toastService.success('api.INSTRUMENT_DELETED');
-        this.cdr.detectChanges();
       },
       error: (err) => {
         this.toastService.showError(err);
@@ -127,15 +138,25 @@ export class InstrumentsComponent implements OnInit {
     const dialogRef = this.dialog.open<GenericDialogComponent, unknown, InstrumentFormValue>(GenericDialogComponent, {
       data: {
         title: data ? 'dialogs.edit_instrument' : 'dialogs.new_instrument',
-        fields: this.formFields,
+        fields: this.formFields.map(field => {
+          if (!data || !['currency', 'exchange', 'quote_currency'].includes(field.key)) return field;
+          const value = data[field.key as 'currency' | 'exchange' | 'quote_currency'];
+          if (!value || field.options?.some(option => option.value === value)) return field;
+          return { ...field, options: [...(field.options ?? []), { value, label: value }] };
+        }),
         initialData: data ?? {},
       },
     });
 
     dialogRef.afterClosed().subscribe((result) => {
       if (!result) return;
-      const { category_id, ...fields } = result;
-      this.saveInstrument({ ...fields, category_id: category_id === '' ? null : category_id }, id);
+      const { category_id, exchange, quote_currency, ...fields } = result;
+      this.saveInstrument({
+        ...fields,
+        category_id: category_id === '' ? null : category_id,
+        exchange: exchange || null,
+        quote_currency: quote_currency || null,
+      }, id);
     });
   }
 
@@ -143,11 +164,10 @@ export class InstrumentsComponent implements OnInit {
     const save = id == null ? this.instrumentService.create(instrument) : this.instrumentService.update(id, instrument);
     save.subscribe({
       next: (response: ApiResponse<Instrument>) => {
-        this.instruments = id == null
-          ? [response.response, ...this.instruments]
-          : this.instruments.map(item => item.id === id ? response.response : item);
+        this.instruments.set(id == null
+          ? [response.response, ...this.instruments()]
+          : this.instruments().map(item => item.id === id ? response.response : item));
         this.toastService.showToast(response, 'success');
-        this.cdr.detectChanges();
       },
       error: (err) => {
         this.toastService.showError(err);
@@ -155,4 +175,20 @@ export class InstrumentsComponent implements OnInit {
     });
   }
 
+  private buildColumns(fields: FormFieldConfig[]): DataTableColumn<Instrument>[] {
+    return fields.map(field => ({
+      field: field.key as Extract<keyof Instrument, string>,
+      header: field.label,
+      type: this.columnType(field),
+      sortable: true,
+    }));
+  }
+
+  private columnType(field: FormFieldConfig): DataTableColumn<Instrument>['type'] {
+    if (field.type === 'date') return 'date';
+    if (field.type === 'checkbox') return 'category';
+    if (field.type === 'number') return 'text';
+    if (field.type === 'select' && field.options?.length) return 'category';
+    return 'text';
+  }
 }

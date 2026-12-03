@@ -7,8 +7,8 @@
       <mat-card-subtitle>
         @if (user(); as u) {
           {{ u.name }} {{ u.surname1 }}
-          @if (u.role) {
-            — {{ 'profile.role' | translate: { role: ('enum.role.' + u.role | translate) } }}
+          @if (displayRole(u.role); as role) {
+            — {{ 'profile.role' | translate: { role: ('enum.role.' + role | translate) } }}
           }
         }
       </mat-card-subtitle>

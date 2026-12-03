@@ -1,14 +1,16 @@
-<app-generic-table
-  [filter]="filterValue"
-  [data]="origins"
-  [columns]="columns"
-  [isLoading]="isLoading"
-  [errorMessage]="errorMessage"
+<app-data-table
+  [data]="origins()"
+  [columns]="columns()"
+  [loading]="isLoading()"
+  [errorMessage]="errorMessage()"
   title="import_origins.title"
-  addButtonLabel="dialogs.new_origin"
-  [showDeleteAction]="true"
+  [addLabel]="'dialogs.new_origin'"
+  [showAdd]="true"
+  [showEdit]="true"
+  [showDelete]="true"
+  [showRefresh]="true"
   (edit)="editOrigin($event)"
   (add)="addOrigin()"
   (delete)="deleteOrigin($event)"
   (refresh)="loadInitialData()">
-</app-generic-table>
+</app-data-table>

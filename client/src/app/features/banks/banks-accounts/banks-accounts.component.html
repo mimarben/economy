@@ -1,11 +1,9 @@
-
-<app-generic-table
-  [filter]="filterValue"
-  [data]="accounts"
-  [columns]="columns"
-  [isLoading]="isLoading"
-  [errorMessage]="errorMessage"
+<app-data-table
+  [data]="accounts()"
+  [columns]="columns()"
+  [loading]="isLoading()"
+  [errorMessage]="errorMessage()"
+  [showAdd]="true"
   (edit)="editAccount($event)"
   (add)="addAccount()"
-></app-generic-table>
-
+></app-data-table>

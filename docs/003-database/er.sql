@@ -367,6 +367,33 @@ CREATE TABLE IF NOT EXISTS market_daily_closes (
     PRIMARY KEY (instrument_id, listing, day)
 );
 
+-- Selected catalogue instruments within an investment. Keep units and
+-- price_per_unit for existing data; new holdings are recorded in logs linked
+-- through investments_logs.investment_instrument_id.
+CREATE TABLE IF NOT EXISTS investment_instruments (
+    id SERIAL NOT NULL,
+    investment_id INTEGER NOT NULL,
+    instrument_id INTEGER,
+    isin VARCHAR(20),
+    ticker VARCHAR(32),
+    market VARCHAR(8),
+    units NUMERIC(18, 8) NOT NULL DEFAULT 0,
+    price_per_unit NUMERIC(18, 8),
+    created_at TIMESTAMP NOT NULL DEFAULT now(),
+    updated_at TIMESTAMP NOT NULL DEFAULT now(),
+    deleted_at TIMESTAMP,
+    PRIMARY KEY (id),
+    CONSTRAINT fk_investment_instruments_investment_id
+        FOREIGN KEY (investment_id) REFERENCES investments (id) ON DELETE CASCADE,
+    CONSTRAINT fk_investment_instruments_instrument_id
+        FOREIGN KEY (instrument_id) REFERENCES instruments (id) ON DELETE SET NULL,
+    CONSTRAINT uq_investment_instruments_investment_instrument
+        UNIQUE (investment_id, instrument_id)
+);
+
+CREATE INDEX ix_investment_instruments_investment ON investment_instruments (investment_id);
+CREATE INDEX ix_investment_instruments_instrument ON investment_instruments (instrument_id);
+
 -- MOVEMENTS of a position. One row per operation (what the user did) or per
 -- bank valuation snapshot (action 'hold'). The charged/paid amount is
 -- calculated by the backend from units x price +/- fees when not given.
@@ -392,12 +419,18 @@ CREATE TABLE IF NOT EXISTS investments_logs (
     origin VARCHAR(16) NOT NULL DEFAULT 'manual',
     currency VARCHAR(8),
     investment_id INTEGER NOT NULL,
+    investment_instrument_id INTEGER,
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     updated_at TIMESTAMP NOT NULL DEFAULT now(),
     deleted_at TIMESTAMP,
     PRIMARY KEY (id),
-    CONSTRAINT fk_investments_logs_investment_id FOREIGN KEY (investment_id) REFERENCES investments (id)
+    CONSTRAINT fk_investments_logs_investment_id FOREIGN KEY (investment_id) REFERENCES investments (id),
+    CONSTRAINT fk_investments_logs_investment_instrument FOREIGN KEY (investment_instrument_id)
+        REFERENCES investment_instruments (id) ON DELETE SET NULL
 );
+
+CREATE INDEX ix_investments_logs_investment_instrument
+    ON investments_logs (investment_instrument_id);
 
 CREATE TABLE managed_portfolio_openings (
     investment_id INTEGER PRIMARY KEY REFERENCES investments (id),

@@ -1,5 +1,5 @@
-<form [formGroup]="form" (ngSubmit)="submitForm()" novalidate>
-  <div *ngFor="let field of fields" class="field-container">
+<form [formGroup]="form" (ngSubmit)="submitForm()" novalidate [class.two-column-layout]="twoColumnLayout">
+  <div *ngFor="let field of fields" class="field-container" [class.wide-field]="isColumnsField(field)">
 
     <!-- Text, Number, or Email Field -->
     <mat-form-field
@@ -63,7 +63,7 @@
     <!-- Select Field -->
     <mat-form-field appearance="outline" *ngIf="field.type === 'select'" class="full-width">
       <mat-label>{{ field.label | translate }}</mat-label>
-      <mat-select [formControlName]="field.key" [id]="field.key"
+      <mat-select [formControlName]="field.key" [id]="field.key" [required]="isFieldRequired(field)"
         [multiple]="field.multiple === true"
         [attr.aria-describedby]="field.key + '-error'">
         <mat-option *ngFor="let option of field.options" [value]="option.value">
@@ -96,6 +96,10 @@
     <div *ngIf="field.type === 'checkbox'">
       <mat-checkbox [formControlName]="field.key" [id]="field.key" class="checkbox">
         {{ field.label | translate }}
+        <span class="boolean-chip" [class.boolean-chip-true]="form.get(field.key)?.value"
+          [class.boolean-chip-false]="!form.get(field.key)?.value" aria-hidden="true">
+          {{ (form.get(field.key)?.value ? 'labels.yes' : 'labels.no') | translate }}
+        </span>
       </mat-checkbox>
     </div>
   </div>

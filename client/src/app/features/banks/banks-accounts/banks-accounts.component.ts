@@ -1,10 +1,11 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, signal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
-import { forkJoin } from 'rxjs';
+import { forkJoin, finalize } from 'rxjs';
 import { AccountBase as Account } from '@finance_models/AccountBase';
 import { BankBase as Bank } from '@finance_models/BankBase';
 import { UserBase as User } from '@users_models/UserBase';
-import { GenericTableComponent, TableColumn } from '@shared/generic-table/generic-table.component';
+import { DataTableComponent } from '@shared/data-table/data-table.component';
+import { DataTableColumn } from '@shared/data-table/data-table.types';
 import { AccountService } from '@finance_services/account.service';
 import { ApiResponse } from '@app/models/core/APIResponse';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
@@ -21,28 +22,26 @@ import { ImportOriginsService, ImportProfilesService } from '@import_services/im
 
 @Component({
   selector: 'app-banks-accounts',
-  imports: [GenericTableComponent],
+  imports: [DataTableComponent],
   templateUrl: './banks-accounts.component.html',
   styleUrl: './banks-accounts.component.css'
 })
 export class BanksAccountsComponent implements OnInit {
-  accounts: Account[] = [];
-  filterValue = '';
-  isLoading = false;
-  errorMessage = '';
+  readonly accounts = signal<Account[]>([]);
+  readonly isLoading = signal(false);
+  readonly errorMessage = signal('');
+  readonly columns = signal<DataTableColumn<Account>[]>([]);
   formFields: FormFieldConfig[] = [];
   isFormValid = false;
   banks: Bank[] = [];
   users: User[] = [];
   origins: ImportOrigin[] = [];
   profiles: ImportProfile[] = [];
-  columns: TableColumn<Account>[] = [];
 
   constructor(
     private accountService: AccountService,
     private bankService: BankService,
     private userService: UserService,
-    private cdr: ChangeDetectorRef,
     private dialog: MatDialog,
     private toastService: ToastService,
     private formFactory: FormFactoryService,
@@ -56,7 +55,7 @@ export class BanksAccountsComponent implements OnInit {
   }
 
   private loadInitialData(): void {
-    this.isLoading = true;
+    this.isLoading.set(true);
     forkJoin({
       accounts: this.accountService.getAll(),
       banks: this.bankService.getBanks(),
@@ -64,10 +63,12 @@ export class BanksAccountsComponent implements OnInit {
       origins: this.importOriginsService.getOrigins(),
       profiles: this.importProfilesService.getProfiles(),
       meta: this.metaService.getMeta('account'),
-    }).subscribe({
+    })
+      .pipe(finalize(() => this.isLoading.set(false)))
+      .subscribe({
       next: ({ accounts, banks, users, origins, profiles, meta }) => {
-        this.accounts = accounts.response as Account[];
-        console.log('[BanksAccounts] accounts loaded:', this.accounts);
+        this.accounts.set(accounts.response as Account[]);
+        console.log('[BanksAccounts] accounts loaded:', this.accounts());
         this.banks = banks.response;
         this.users = users.response;
         this.origins = origins.response;
@@ -95,51 +96,71 @@ export class BanksAccountsComponent implements OnInit {
           };
         });
 
-        this.columns = this.formFactory.getTableColumnsFromMetadata<Account>(this.formFields)
-          .filter(column => !['balance', 'import_origin_id', 'import_profile_id', 'description'].includes(column.key))
-          .map((column) => {
-          if (column.key === 'bank_id') {
-            return {
-              ...column,
-              formatter: (value: number) => this.getBankName(value),
-            };
-          }
+        this.columns.set(this.buildColumns(this.formFields));
 
-          if (column.key === 'users' || column.key === 'user_ids') {
-            return {
-              key: 'users',
-              label: 'labels.users',
-              sortable: false,
-              formatter: (_: any, row: Account) => this.formatUsers(row.users ?? []),
-            };
-          }
-
-          if (column.key === 'iban') {
-            return {
-              ...column,
-              label: 'labels.iban',
-            };
-          }
-
-          if (column.key === 'initial_balance') {
-            return {
-              ...column,
-              key: 'balance',
-              label: 'labels.balance',
-            };
-          }
-
-          return column;
-        });
-
-        this.isLoading = false;
+        this.isLoading.set(false);
       },
       error: () => {
-        this.errorMessage = 'crud.load_accounts';
-        this.isLoading = false;
+        this.errorMessage.set('crud.load_accounts');
+        this.isLoading.set(false);
       },
     });
   }
+
+  private columnType(key: string): DataTableColumn<Account>['type'] {
+    switch (key) {
+      case 'iban':
+      case 'name':
+        return 'text';
+      case 'balance':
+      case 'initial_balance':
+        return 'amount';
+      case 'bank_id':
+      case 'users':
+      case 'user_ids':
+        return 'category';
+      default:
+        return 'text';
+    }
+  }
+
+  private buildColumns(fields: FormFieldConfig[]): DataTableColumn<Account>[] {
+    return fields
+      .filter(column => !['balance', 'import_origin_id', 'import_profile_id', 'description'].includes(column.key))
+      .map((field) => {
+        const rawKey: string = field.key;
+        const key = rawKey as Extract<keyof Account, string>;
+        const col: DataTableColumn<Account> = {
+          field: key,
+          header: field.label,
+          type: this.columnType(rawKey),
+          sortable: true,
+        };
+
+        if (rawKey === 'bank_id') {
+          col.formatter = (value: unknown) => this.getBankName(value as number);
+        }
+
+        if (rawKey === 'users' || rawKey === 'user_ids') {
+          col.field = 'users' as Extract<keyof Account, string>;
+          col.header = 'labels.users';
+          col.sortable = false;
+          col.formatter = (_: unknown, row: Account) => this.formatUsers(row.users ?? []);
+        }
+
+        if (rawKey === 'iban') {
+          col.header = 'labels.iban';
+        }
+
+        if (rawKey === 'initial_balance') {
+          col.field = 'balance' as Extract<keyof Account, string>;
+          col.header = 'labels.balance';
+        }
+
+        return col;
+      });
+  }
+
   getBankName(bankId: number): string {
     const bank = this.banks.find(b => b.id === bankId);
     return bank?.name || 'Unknown Bank';
@@ -186,18 +207,16 @@ export class BanksAccountsComponent implements OnInit {
   updateAccount(account: Account): void {
     this.accountService.update(account.id!, account).subscribe({
       next: (response: ApiResponse<Account>) => {
-        this.isLoading = false;
+        this.isLoading.set(false);
         this.toastService.showToast(response, environment.toastType.Success, {});
-        const index = this.accounts.findIndex(acc => acc.id === response.response.id);
-        if (index !== -1) {
-          this.accounts[index] = response.response;
-          this.accounts = [...this.accounts]; // Reassign to trigger change detection
-        }
-        this.cdr.detectChanges();
+        const updated = response.response;
+        this.accounts.update(arr =>
+          arr.map(acc => acc.id === updated.id ? updated : acc)
+        );
       },
       error: (error) => {
         console.error('Error updating account:', error.error);
-        this.isLoading = false;
+        this.isLoading.set(false);
         this.toastService.showError(error);
       }
     });
@@ -206,23 +225,17 @@ export class BanksAccountsComponent implements OnInit {
   createAccount(account: Account): void {
     this.accountService.create(account).subscribe({
       next: (response: ApiResponse<Account>) => {
-        this.isLoading = false;
+        this.isLoading.set(false);
         this.toastService.showToast(response, environment.toastType.Success, {});
-        this.accounts.push(response.response); // Add the new account to the array
-        this.accounts = [...this.accounts]; // Reassign to trigger change detection
-        this.cdr.detectChanges();
+        this.accounts.update(arr => [...arr, response.response]);
       },
       error: (error) => {
         console.error('Error creating account:', error.error);
-        this.isLoading = false;
-        this.errorMessage = 'crud.create_account';
+        this.isLoading.set(false);
+        this.errorMessage.set('crud.create_account');
         this.toastService.showError(error);
       }
     });
-  }
-
-  applyFilter(event: Event) {
-    this.filterValue = (event.target as HTMLInputElement).value.trim().toLowerCase();
   }
 
   private normalizeAccountPayload(account: Account): Account {

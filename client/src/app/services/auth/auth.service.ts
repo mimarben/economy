@@ -29,9 +29,14 @@ export class AuthService {
   private readonly refreshTokenKey = 'refresh_token';
   private readonly tokenTypeKey = 'token_type';
   private readonly lastActivityKey = 'auth_last_activity';
+  private readonly viewAsUserKey = 'view_as_user';
   private readonly idleTimeoutMs = 7 * 24 * 60 * 60 * 1000; // 7 days matching typical refresh token
   private readonly minActivityWriteIntervalMs = 30 * 1000;
   private lastActivityWriteAt = 0;
+
+  // Observable to track the "view as user" mode for administrators
+  private viewAsUserSubject = new BehaviorSubject<boolean>(this.isViewAsUser());
+  public viewAsUser$ = this.viewAsUserSubject.asObservable();
 
   // Observable to track login state
   private isLoggedInSubject = new BehaviorSubject<boolean>(this.hasToken());
@@ -54,6 +59,7 @@ export class AuthService {
             localStorage.setItem(this.tokenTypeKey, tokenType);
           }
           this.updateLastActivity(true);
+          this.setViewAsUser(false);
           this.isLoggedInSubject.next(true);
         }
       }),
@@ -165,6 +171,8 @@ export class AuthService {
     localStorage.removeItem(this.refreshTokenKey);
     localStorage.removeItem(this.tokenTypeKey);
     localStorage.removeItem(this.lastActivityKey);
+    localStorage.removeItem(this.viewAsUserKey);
+    this.viewAsUserSubject.next(false);
   }
 
   getUserId(): number | null {
@@ -189,7 +197,8 @@ export class AuthService {
     }
   }
 
-  getUserRole(): string | null {
+  /** Role stored in the token, regardless of the "view as user" mode. */
+  getRealRole(): string | null {
     const token = localStorage.getItem('auth_token');
     if (!token) return null;
     try {
@@ -200,7 +209,31 @@ export class AuthService {
     }
   }
 
+  /** Effective role: administrators see themselves as users while "view as user" is active. */
+  getUserRole(): string | null {
+    return this.isViewAsUser() ? 'user' : this.getRealRole();
+  }
+
   isAdmin(): boolean {
     return this.getUserRole() === 'administrator';
+  }
+
+  /** True when an administrator is previewing the app with a regular user's permissions. */
+  isViewAsUser(): boolean {
+    return this.getRealRole() === 'administrator'
+      && localStorage.getItem(this.viewAsUserKey) === 'true';
+  }
+
+  /** Only administrators can toggle the "view as user" preview. */
+  setViewAsUser(enabled: boolean): void {
+    if (enabled && this.getRealRole() !== 'administrator') {
+      return;
+    }
+    if (enabled) {
+      localStorage.setItem(this.viewAsUserKey, 'true');
+    } else {
+      localStorage.removeItem(this.viewAsUserKey);
+    }
+    this.viewAsUserSubject.next(enabled);
   }
 }

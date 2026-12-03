@@ -33,6 +33,10 @@ export class HeaderComponent implements OnDestroy {
   readonly userLabel: string;
   readonly userEmail: string;
   readonly userInitial: string;
+  readonly canViewAsUser: boolean;
+
+  userRole: string | null;
+  isViewAsUser: boolean;
 
   readonly languages: LanguageOption[] = environment.i18n.availableLanguages.map(
     value => ({ value, name: LANGUAGE_NAMES[value] ?? value })
@@ -42,6 +46,7 @@ export class HeaderComponent implements OnDestroy {
   readonly notifications: string[] = [];
 
   private langSubscription?: Subscription;
+  private viewAsUserSubscription?: Subscription;
 
   constructor(
     private authService: AuthService,
@@ -51,15 +56,24 @@ export class HeaderComponent implements OnDestroy {
     this.userEmail = this.authService.getUserEmail() ?? '';
     this.userLabel = this.userEmail.split('@')[0];
     this.userInitial = this.userLabel.charAt(0).toUpperCase();
+    this.canViewAsUser = this.authService.getRealRole() === 'administrator';
+    this.isViewAsUser = this.authService.isViewAsUser();
+    this.userRole = this.authService.getUserRole();
     this.currentLanguage = this.appTranslate.getCurrentLanguage();
     this.langSubscription = this.appTranslate.onLangChange()
       .subscribe(({ lang }) => {
         this.currentLanguage = lang;
       });
+    this.viewAsUserSubscription = this.authService.viewAsUser$
+      .subscribe(isViewAsUser => {
+        this.isViewAsUser = isViewAsUser;
+        this.userRole = this.authService.getUserRole();
+      });
   }
 
   ngOnDestroy(): void {
     this.langSubscription?.unsubscribe();
+    this.viewAsUserSubscription?.unsubscribe();
   }
 
   toggleMenu(){
@@ -80,6 +94,16 @@ export class HeaderComponent implements OnDestroy {
 
   goToProfile() {
     this.router.navigate(['/profile']);
+  }
+
+  toggleViewAsUser(): void {
+    const enable = !this.isViewAsUser;
+    this.authService.setViewAsUser(enable);
+    // Leaving the admin area is the only way to honour the simulated role
+    // immediately: adminGuard would reject the current route on next navigation.
+    if (enable && this.router.url.startsWith('/users')) {
+      this.router.navigate(['/']);
+    }
   }
 
   logout() {

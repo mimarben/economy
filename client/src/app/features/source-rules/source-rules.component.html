@@ -1,13 +1,13 @@
-<app-generic-table
-  [filter]="filterValue"
-  [data]="rules"
-  [columns]="columns"
-  [isLoading]="isLoading"
-  [errorMessage]="errorMessage"
-  [showDeleteAction]="true"
+<app-data-table
+  [data]="rules()"
+  [columns]="columns()"
+  [loading]="isLoading()"
+  [errorMessage]="errorMessage()"
+  [showDelete]="true"
   title="source_rules.title"
-  addButtonLabel="Add Rule"
+  [addLabel]="'Add Rule'"
+  [showAdd]="true"
   (edit)="editRule($event)"
   (add)="addRule()"
   (delete)="deleteRule($event)"
-></app-generic-table>
+></app-data-table>

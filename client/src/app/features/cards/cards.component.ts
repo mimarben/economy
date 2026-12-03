@@ -1,4 +1,4 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, signal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { FormFieldConfig } from '@shared/generic-form/form-config';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
@@ -9,13 +9,15 @@ import { ToastService } from '@app/services/core/toast.service';
 import { AccountService } from '@finance_services/account.service';
 import { FormFactoryService } from '@app/core/factories/form-factory.service';
 import {
-  GenericTableComponent,
-  TableColumn,
-} from '@app/shared/components/generic-table/generic-table.component';
+  DataTableComponent,
+} from '@shared/data-table/data-table.component';
+import {
+  DataTableColumn,
+} from '@shared/data-table/data-table.types';
 import { ApiResponse } from '@app/models/core/APIResponse';
 import { environment } from '@env/environment';
 import { MetaService } from '@core_services/meta.service';
-import { forkJoin } from 'rxjs';
+import { forkJoin, finalize } from 'rxjs';
 import { ImportOriginBase as ImportOrigin } from '@import_models/import-originBase';
 import { ImportProfileBase as ImportProfile } from '@import_models/import-profileBase';
 import { ImportOriginsService, ImportProfilesService } from '@import_services/import-profiles.service';
@@ -23,21 +25,20 @@ import { ImportOriginsService, ImportProfilesService } from '@import_services/im
 @Component({
   standalone: true,
   selector: 'app-cards',
-  imports: [GenericTableComponent],
+  imports: [DataTableComponent],
   templateUrl: './cards.component.html',
   styleUrl: './cards.component.scss',
 })
 export class CardsComponent implements OnInit {
-  cards: Card[] = [];
+  readonly cards = signal<Card[]>([]);
+  readonly isLoading = signal(false);
+  readonly errorMessage = signal('');
+  readonly columns = signal<DataTableColumn<Card>[]>([]);
   accounts: Account[] = [];
   origins: ImportOrigin[] = [];
   profiles: ImportProfile[] = [];
-  filterValue = '';
-  isLoading = false;
-  errorMessage = '';
   formFields: FormFieldConfig[] = [];
   isFormValid = false;
-  columns: TableColumn<Card>[] = [];
 
   accountMap: Record<number, string> = {};
   originMap:  Record<number, string> = {};
@@ -45,7 +46,6 @@ export class CardsComponent implements OnInit {
 
   constructor(
     private cardService: CardService,
-    private cdr: ChangeDetectorRef,
     private dialog: MatDialog,
     private toastService: ToastService,
     private formFactory: FormFactoryService,
@@ -60,16 +60,18 @@ export class CardsComponent implements OnInit {
   }
 
   loadInitialData() {
-    this.isLoading = true;
+    this.isLoading.set(true);
     forkJoin({
       cards: this.cardService.getAll(),
       accounts: this.accountService.getAll(),
       origins: this.importOriginsService.getOrigins(),
       profiles: this.importProfilesService.getProfiles(),
       meta: this.metaService.getMeta('card'),
-    }).subscribe({
+    })
+      .pipe(finalize(() => this.isLoading.set(false)))
+      .subscribe({
       next: ({ cards, accounts, origins, profiles, meta }) => {
-        this.cards    = cards.response;
+        this.cards.set(cards.response);
         this.accounts = accounts.response;
         this.origins  = origins.response;
         this.profiles = profiles.response;
@@ -102,31 +104,47 @@ export class CardsComponent implements OnInit {
             : field,
         );
 
-        this.columns = this.formFactory.getTableColumnsFromMetadata<Card>(this.formFields);
-        this.enrichColumns();
+        this.columns.set(this.buildColumns());
 
-        this.isLoading = false;
+        this.isLoading.set(false);
       },
       error: () => {
-        this.errorMessage = 'crud.load_data';
-        this.isLoading = false;
+        this.errorMessage.set('crud.load_data');
+        this.isLoading.set(false);
       },
     });
   }
 
-  private enrichColumns(): void {
-    if (!this.columns?.length) return;
-    this.columns = this.columns.map((col) => {
-      switch (col.key) {
+  private columnType(key: string): DataTableColumn<Card>['type'] {
+    switch (key) {
+      case 'account_id':
+      case 'import_origin_id':
+      case 'import_profile_id':
+        return 'category';
+      default:
+        return 'text';
+    }
+  }
+
+  private buildColumns(): DataTableColumn<Card>[] {
+    return this.formFields.map((field) => {
+      const col: DataTableColumn<Card> = {
+        field: field.key as Extract<keyof Card, string>,
+        header: field.label,
+        type: this.columnType(field.key),
+      };
+      switch (field.key) {
         case 'account_id':
-          return { ...col, formatter: (v: number) => this.accountMap[v]  || '—' };
+          col.formatter = (v: unknown) => this.accountMap[v as number] || '—';
+          break;
         case 'import_origin_id':
-          return { ...col, formatter: (v: number) => this.originMap[v]   || '—' };
+          col.formatter = (v: unknown) => this.originMap[v as number] || '—';
+          break;
         case 'import_profile_id':
-          return { ...col, formatter: (v: number) => this.profileMap[v]  || '—' };
-        default:
-          return col;
+          col.formatter = (v: unknown) => this.profileMap[v as number] || '—';
+          break;
       }
+      return col;
     });
   }
 
@@ -156,18 +174,15 @@ export class CardsComponent implements OnInit {
   updateCard(card: Card): void {
     this.cardService.updateCard(card.id!, card).subscribe({
       next: (response: ApiResponse<Card>) => {
-        this.isLoading = false;
+        this.isLoading.set(false);
         this.toastService.showToast(response, environment.toastType.Success, {});
         const updated = response.response;
-        const idx = this.cards.findIndex((c) => c.id === updated.id);
-        if (idx !== -1) {
-          this.cards[idx] = updated;
-          this.cards = [...this.cards];
-        }
-        this.cdr.detectChanges();
+        this.cards.update(arr =>
+          arr.map((c) => c.id === updated.id ? updated : c)
+        );
       },
       error: (error: any) => {
-        this.isLoading = false;
+        this.isLoading.set(false);
         this.toastService.showError(error);
       },
     });
@@ -176,19 +191,14 @@ export class CardsComponent implements OnInit {
   createCard(card: Card): void {
     this.cardService.createCard(card).subscribe({
       next: (response: ApiResponse<Card>) => {
-        this.isLoading = false;
+        this.isLoading.set(false);
         this.toastService.showToast(response, environment.toastType.Success, {});
-        this.cards = [...this.cards, response.response];
-        this.cdr.detectChanges();
+        this.cards.update(arr => [...arr, response.response]);
       },
       error: (error: any) => {
-        this.isLoading = false;
+        this.isLoading.set(false);
         this.toastService.showError(error);
       },
     });
-  }
-
-  applyFilter(event: Event) {
-    this.filterValue = (event.target as HTMLInputElement).value.trim().toLowerCase();
   }
 }

@@ -23,6 +23,10 @@ Las composiciones anidadas no se materializan: cada componente sigue siendo un i
 
 El catálogo permite editar instrumentos sin categoría. El borrado es lógico y solo se permite para instrumentos sin posiciones ni composiciones vinculadas (no borradas), para conservar el histórico y evitar que desaparezcan componentes de una cartera.
 
+En el formulario del catálogo, el mercado y las divisas se eligen de las listas disponibles; los códigos antiguos ya guardados se conservan al editar. El mercado y la divisa de cotización son opcionales.
+
+En **Inversiones**, añade uno por uno los instrumentos existentes del catálogo que quieras asignar a la misma posición. `POST /api/investments/{investment_id}/instruments` guarda la asignación y la devuelve (`201`) sin registrar ninguna compra. `GET` en la misma ruta lista las asignaciones; las unidades y el precio se registran mediante movimientos.
+
 Al registrar compras o ventas, rellena dos de estos campos: unidades, precio unitario e importe. El formulario calcula el tercero; el importe suma las comisiones en compras y las resta en ventas. Si el extracto indica un total distinto al calculado, puedes introducirlo manualmente. Las valoraciones (`hold`) no se calculan como compras.
 
 Para una cartera gestionada, usa **Aportación** (`deposit`) con la fecha y el importe ingresado, sin unidades ni precio. Guarda el saldo del banco por separado con **Mantener** (`hold`), poniendo el saldo en **Valor actual**. Si ya hay un saldo guardado del mismo día, corrígelo en lugar de duplicarlo. Para carteras que se siguen solo por saldo bancario (sin libro por ISIN), se puede registrar una única aportación por el capital histórico aportado en la fecha del saldo de partida, sin volver a registrar esas aportaciones por separado. En ese caso el panel calcula la ganancia y el porcentaje simple de la cartera, no una rentabilidad ponderada por fechas. Si el último saldo es anterior a un movimiento de dinero, el panel no los compara hasta registrar un saldo actualizado.

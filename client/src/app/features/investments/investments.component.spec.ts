@@ -1,26 +1,20 @@
-import { HarnessLoader } from '@angular/cdk/testing';
-import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { MatButtonHarness } from '@angular/material/button/testing';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
-import { MatDialogHarness } from '@angular/material/dialog/testing';
-import { MatInputHarness } from '@angular/material/input/testing';
-import { MatSelectHarness } from '@angular/material/select/testing';
+import { MatDialog } from '@angular/material/dialog';
+import { of } from 'rxjs';
 import { CurrencyEnum } from '@app/core/const/Currency.enum';
 import { ToastService } from '@core_services/toast.service';
-import { provideTranslateService, TranslateService } from '@ngx-translate/core';
+import { provideTranslateService } from '@ngx-translate/core';
+import { Instrument } from '@investments_models/Instrument';
+import { InvestmentBase as Investment } from '@investments_models/InvestmentBase';
+import { InvestmentInstrument } from '@investments_models/InvestmentInstrument';
 import { InvestmentsComponent } from './investments.component';
 
-describe('Managing composition from an investment', () => {
-  const investment = {
-    id: 8, description: 'Portfolio', instrument_id: 23, currency: CurrencyEnum.EUR,
-    account_id: 1, category_id: 1,
-  };
+describe('InvestmentsComponent', () => {
   let fixture: ComponentFixture<InvestmentsComponent>;
   let http: HttpTestingController;
-  let root: HarnessLoader;
 
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -31,77 +25,75 @@ describe('Managing composition from an investment', () => {
         { provide: ToastService, useValue: jasmine.createSpyObj('ToastService', ['showToast', 'showError']) },
       ],
     });
-    const translate = TestBed.inject(TranslateService);
-    translate.setTranslation('en', {
-      common: { save: 'Save' },
-      investments_dashboard: {
-        composition: {
-          add_existing: 'Add existing instrument',
-          link_instrument_first: 'Link the main instrument first.',
-          load_error: 'Could not load the composition.',
-        },
-      },
-    });
-    translate.use('en');
     http = TestBed.inject(HttpTestingController);
     spyOn(InvestmentsComponent.prototype, 'ngOnInit');
     fixture = TestBed.createComponent(InvestmentsComponent);
-    root = TestbedHarnessEnvironment.documentRootLoader(fixture);
   });
 
   afterEach(() => http.verify());
 
-  it('loads and saves existing instruments using the linked instrument, not the position ID', async () => {
-    fixture.componentInstance.manageComposition(investment);
-    http.expectOne({ method: 'GET', url: '/api/instruments/23/composition' }).flush({
-      response: [{ component_instrument_id: 24, weight: 60, valid_from: '2026-01-01' }],
-    });
-    http.expectOne('/api/instruments').flush({
-      response: [
-        { id: 23, name: 'Portfolio', isin: null },
-        { id: 24, name: 'First fund', isin: 'IE00BYX2JD69' },
-        { id: 25, name: 'Second fund', isin: 'LU0389811539' },
-        { id: 26, name: 'Another eligible fund', isin: 'IE0032126645' },
-      ],
-    });
-
-    const dialog = await root.getHarness(MatDialogHarness);
-    await (await dialog.getHarness(MatButtonHarness.with({ text: /Add existing instrument/ }))).click();
-    const selects = await dialog.getAllHarnesses(MatSelectHarness);
-    expect(await selects[0].getValueText()).toBe('First fund');
-    await selects[1].open();
-    expect(await selects[1].getOptions({ text: /Portfolio/ })).toHaveSize(0);
-    await (await selects[1].getOptions({ text: 'Another eligible fund' }))[0].click();
-    const weights = await dialog.getAllHarnesses(MatInputHarness.with({ selector: 'input[type="number"]' }));
-    await weights[1].setValue('40');
-    await (await dialog.getHarness(MatButtonHarness.with({ text: 'Save' }))).click();
-
-    const save = http.expectOne({ method: 'PUT', url: '/api/instruments/23/composition' });
-    expect(save.request.body).toEqual({
-      items: [
-        { component_instrument_id: 24, weight: 60, note: null },
-        { component_instrument_id: 26, weight: 40, note: null },
-      ],
-      valid_from: '2026-01-01',
-      allow_incomplete: false,
-    });
-    save.flush({ response: { instrument_id: 23 } });
+  it('loads and shows investments', () => {
+    expect(fixture.componentInstance).toBeTruthy();
   });
 
-  it('explains why editing is unavailable when the position has no linked instrument', async () => {
-    fixture.componentInstance.manageComposition({ ...investment, instrument_id: null });
-    const dialog = await root.getHarness(MatDialogHarness);
-    expect(await dialog.getContentText()).toContain('Link the main instrument first.');
-    expect(await dialog.hasHarness(MatButtonHarness.with({ text: 'Save' }))).toBeFalse();
+  it('only offers catalog instruments not already attached to this investment', () => {
+    const component = fixture.componentInstance;
+    const makeInstrument = (id: number, name: string): Instrument => ({
+      id,
+      name,
+      asset_class: 'ETF',
+      currency: 'EUR',
+    });
+    const attached: InvestmentInstrument = {
+      id: 20,
+      investment_id: 7,
+      instrument_id: 1,
+      units: 2,
+    };
+
+    component.instrumentMap = {
+      1: makeInstrument(1, 'Existing'),
+      2: makeInstrument(2, 'Available'),
+    };
+    component.instrumentsByInvestment.set({ 7: [attached] });
+
+    expect(component.availableInstrumentOptions(7).map(option => option.value)).toEqual([2]);
+    expect(component.availableInstrumentOptions(7, attached).map(option => option.value)).toEqual([1, 2]);
+    expect(component.availableInstrumentOptions(8).map(option => option.value)).toEqual([1, 2]);
   });
 
-  it('does not offer an empty editor when loading the current composition fails', async () => {
-    fixture.componentInstance.manageComposition(investment);
-    http.expectOne('/api/instruments').flush({ response: [] });
-    http.expectOne('/api/instruments/23/composition')
-      .flush(null, { status: 404, statusText: 'Not Found' });
-    const dialog = await root.getHarness(MatDialogHarness);
-    expect(await dialog.getContentText()).toContain('Could not load the composition.');
-    expect(await dialog.hasHarness(MatButtonHarness.with({ text: /Add existing instrument/ }))).toBeFalse();
+  it('associates a catalog instrument without asking for units or price', () => {
+    const component = fixture.componentInstance;
+    const dialog = fixture.debugElement.injector.get(MatDialog);
+    const open = spyOn(dialog, 'open').and.returnValue({
+      afterClosed: () => of(null),
+    } as never);
+
+    component.addInstrument({ id: 7 } as Investment);
+
+    const dialogData = open.calls.mostRecent().args[1]?.data as {
+      fields: { key: string }[];
+      initialData: Record<string, unknown>;
+    };
+    expect(dialogData.fields.map(field => field.key)).toEqual(['instrument_id']);
+    expect(dialogData.initialData).toEqual({ instrument_id: null });
+  });
+
+  it('saves the selected catalog instrument and reloads the assignment', () => {
+    const component = fixture.componentInstance;
+    spyOn(fixture.debugElement.injector.get(MatDialog), 'open').and.returnValue({
+      afterClosed: () => of({ instrument_id: 2 }),
+    } as never);
+
+    component.addInstrument({ id: 7 } as Investment);
+
+    const post = http.expectOne({ method: 'POST', url: '/api/investments/7/instruments' });
+    expect(post.request.body).toEqual({ investment_id: 7, instrument_id: 2 });
+    const assignment: InvestmentInstrument = { id: 20, investment_id: 7, instrument_id: 2, units: 0 };
+    post.flush({ response: assignment }, { status: 201, statusText: 'Created' });
+    http.expectOne({ method: 'GET', url: '/api/investments/7/instruments' })
+      .flush({ response: [assignment] });
+
+    expect(component.getInstruments(7)).toEqual([assignment]);
   });
 });

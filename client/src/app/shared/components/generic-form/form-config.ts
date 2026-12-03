@@ -1,4 +1,4 @@
-import { ValidatorFn } from '@angular/forms';
+import { FormGroup, ValidatorFn } from '@angular/forms';
 
 export type FormFieldType = 'text' | 'number' | 'email' | 'password' | 'checkbox' | 'select' | 'date';
 
@@ -7,6 +7,7 @@ export interface FormFieldConfig {
   label: string;
   type: 'text' | 'number' | 'email' | 'select' | 'checkbox'| 'date';
   required?: boolean;
+  requiredWhen?: (form: FormGroup) => boolean;
   validators?: ValidatorFn[];
   options?: { value: any; label: string }[]; // For select fields
   onChange?: (value: any, form?: any) => void;

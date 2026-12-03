@@ -1,11 +1,12 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, signal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { forkJoin } from 'rxjs';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
 import { HouseholdMemberBase as HouseHoldMember } from '@households_models/HouseholdMemberBase';
 import { UserBase as User } from '@users_models/UserBase';
 import { HouseholdBase as Household } from '@households_models/HouseholdBase';
-import { GenericTableComponent, TableColumn } from '@shared/generic-table/generic-table.component';
+import { DataTableComponent } from '@shared/data-table/data-table.component';
+import { DataTableColumn, DataTableFilterOption } from '@shared/data-table/data-table.types';
 import { ApiResponse } from '@app/models/core/APIResponse';
 import { FormFactoryService } from '@app/core/factories/form-factory.service';
 import { FormFieldConfig } from '@shared/generic-form/form-config';
@@ -18,24 +19,23 @@ import { MetaService } from '@core_services/meta.service';
 
 @Component({
   selector: 'app-householdmembers',
-  imports: [GenericTableComponent],
+  imports: [DataTableComponent],
   templateUrl: './household-members.component.html',
   styleUrl: './household-members.component.css',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class HouseholdmembersComponent implements OnInit {
-  houseHoldsMembers: HouseHoldMember[] = [];
-  filterValue = '';
-  isLoading = false;
-  errorMessage = '';
+  readonly houseHoldsMembers = signal<HouseHoldMember[]>([]);
+  readonly isLoading = signal(false);
+  readonly errorMessage = signal('');
   formFields: FormFieldConfig[] = [];
   isFormValid = false;
-  columns: TableColumn<HouseHoldMember>[] = [];
+  readonly columns = signal<DataTableColumn<HouseHoldMember>[]>([]);
   householdsMap: Record<number, string> = {};
   usersMap: Record<number, string> = {};
 
   constructor(
     private householdmemberService: HouseholdMemberService,
-    private cdr: ChangeDetectorRef,
     private dialog: MatDialog,
     private toastService: ToastService,
     private formFactory: FormFactoryService,
@@ -49,7 +49,7 @@ export class HouseholdmembersComponent implements OnInit {
   }
 
   private loadInitialData(): void {
-    this.isLoading = true;
+    this.isLoading.set(true);
     forkJoin({
       members: this.householdmemberService.getAll(),
       meta: this.metaService.getMeta('household-member'),
@@ -57,7 +57,7 @@ export class HouseholdmembersComponent implements OnInit {
       users: this.userService.getUsers(),
     }).subscribe({
       next: ({ members, meta, households, users }) => {
-        this.houseHoldsMembers = members.response;
+        this.houseHoldsMembers.set(members.response);
 
         this.householdsMap = Object.fromEntries(
           households.response.map((h: Household) => [h.id, h.name])
@@ -72,19 +72,50 @@ export class HouseholdmembersComponent implements OnInit {
         };
 
         this.formFields = this.formFactory.enrichMetadataFields(meta.fields, relationOptions);
-        const baseCols = this.formFactory.getTableColumnsFromMetadata<HouseHoldMember>(this.formFields);
-        this.columns = baseCols.map((col) => {
-          if (col.key === 'user_id') return { ...col, formatter: (v: number) => this.usersMap[v] ?? String(v) };
-          if (col.key === 'household_id') return { ...col, formatter: (v: number) => this.householdsMap[v] ?? String(v) };
-          return col;
-        });
-        this.isLoading = false;
+        this.columns.set(this.buildColumns(this.formFields));
+        this.isLoading.set(false);
       },
       error: () => {
-        this.errorMessage = 'crud.load_household_members';
-        this.isLoading = false;
+        this.errorMessage.set('crud.load_household_members');
+        this.isLoading.set(false);
       },
     });
+  }
+
+  private buildColumns(fields: FormFieldConfig[]): DataTableColumn<HouseHoldMember>[] {
+    return fields.map(field => {
+      const col = this.mapToDataTableColumn(field);
+      if (col.field === 'user_id') {
+        col.formatter = (v: unknown) => this.usersMap[v as number] ?? String(v);
+        col.filterOptions = Object.entries(this.usersMap).map(([id, label]) => ({
+          value: Number(id),
+          label,
+        }));
+      }
+      if (col.field === 'household_id') {
+        col.formatter = (v: unknown) => this.householdsMap[v as number] ?? String(v);
+        col.filterOptions = Object.entries(this.householdsMap).map(([id, label]) => ({
+          value: Number(id),
+          label,
+        }));
+      }
+      return col;
+    });
+  }
+
+  private mapToDataTableColumn(field: FormFieldConfig): DataTableColumn<any> {
+    let type: DataTableColumn<any>['type'] = 'text';
+    if (field.type === 'date') type = 'date';
+    else if (field.type === 'checkbox') type = 'category';
+    else if (field.type === 'number') type = 'text';
+    else if (field.type === 'select') type = 'category';
+
+    return {
+      field: field.key,
+      header: field.label,
+      type,
+      sortable: true,
+    };
   }
 
   editHouseHoldMember(householdmember: HouseHoldMember) {
@@ -115,13 +146,16 @@ export class HouseholdmembersComponent implements OnInit {
     this.householdmemberService.update(householdMember.id!, householdMember).subscribe({
       next: (response: ApiResponse<HouseHoldMember>) => {
         const updated = response.response;
-        const index = this.houseHoldsMembers.findIndex((h) => h.id === updated.id);
-        if (index !== -1) {
-          this.houseHoldsMembers[index] = updated;
-          this.houseHoldsMembers = [...this.houseHoldsMembers];
-        }
+        this.houseHoldsMembers.update(rows => {
+          const index = rows.findIndex((h) => h.id === updated.id);
+          if (index !== -1) {
+            const next = [...rows];
+            next[index] = updated;
+            return next;
+          }
+          return rows;
+        });
         this.toastService.showToast(response, environment.toastType.Success, {});
-        this.cdr.detectChanges();
       },
       error: (err) => {
         this.toastService.showError(err);
@@ -132,10 +166,8 @@ export class HouseholdmembersComponent implements OnInit {
   createHouseHoldMember(householdMember: HouseHoldMember): void {
     this.householdmemberService.create(householdMember).subscribe({
       next: (response: ApiResponse<HouseHoldMember>) => {
-        this.houseHoldsMembers.push(response.response);
-        this.houseHoldsMembers = [...this.houseHoldsMembers];
+        this.houseHoldsMembers.update(rows => [...rows, response.response]);
         this.toastService.showToast(response, environment.toastType.Success, {});
-        this.cdr.detectChanges();
       },
       error: (err) => {
         this.toastService.showError(err);

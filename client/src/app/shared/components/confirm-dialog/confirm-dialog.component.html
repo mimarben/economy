@@ -1,0 +1,19 @@
+<h2 mat-dialog-title>{{ data.title | translate }}</h2>
+
+<mat-dialog-content>
+  <p class="confirm-message">{{ data.message | translate }}</p>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button type="button" cdkFocusInitial [mat-dialog-close]="false">
+    {{ cancelLabel | translate }}
+  </button>
+  <button
+    mat-flat-button
+    type="button"
+    [color]="data.destructive ? 'warn' : 'primary'"
+    [mat-dialog-close]="true"
+  >
+    {{ confirmLabel | translate }}
+  </button>
+</mat-dialog-actions>

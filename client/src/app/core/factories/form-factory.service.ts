@@ -155,26 +155,9 @@ private getFormatter(
     }));
   }
   getCurrencyOptions(){
-    const currencies: CurrencyEnum[] = [
-      CurrencyEnum.EUR,
-      CurrencyEnum.USD,
-      CurrencyEnum.JPY,
-      CurrencyEnum.BTC,
-      CurrencyEnum.ETH,
-      CurrencyEnum.USDC,
-      CurrencyEnum.DOGE,
-      CurrencyEnum.LTC,
-      CurrencyEnum.XRP,
-      CurrencyEnum.XLM,
-      CurrencyEnum.ADA,
-      CurrencyEnum.DOT,
-      CurrencyEnum.SOL,
-      CurrencyEnum.SHIB,
-      CurrencyEnum.TRX
-    ];
-    return currencies.map(currencies => ({
-      value: currencies,
-      label: currencies,
+    return Object.values(CurrencyEnum).map(currency => ({
+      value: currency,
+      label: currency,
     }));
   }
 

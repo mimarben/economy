@@ -104,8 +104,7 @@
             ],
             "styles": [
               "@ngxpert/hot-toast/styles.css",
-              "src/styles.scss",
-              "src/styles.css"
+              "src/styles.scss"
             ],
             "scripts": []
           }

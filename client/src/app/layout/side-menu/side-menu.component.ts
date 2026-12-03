@@ -1,4 +1,5 @@
 import { Component, EventEmitter, Input, Output} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
@@ -70,8 +71,7 @@ const SECTIONS: MenuSection[] = [
       { label: 'investments_categories.title', route: '/investments_categories' },
       { label: 'investments_log.title',      route: '/investments_log' },
       { label: 'investments_dashboard.title', route: '/investments_dashboard' },
-      { label: 'instruments.title',           route: '/instruments' },
-      { label: 'investment_compositions.title', route: '/investment_compositions' }
+      { label: 'instruments.title',           route: '/instruments' }
     ]
   },
   {
@@ -137,11 +137,19 @@ export class SideMenuComponent {
   expandedSections: Record<string, boolean> = {};
 
   readonly topLinks    = TOP_LINKS;
-  readonly sections: MenuSection[];
+  sections: MenuSection[];
   readonly bottomLinks = BOTTOM_LINKS;
 
   constructor(auth: AuthService) {
-    this.sections = auth.isAdmin() ? [...ADMIN_SECTIONS, ...SECTIONS] : SECTIONS;
+    this.sections = this.buildSections(auth.isAdmin());
+    // "View as user" changes the effective role without reloading the layout.
+    auth.viewAsUser$
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.sections = this.buildSections(auth.isAdmin()));
+  }
+
+  private buildSections(isAdmin: boolean): MenuSection[] {
+    return isAdmin ? [...ADMIN_SECTIONS, ...SECTIONS] : SECTIONS;
   }
 
  /* toggleSection(title: string) {

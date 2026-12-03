@@ -1,8 +1,9 @@
 import { TranslateService } from '@ngx-translate/core';
-import { inject, Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { inject, Component, OnInit, ChangeDetectionStrategy, signal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { ImportOriginBase as ImportOrigin } from '@app/models/import/import-originBase';
-import { GenericTableComponent, TableColumn } from '@shared/generic-table/generic-table.component';
+import { DataTableComponent } from '@shared/data-table/data-table.component';
+import { DataTableColumn } from '@shared/data-table/data-table.types';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
 import { FormFactoryService } from '@app/core/factories/form-factory.service';
 import {
@@ -18,30 +19,29 @@ import { forkJoin } from 'rxjs';
 
 @Component({
   selector: 'app-import-origins',
-  imports: [GenericTableComponent],
+  imports: [DataTableComponent],
   templateUrl: './import-origins.component.html',
   styleUrls: ['./import-origins.component.scss'],
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ImportOriginsComponent implements OnInit {
   private readonly translate = inject(TranslateService);
 
-  origins: ImportOrigin[] = [];
-  filterValue = '';
-  isLoading = false;
-  errorMessage = '';
+  readonly origins = signal<ImportOrigin[]>([]);
+  readonly isLoading = signal(false);
+  readonly errorMessage = signal('');
   formFields: FormFieldConfig[] = [];
   isFormValid = false;
 
-  columns: TableColumn<ImportOrigin>[] = [
-    { key: 'id', label: 'labels.id', sortable: true },
-    { key: 'code', label: 'labels.code', sortable: true },
-    { key: 'name', label: 'labels.name', sortable: true },
-    { key: 'active', label: 'labels.active', sortable: true, formatter: (v) => (v ? 'labels.yes' : 'labels.no') },
-  ];
+  readonly columns = signal<DataTableColumn<ImportOrigin>[]>([
+    { field: 'id', header: 'labels.id', type: 'text', sortable: true },
+    { field: 'code', header: 'labels.code', type: 'text', sortable: true },
+    { field: 'name', header: 'labels.name', type: 'text', sortable: true },
+    { field: 'active', header: 'labels.active', type: 'category', sortable: true, formatter: (v) => (v ? 'labels.yes' : 'labels.no') },
+  ]);
 
   constructor(
     private importOriginsService: ImportOriginsService,
-    private cdr: ChangeDetectorRef,
     private dialog: MatDialog,
     private toastService: ToastService,
     private formFactory: FormFactoryService,
@@ -53,24 +53,22 @@ export class ImportOriginsComponent implements OnInit {
   }
 
   loadInitialData() {
-    this.isLoading = true;
+    this.isLoading.set(true);
     forkJoin({
       origins: this.importOriginsService.getOrigins(),
       meta: this.metaService.getMeta('import-origin'),
     }).subscribe({
       next: ({ origins, meta }) => {
-        this.origins = origins.response;
+        this.origins.set(origins.response);
         this.formFields = meta.fields;
 
-        this.columns = this.formFactory.getTableColumnsFromMetadata<ImportOrigin>(
-          this.formFields,
-        );
+        this.columns.set(this.buildColumns(this.formFields));
 
-        this.isLoading = false;
+        this.isLoading.set(false);
       },
       error: (err: any) => {
-        this.errorMessage = 'crud.load_data';
-        this.isLoading = false;
+        this.errorMessage.set('crud.load_data');
+        this.isLoading.set(false);
       },
     });
   }
@@ -144,5 +142,22 @@ export class ImportOriginsComponent implements OnInit {
         }
       });
     }
+  }
+
+  private buildColumns(fields: FormFieldConfig[]): DataTableColumn<ImportOrigin>[] {
+    return fields.map(field => ({
+      field: field.key,
+      header: field.label,
+      type: this.columnType(field),
+      sortable: true,
+    }));
+  }
+
+  private columnType(field: FormFieldConfig): DataTableColumn<ImportOrigin>['type'] {
+    if (field.type === 'date') return 'date';
+    if (field.type === 'checkbox') return 'category';
+    if (field.type === 'number') return 'text';
+    if (field.type === 'select' && field.options?.length) return 'category';
+    return 'text';
   }
 }

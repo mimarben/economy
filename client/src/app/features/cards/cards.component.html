@@ -1,16 +1,17 @@
-<app-generic-table
-  [data]="cards"
-  [columns]="columns"
-  [isLoading]="isLoading"
-  [errorMessage]="errorMessage"
+<app-data-table
+  [data]="cards()"
+  [columns]="columns()"
+  [loading]="isLoading()"
+  [errorMessage]="errorMessage()"
   title="crud.cards_title"
   subtitle="crud.cards_hint"
-  addButtonLabel="dialogs.new_card"
-  noDataMessage="crud.no_cards"
-  [showDeleteAction]="false"
-  [showRefreshAction]="true"
+  [addLabel]="'dialogs.new_card'"
+  [emptyMessage]="'crud.no_cards'"
+  [showDelete]="false"
+  [showRefresh]="true"
+  [showAdd]="true"
   (add)="addCard()"
   (edit)="editCard($event)"
   (refresh)="loadInitialData()"
 >
-</app-generic-table>
+</app-data-table>

@@ -19,11 +19,7 @@ import { finalize, switchMap } from 'rxjs';
 import { Position, PositionList, PositionStatus } from '@investments_models/Position';
 import { MarketQuoteService } from '@investments_services/market-quote.service';
 import { PositionService } from '@investments_services/position.service';
-import {
-  COMPOSITION_EDITOR_DIALOG_CONFIG,
-  InvestmentCompositionEditorComponent,
-  InvestmentCompositionEditorData,
-} from '../investment-composition-editor/investment-composition-editor.component';
+import { InvestmentInstrumentService } from '@investments_services/investment-instrument.service';
 import { PurchaseHistoryDialogComponent } from './purchase-history-dialog.component';
 
 registerLocaleData(localeEs);
@@ -44,6 +40,7 @@ export class InvestmentsDashboardComponent implements OnInit {
   private readonly market = inject(MarketQuoteService);
   private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly instrumentLegService = inject(InvestmentInstrumentService);
   readonly translate = inject(TranslateService);
 
   readonly columns = ['expand', 'name', 'category_name', 'units', 'avg_price', 'last_price', 'value', 'net_contributed', 'unrealized_pl', 'status', 'actions'];
@@ -165,16 +162,8 @@ export class InvestmentsDashboardComponent implements OnInit {
       ? a.name.localeCompare(b.name) : b.weight - a.weight);
   }
 
-  editComposition(row: Position): void {
-    const dialogRef = this.dialog.open<InvestmentCompositionEditorComponent, InvestmentCompositionEditorData, boolean>(
-      InvestmentCompositionEditorComponent, {
-        data: { instrumentId: row.instrument_id ?? null, investmentName: row.name },
-        ...COMPOSITION_EDITOR_DIALOG_CONFIG,
-      },
-    );
-    dialogRef.afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(changed => {
-      if (changed) this.load();
-    });
+  editComposition(_row: Position): void {
+    // Instruments are now managed from the investments table (expand row)
   }
 
   openPurchases(row: Position): void {

@@ -1,13 +1,14 @@
-<app-generic-table
-  tableClass="users-table"
-  [filter]="filterValue"
-  [data]="users"
-  [columns]="columns"
-  [isLoading]="isLoading"
-  [errorMessage]="errorMessage"
-  addButtonLabel="users.add"
-  noDataMessage="users.no_data"
-  [showRefreshAction]="false"
+<app-data-table
+  [tableClass]="'users-table'"
+  [data]="users()"
+  [columns]="columns()"
+  [loading]="isLoading()"
+  [errorMessage]="errorMessage()"
+  [addLabel]="'users.add'"
+  [emptyMessage]="'users.no_data'"
+  [showAdd]="true"
+  [showEdit]="true"
+  [showDelete]="false"
   (edit)="editUser($event)"
   (add)="addUser()"
-></app-generic-table>
+></app-data-table>

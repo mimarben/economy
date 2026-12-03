@@ -1,6 +1,7 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, signal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
-import { GenericTableComponent, TableColumn } from '@shared/generic-table/generic-table.component';
+import { DataTableComponent } from '@shared/data-table/data-table.component';
+import { DataTableColumn } from '@shared/data-table/data-table.types';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
 import { ToastService } from '@core_services/toast.service';
 import { environment } from '@env/environment';
@@ -12,31 +13,30 @@ import { IncomeCategoryBase as IncomeCategory } from '@incomes_models/IncomeCate
 import { IncomeCategoryService } from '@incomes_services/income-category.service';
 @Component({
   selector: 'app-incomes-categories',
-  imports: [GenericTableComponent],
+  imports: [DataTableComponent],
   templateUrl: './incomes-categories.component.html',
   styleUrl: './incomes-categories.component.css',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class IncomesCategoriesComponent implements OnInit {
-  incomesCategories: IncomeCategory[] = [];
-  filterValue = '';
-  isLoading = false;
-  errorMessage = '';
+  readonly incomesCategories = signal<IncomeCategory[]>([]);
+  readonly isLoading = signal(false);
+  readonly errorMessage = signal('');
   formFields: FormFieldConfig[] = [];
-  columns: TableColumn<any>[] = [];
+  readonly columns = signal<DataTableColumn<any>[]>([]);
   isFormValid = false;
   incomesCategoriesMap: Record<number, string> = [];
   ngOnInit(): void {
     this.metaService.getMeta('income-category').subscribe(meta => {
       this.formFields = meta.fields;
-      this.columns = [
-        { key: 'id', label: 'labels.id', sortable: true },
-        ...this.formFactory.getTableColumnsFromMetadata(meta.fields)
-      ];
+      this.columns.set([
+        { field: 'id', header: 'labels.id', type: 'text', sortable: true },
+        ...this.buildColumns(meta.fields)
+      ]);
       this.loadIncomesCategories();
     });
   }
   constructor(
-    private cdr: ChangeDetectorRef,
     private dialog: MatDialog,
     private toastService: ToastService,
     private formFactory: FormFactoryService,
@@ -44,16 +44,35 @@ export class IncomesCategoriesComponent implements OnInit {
     private incomeCategoryService: IncomeCategoryService
   ) {}
 
+  private buildColumns(fields: FormFieldConfig[]): DataTableColumn<any>[] {
+    return fields.map(field => this.mapToDataTableColumn(field));
+  }
+
+  private mapToDataTableColumn(field: FormFieldConfig): DataTableColumn<any> {
+    let type: DataTableColumn<any>['type'] = 'text';
+    if (field.type === 'date') type = 'date';
+    else if (field.type === 'checkbox') type = 'category';
+    else if (field.type === 'number') type = 'text';
+    else if (field.type === 'select') type = 'category';
+
+    return {
+      field: field.key,
+      header: field.label,
+      type,
+      sortable: true,
+    };
+  }
+
   loadIncomesCategories() {
-    this.isLoading = true;
+    this.isLoading.set(true);
     this.incomeCategoryService.getAll().subscribe({
       next: (data: ApiResponse<IncomeCategory[]>) => {
-        this.incomesCategories = data.response;
-        this.isLoading = false;
+        this.incomesCategories.set(data.response);
+        this.isLoading.set(false);
       },
       error: (err) => {
-        this.errorMessage = 'crud.load_accounts';
-        this.isLoading = false;
+        this.errorMessage.set('crud.load_accounts');
+        this.isLoading.set(false);
       },
     });
   }
@@ -83,23 +102,26 @@ export class IncomesCategoriesComponent implements OnInit {
     update(incomecategory: IncomeCategory): void {
       this.incomeCategoryService.update(incomecategory.id!, incomecategory).subscribe({
         next: (response: ApiResponse<IncomeCategory>) => {
-          this.isLoading = false;
+          this.isLoading.set(false);
           this.toastService.showToast(
             response,
             environment.toastType.Success,
             {}
           );
           const updateIncomeCategory = response.response;
-          const index = this.incomesCategories.findIndex((r) => r.id === updateIncomeCategory.id);
-          if (index !== -1) {
-            this.incomesCategories[index] = updateIncomeCategory;
-            this.incomesCategories = [...this.incomesCategories]; // Reassign to trigger change detection
-          }
-          this.cdr.detectChanges();
+          this.incomesCategories.update(rows => {
+            const index = rows.findIndex((r) => r.id === updateIncomeCategory.id);
+            if (index !== -1) {
+              const next = [...rows];
+              next[index] = updateIncomeCategory;
+              return next;
+            }
+            return rows;
+          });
         },
         error: (error) => {
           console.error('Error updating income categories:', error.error);
-          this.isLoading = false;
+          this.isLoading.set(false);
           this.toastService.showError(error);
         },
       });
@@ -108,31 +130,21 @@ export class IncomesCategoriesComponent implements OnInit {
     create(incomecategory: IncomeCategory): void {
       this.incomeCategoryService.create(incomecategory).subscribe({
         next: (response: ApiResponse<IncomeCategory>) => {
-          this.isLoading = false;
+          this.isLoading.set(false);
           this.toastService.showToast(
             response,
             environment.toastType.Success,
             {}
           );
           const newIncomeCategory = response.response;
-          this.incomesCategories.push(newIncomeCategory); // Add the new bank to the array
-          this.incomesCategories = [...this.incomesCategories]; // Reassign to trigger change detection
-          this.cdr.detectChanges();
+          this.incomesCategories.update(rows => [...rows, newIncomeCategory]);
         },
         error: (error) => {
           console.error('Error creating income category:', error.error);
-          this.isLoading = false;
-          this.errorMessage = 'crud.create_income_category';
+          this.isLoading.set(false);
+          this.errorMessage.set('crud.create_income_category');
           this.toastService.showError(error);
         },
       });
     }
-
-    applyFilter(event: Event) {
-      this.filterValue = (event.target as HTMLInputElement).value
-        .trim()
-        .toLowerCase();
-    }
-
-
 }

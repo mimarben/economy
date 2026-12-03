@@ -159,6 +159,20 @@
       text-overflow: ellipsis;
       max-width: 200px;
     }
+
+    .user-role {
+      align-self: flex-start;
+      margin-top: 4px;
+      padding: 1px 8px;
+      border-radius: 999px;
+      background: var(--color-accent-soft);
+      color: var(--color-accent-strong);
+      font-size: 0.6875rem;
+      font-weight: 600;
+      line-height: 1.4;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+    }
   }
 }
 

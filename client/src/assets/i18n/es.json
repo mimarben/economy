@@ -17,6 +17,8 @@
     "fullscreen": "Pantalla completa",
     "notifications": "Notificaciones",
     "no_notifications": "Sin notificaciones",
+    "view_as_user": "Ver como usuario",
+    "back_to_admin": "Volver a la vista de administrador",
     "logout": "Cerrar sesión"
   },
   "app": {
@@ -38,10 +40,31 @@
     "add": "Añadir",
     "refresh": "Actualizar",
     "sync_valuation": "Crear valoración automática sin sobrescribir históricos",
-    "duplicate": "Duplicar"
+    "duplicate": "Duplicar",
+    "expand": "Expandir",
+    "collapse": "Contraer"
   },
   "table": {
-    "no_data": "No hay registros."
+    "no_data": "No hay registros.",
+    "no_results": "Ningún registro coincide con los filtros.",
+    "caption": "Tabla de datos",
+    "region_label": "Tabla de datos desplazable",
+    "confirm_delete_title": "Eliminar registro",
+    "confirm_delete_message": "¿Seguro que quieres eliminar este registro? Esta acción no se puede deshacer.",
+    "filters": "Filtros",
+    "filters_hint": "Los filtros se combinan con el buscador.",
+    "clear_filters": "Limpiar filtros",
+    "clear_search": "Limpiar búsqueda",
+    "export_csv": "Exportar CSV",
+    "export_default": "datos",
+    "results": "{{filtered}} de {{total}} registros",
+    "records": "{{total}} registros",
+    "total": "Total",
+    "mixed_currency": "No se pueden sumar importes en distintas divisas.",
+    "from": "Desde",
+    "to": "Hasta",
+    "min": "Mín.",
+    "max": "Máx."
   },
   "charts": {
     "title": "Gráficos",
@@ -198,7 +221,7 @@
   "investments_log": {
     "title": "Registro de Inversiones",
     "contribution": "Aportación",
-    "trade_calculation_hint": "En compras y ventas, rellena dos datos (unidades, precio o importe) y se calculará el tercero, incluidas las comisiones. En una cartera gestionada, usa Aportación con el importe invertido, sin unidades ni precio. Registra el saldo del banco por separado con Mantener, en Valor actual."
+    "trade_calculation_hint": "En compras y ventas, rellena dos datos (unidades, precio o importe) y se calculará el tercero, incluidas las comisiones. Si la inversión tiene instrumentos asociados, vincula cada compra, venta o transferencia con su instrumento. En una cartera gestionada, usa Aportación con el importe invertido, sin unidades ni precio. Registra el saldo del banco por separado con Mantener, en Valor actual."
   },
   "instruments": {
     "title": "Instrumentos",
@@ -467,36 +490,55 @@
       "BACK_TO_LOGIN": "Volver al inicio de sesión",
       "NAME": {
         "LABEL": "Nombre",
-        "ERROR": { "REQUIRED": "El nombre es obligatorio", "MINLENGTH": "Mínimo 2 caracteres" }
+        "ERROR": {
+          "REQUIRED": "El nombre es obligatorio",
+          "MINLENGTH": "Mínimo 2 caracteres"
+        }
       },
       "SURNAME1": {
         "LABEL": "Primer apellido",
-        "ERROR": { "REQUIRED": "El primer apellido es obligatorio" }
+        "ERROR": {
+          "REQUIRED": "El primer apellido es obligatorio"
+        }
       },
       "SURNAME2": {
         "LABEL": "Segundo apellido (opcional)"
       },
       "DNI": {
         "LABEL": "DNI",
-        "ERROR": { "REQUIRED": "El DNI es obligatorio", "INVALID": "DNI inválido (8 dígitos + letra)" }
+        "ERROR": {
+          "REQUIRED": "El DNI es obligatorio",
+          "INVALID": "DNI inválido (8 dígitos + letra)"
+        }
       },
       "EMAIL": {
         "LABEL": "Correo electrónico",
         "PLACEHOLDER": "ejemplo@correo.com",
-        "ERROR": { "REQUIRED": "El correo es obligatorio", "INVALID": "Correo electrónico inválido" }
+        "ERROR": {
+          "REQUIRED": "El correo es obligatorio",
+          "INVALID": "Correo electrónico inválido"
+        }
       },
       "TELEPHONE": {
         "LABEL": "Teléfono (opcional)",
-        "ERROR": { "PATTERN": "Debe tener 9 dígitos" }
+        "ERROR": {
+          "PATTERN": "Debe tener 9 dígitos"
+        }
       },
       "PASSWORD": {
         "LABEL": "Contraseña",
         "TOGGLE": "Mostrar u ocultar contraseña",
-        "ERROR": { "REQUIRED": "La contraseña es obligatoria", "MINLENGTH": "Mínimo 8 caracteres", "WEAK": "Usa mayúsculas, minúsculas, un dígito y un símbolo" }
+        "ERROR": {
+          "REQUIRED": "La contraseña es obligatoria",
+          "MINLENGTH": "Mínimo 8 caracteres",
+          "WEAK": "Usa mayúsculas, minúsculas, un dígito y un símbolo"
+        }
       },
       "CONFIRM": {
         "LABEL": "Confirmar contraseña",
-        "ERROR": { "MISMATCH": "Las contraseñas no coinciden" }
+        "ERROR": {
+          "MISMATCH": "Las contraseñas no coinciden"
+        }
       }
     }
   },
@@ -545,7 +587,9 @@
     "create_instrument": "Crear un instrumento",
     "search_in_market": "Buscar en el mercado",
     "instrument_created": "Instrumento creado.",
-    "hint": { "instrument": "Vincula un instrumento para obtener cotizaciones." },
+    "hint": {
+      "instrument": "Vincula un instrumento para obtener cotizaciones."
+    },
     "field": {
       "name": "Nombre",
       "name_placeholder": "Nombre de la posición",
@@ -705,7 +749,9 @@
     "new_origin": "Nuevo origen de importación",
     "edit_origin": "Editar origen de importación",
     "new_rule": "Nueva regla",
-    "edit_rule": "Editar regla"
+    "edit_rule": "Editar regla",
+    "new_investment_instrument": "Nuevo instrumento en inversión",
+    "edit_investment_instrument": "Editar instrumento de inversión"
   },
   "crud": {
     "load_users": "No se pudieron cargar los usuarios.",
@@ -743,7 +789,7 @@
   "confirm": {
     "delete_rule": "¿Eliminar la regla «{{name}}»?",
     "delete_investment": "¿Eliminar la inversión «{{name}}»?",
-    "delete_instrument": "¿Eliminar el instrumento «{{name}}»?",
+    "delete_instrument": "¿Seguro que quieres eliminar este instrumento de la inversión?",
     "delete_investment_log": "¿Eliminar este movimiento de inversión?",
     "delete_profile": "¿Eliminar este perfil de importación?",
     "delete_origin": "¿Eliminar este origen de importación?"
@@ -782,6 +828,7 @@
     "instrument_type": "Tipo de instrumento",
     "invested_amount": "Importe invertido",
     "investment_id": "Inversión",
+    "investment_instrument_id": "Instrumento de la inversión",
     "is_active": "Activo",
     "is_personal": "Personal",
     "isin": "ISIN",
@@ -856,5 +903,19 @@
       "OTHER": "Otro",
       "STOCK": "Acción"
     }
+  },
+  "investments_instrument": {
+    "title": "Instrumentos de la inversión",
+    "add": "Añadir instrumento",
+    "catalog_instrument": "Instrumento del catálogo",
+    "log_note": "La asociación no registra unidades ni precio. Añade esos datos como movimientos en el Registro de Inversiones.",
+    "no_available_instruments": "No hay instrumentos disponibles. Crea uno primero en el catálogo de instrumentos.",
+    "units": "Unidades",
+    "price_per_unit": "Precio/ud",
+    "price": "Precio",
+    "total": "Total",
+    "pct": "%",
+    "none": "Esta inversión no tiene instrumentos. Añade uno con el botón superior.",
+    "edit_on_investments_page": "La composición se gestiona desde la tabla de inversiones (botón + al expandir)."
   }
 }

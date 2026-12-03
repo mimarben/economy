@@ -1,9 +1,9 @@
-<app-generic-table
-  [filter]="filterValue"
-  [data]="houseHolds"
-  [columns]="columns"
-  [isLoading]="isLoading"
-  [errorMessage]="errorMessage"
+<app-data-table
+  [data]="houseHolds()"
+  [columns]="columns()"
+  [loading]="isLoading()"
+  [errorMessage]="errorMessage()"
+  [showAdd]="true"
   (edit)="editHouseHold($event)"
   (add)="addHouseHold()"
-></app-generic-table>
+></app-data-table>

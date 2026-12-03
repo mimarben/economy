@@ -42,11 +42,13 @@ h2, h3 {
 }
 
 .table-scroll {
+  max-height: max(12rem, calc(100vh - 30rem));
   overflow: auto;
 }
 
 .mat-mdc-table {
   min-width: 64rem;
+  overflow: visible;
 }
 
 .mat-mdc-cell, .mat-mdc-header-cell {

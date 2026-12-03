@@ -65,3 +65,24 @@ class CardTypeEnum(str, enum.Enum):
     CREDIT = "credit"
     DEBIT = "debit"
     REVOLVING = "revolving"
+
+
+class MarketEnum(str, enum.Enum):
+    """MIC codes for the most common exchanges / trading venues."""
+    XETR = "XETR"   # Xetra (Frankfurt)
+    XNAS = "XNAS"   # Nasdaq
+    XLON = "XLON"   # London Stock Exchange
+    XPAR = "XPAR"   # Euronext Paris
+    XMAD = "XMAD"   # Bolsa de Madrid
+    XAMS = "XAMS"   # Euronext Amsterdam
+    XMIL = "XMIL"   # Borsa Italiana (Milan)
+    XTOK = "XTOK"   # Tokyo Stock Exchange
+    XKRX = "XKRX"   # Korea Exchange
+    XSHG = "XSHG"   # Shanghai Stock Exchange
+    XHKG = "XHKG"   # Hong Kong Stock Exchange
+    XASX = "XASX"   # Australian Securities Exchange
+    XSIX = "XSIX"   # SIX Swiss Exchange (Zurich)
+    XTSX = "XTSX"   # Toronto Stock Exchange
+    XNYS = "XNYS"   # New York Stock Exchange (NYSE)
+    XNAV = "XNAV"   # Nasdaq Nordic (Copenhagen/Stockholm/Helsinki)
+    OTHER = "OTHER"  # Otros / desconocido

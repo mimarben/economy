@@ -1,9 +1,10 @@
-<app-generic-table
-  [filter]="filterValue"
-  [data]="banks"
-  [columns]="columns"
-  [isLoading]="isLoading"
-  [errorMessage]="errorMessage"
+<app-data-table
+  [data]="banks()"
+  [columns]="columns()"
+  [loading]="isLoading()"
+  [errorMessage]="errorMessage()"
+  [showAdd]="true"
+  [showExport]="true"
   (edit)="editBank($event)"
   (add)="addBank()"
-></app-generic-table>
+></app-data-table>

@@ -1,16 +1,17 @@
-<app-generic-table
-  [data]="rules"
-  [columns]="columns"
-  [isLoading]="loading"
-  [errorMessage]="error || ''"
+<app-data-table
+  [data]="rules()"
+  [columns]="columns()"
+  [loading]="loading()"
+  [errorMessage]="error() || ''"
   title="crud.rules_title"
   subtitle="crud.rules_hint"
-  addButtonLabel="dialogs.new_rule"
-  noDataMessage="crud.no_rules"
-  [showDeleteAction]="true"
-  [showRefreshAction]="true"
+  [addLabel]="'dialogs.new_rule'"
+  [emptyMessage]="'crud.no_rules'"
+  [showDelete]="true"
+  [showRefresh]="true"
+  [showAdd]="true"
   (add)="openCreateDialog()"
   (edit)="openEditDialog($event)"
   (refresh)="loadRules()"
 >
-</app-generic-table>
+</app-data-table>

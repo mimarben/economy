@@ -1,8 +1,9 @@
-import { Component, ChangeDetectorRef, OnInit } from '@angular/core';
+import { Component, ChangeDetectionStrategy, OnInit, signal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { forkJoin } from 'rxjs';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
-import { GenericTableComponent, TableColumn } from '@shared/generic-table/generic-table.component';
+import { DataTableComponent } from '@shared/data-table/data-table.component';
+import { DataTableColumn } from '@shared/data-table/data-table.types';
 import { ApiResponse } from '@app/models/core/APIResponse';
 import { FormFactoryService } from '@app/core/factories/form-factory.service';
 import { FormFieldConfig } from '@shared/generic-form/form-config';
@@ -17,18 +18,18 @@ import { UtilsService } from '@app/utils/utils.service';
 
 @Component({
   selector: 'app-savings',
-  imports: [GenericTableComponent],
+  imports: [DataTableComponent],
   templateUrl: './savings.component.html',
   styleUrl: './savings.component.css',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SavingsComponent implements OnInit {
-  savings: Saving[] = [];
-  filterValue = '';
-  isLoading = false;
-  errorMessage = '';
+  readonly savings = signal<Saving[]>([]);
+  readonly isLoading = signal(false);
+  readonly errorMessage = signal('');
   formFields: FormFieldConfig[] = [];
   isFormValid = false;
-  columns: TableColumn<Saving>[] = [];
+  readonly columns = signal<DataTableColumn<Saving>[]>([]);
   accountsMap: Record<number, string> = {};
 
   constructor(
@@ -36,7 +37,6 @@ export class SavingsComponent implements OnInit {
     private accountService: AccountService,
     private metaService: MetaService,
     private utilsService: UtilsService,
-    private cdr: ChangeDetectorRef,
     private dialog: MatDialog,
     private toastService: ToastService,
     private formFactory: FormFactoryService,
@@ -47,14 +47,14 @@ export class SavingsComponent implements OnInit {
   }
 
   private loadInitialData(): void {
-    this.isLoading = true;
+    this.isLoading.set(true);
     forkJoin({
       savings: this.savingService.getAll(),
       meta: this.metaService.getMeta('saving'),
       accounts: this.accountService.getAll(),
     }).subscribe({
       next: ({ savings, meta, accounts }) => {
-        this.savings = savings.response;
+        this.savings.set(savings.response);
 
         this.accountsMap = Object.fromEntries(
           accounts.response.map((a: Account) => [a.id as number, a.name])
@@ -65,18 +65,18 @@ export class SavingsComponent implements OnInit {
         };
 
         this.formFields = this.formFactory.enrichMetadataFields(meta.fields, relationOptions);
-        const baseCols = this.formFactory.getTableColumnsFromMetadata<Saving>(this.formFields);
-        this.columns = baseCols.map((col) => {
-          if (col.key === 'account_id') return { ...col, formatter: (v: number) => this.accountsMap[v] ?? String(v) };
-          if (col.key === 'date') return { ...col, formatter: (v: string) => this.utilsService.formatDateLong(v) };
+        const baseCols = this.buildColumns(this.formFields);
+        this.columns.set(baseCols.map((col) => {
+          if (col.field === 'account_id') return { ...col, formatter: (value: unknown) => this.accountsMap[value as number] ?? String(value) };
+          if (col.field === 'date') return { ...col, formatter: (value: unknown) => this.utilsService.formatDateLong(value as string) };
           return col;
-        });
+        }));
 
-        this.isLoading = false;
+        this.isLoading.set(false);
       },
       error: () => {
-        this.errorMessage = 'crud.load_savings';
-        this.isLoading = false;
+        this.errorMessage.set('crud.load_savings');
+        this.isLoading.set(false);
       },
     });
   }
@@ -109,13 +109,16 @@ export class SavingsComponent implements OnInit {
     this.savingService.update(saving.id!, saving).subscribe({
       next: (response: ApiResponse<Saving>) => {
         const updated = response.response;
-        const index = this.savings.findIndex((s) => s.id === updated.id);
-        if (index !== -1) {
-          this.savings[index] = updated;
-          this.savings = [...this.savings];
-        }
+        this.savings.update(arr => {
+          const index = arr.findIndex((s) => s.id === updated.id);
+          if (index !== -1) {
+            const newArr = [...arr];
+            newArr[index] = updated;
+            return newArr;
+          }
+          return arr;
+        });
         this.toastService.showToast(response, environment.toastType.Success, {});
-        this.cdr.detectChanges();
       },
       error: (err: any) => {
         this.toastService.showError(err);
@@ -126,10 +129,8 @@ export class SavingsComponent implements OnInit {
   createSaving(saving: Saving): void {
     this.savingService.create(saving).subscribe({
       next: (response: ApiResponse<Saving>) => {
-        this.savings.push(response.response);
-        this.savings = [...this.savings];
+        this.savings.update(arr => [...arr, response.response]);
         this.toastService.showToast(response, environment.toastType.Success, {});
-        this.cdr.detectChanges();
       },
       error: (err: any) => {
         this.toastService.showError(err);
@@ -137,7 +138,20 @@ export class SavingsComponent implements OnInit {
     });
   }
 
-  applyFilter(event: Event) {
-    this.filterValue = (event.target as HTMLInputElement).value.trim().toLowerCase();
+  private buildColumns(fields: FormFieldConfig[]): DataTableColumn<Saving>[] {
+    return fields.map(field => ({
+      field: field.key,
+      header: field.label,
+      type: this.columnType(field),
+      sortable: true,
+    })) as DataTableColumn<Saving>[];
+  }
+
+  private columnType(field: FormFieldConfig): DataTableColumn<Saving>['type'] {
+    if (field.type === 'date') return 'date';
+    if (field.type === 'checkbox') return 'category';
+    if (field.type === 'number') return 'text';
+    if (field.type === 'select' && field.options?.length) return 'category';
+    return 'text';
   }
 }

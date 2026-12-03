@@ -28,6 +28,10 @@ class InvestmentLogBase(BaseModel):
     date: DateType = Field(default_factory=DateType.today)
     action: ActionEnum = Field(...)
     investment_id: int = Field(..., gt=0, json_schema_extra={"ui_type": "select", "relation": "investment"})
+    investment_instrument_id: Optional[int] = Field(
+        None, gt=0,
+        json_schema_extra={"ui_type": "select", "relation": "investment-instrument"},
+    )
     quantity: Optional[Decimal] = Field(None, description="Units of this movement (signed for transfer)")
     price_per_unit: Optional[Decimal] = Field(None, gt=0, description="Price per unit")
     fees: Optional[Decimal] = Field(None, ge=0, description="Commission charged by the bank")
@@ -83,6 +87,7 @@ class InvestmentLogUpdate(BaseModel):
     origin: Optional[LogOriginEnum] = Field(None)
     currency: Optional[str] = Field(None, min_length=3, max_length=8)
     investment_id: Optional[int] = Field(None, gt=0)
+    investment_instrument_id: Optional[int] = Field(None, gt=0)
 
 
 class InvestmentLogDelete(BaseModel):

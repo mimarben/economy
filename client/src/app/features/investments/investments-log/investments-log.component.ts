@@ -1,17 +1,22 @@
 import { TranslateService } from '@ngx-translate/core';
-import { inject, Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { inject, Component, OnInit, ChangeDetectionStrategy, signal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { forkJoin } from 'rxjs';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
-import { GenericTableComponent, TableColumn } from '@shared/generic-table/generic-table.component';
+import { DataTableComponent } from '@shared/data-table/data-table.component';
+import { DataTableColumn } from '@shared/data-table/data-table.types';
 import { ToastService } from '@core_services/toast.service';
 import { environment } from '@env/environment';
 import { ApiResponse } from '@app/models/core/APIResponse';
 import { InvestmentLogBase as InvestmentLog } from '@investments_models/InvestmentLogBase';
 import { InvestmentBase as Investment } from '@investments_models/InvestmentBase';
+import { Instrument } from '@investments_models/Instrument';
+import { InvestmentInstrument } from '@investments_models/InvestmentInstrument';
 import { FormFieldConfig } from '@shared/generic-form/form-config';
 import { InvestmentLogService } from '@investments_services/investment-log.service';
 import { InvestmentService } from '@investments_services/investment.service';
+import { InstrumentService } from '@investments_services/instrument.service';
+import { InvestmentInstrumentService } from '@investments_services/investment-instrument.service';
 import { FormFactoryService } from '@app/core/factories/form-factory.service';
 import { MetaService } from '@core_services/meta.service';
 import { UtilsService } from '@app/utils/utils.service';
@@ -19,27 +24,31 @@ import { withTradeCalculation } from './trade-calculation';
 
 @Component({
   selector: 'app-investments-log',
-  imports: [GenericTableComponent],
+  imports: [DataTableComponent],
   templateUrl: './investments-log.component.html',
-  styleUrl: './investments-log.component.css'
+  styleUrl: './investments-log.component.css',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class InvestmentsLogComponent implements OnInit {
   private readonly translate = inject(TranslateService);
 
-  investmentlogs: InvestmentLog[] = [];
-  filterValue = '';
-  isLoading = false;
-  errorMessage = '';
+  readonly investmentlogs = signal<InvestmentLog[]>([]);
+  readonly isLoading = signal(false);
+  readonly errorMessage = signal('');
   formFields: FormFieldConfig[] = [];
-  columns: TableColumn<InvestmentLog>[] = [];
+  readonly columns = signal<DataTableColumn<InvestmentLog>[]>([]);
   investmentMap: Record<number, string> = {};
+  instrumentLegMap: Record<number, string> = {};
+  private instrumentsByInvestment: Record<number, InvestmentInstrument[]> = {};
+  private instrumentMap: Record<number, Instrument> = {};
 
   constructor(
     private investmentlogService: InvestmentLogService,
     private investmentService: InvestmentService,
+    private instrumentService: InstrumentService,
+    private instrumentLegService: InvestmentInstrumentService,
     private metaService: MetaService,
     private utilsService: UtilsService,
-    private cdr: ChangeDetectorRef,
     private dialog: MatDialog,
     private toastService: ToastService,
     private formFactory: FormFactoryService,
@@ -50,17 +59,23 @@ export class InvestmentsLogComponent implements OnInit {
   }
 
   private loadInitialData(): void {
-    this.isLoading = true;
+    this.isLoading.set(true);
     forkJoin({
       logs: this.investmentlogService.getAll(),
       meta: this.metaService.getMeta('investment-log'),
       investments: this.investmentService.getAll(),
+      instruments: this.instrumentService.getAll(),
     }).subscribe({
-      next: ({ logs, meta, investments }) => {
-        this.investmentlogs = (logs.response as InvestmentLog[]).sort(
+      next: ({ logs, meta, investments, instruments }) => {
+        this.investmentlogs.set((logs.response as InvestmentLog[]).sort(
           (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
-        );
+        ));
 
+        this.instrumentMap = Object.fromEntries(
+          instruments.response
+            .filter((instrument: Instrument) => instrument.id != null)
+            .map((instrument: Instrument) => [instrument.id as number, instrument]),
+        );
         const names = new Map(investments.response.map(i => [i.id, i.description]));
         this.investmentMap = Object.fromEntries(investments.response.map((i: Investment) => [
           i.id, [
@@ -70,50 +85,141 @@ export class InvestmentsLogComponent implements OnInit {
           ].filter(Boolean).join(' · '),
         ]));
 
-        const relationOptions = {
-          investment: investments.response.map((i: Investment) => ({ value: i.id as number, label: this.investmentMap[i.id!] })),
-        };
-
-        this.formFields = this.formFactory.enrichMetadataFields(meta.fields, relationOptions).map(field =>
-          field.key === 'action' ? {
-            ...field,
-            options: field.options?.map(option => option.value === 'deposit'
-              ? { ...option, label: 'investments_log.contribution' }
-              : option),
-          } : field
+        const investmentIds = investments.response.map(
+          (investment: Investment) => investment.id as number,
         );
-        const baseCols = this.formFactory.getTableColumnsFromMetadata<InvestmentLog>(this.formFields);
-        this.columns = baseCols.map((col) => {
-          if (col.key === 'investment_id') return { ...col, formatter: (v: number) => this.investmentMap[v] ?? String(v) };
-          if (col.key === 'date') return { ...col, formatter: (v: string) => this.utilsService.formatDateShortStr(v) };
-          if (col.key === 'quantity' || col.key === 'price_per_unit' || col.key === 'invested_amount') {
-            return {
-              ...col,
-              formatter: (v: number) => v == null ? '—' : new Intl.NumberFormat(
-                this.translate.getCurrentLang() === 'es' ? 'es-ES' : 'en',
-                { minimumFractionDigits: col.key === 'quantity' ? 0 : 2, maximumFractionDigits: 8 },
-              ).format(v),
-            };
-          }
-          return col;
+        if (!investmentIds.length) {
+          this.finishLoading(meta.fields, investments.response, {});
+          return;
+        }
+        this.instrumentLegService.getByInvestments(investmentIds).subscribe({
+          next: legs => this.finishLoading(meta.fields, investments.response, legs.response),
+          error: () => {
+            this.errorMessage.set('crud.load_investment_log');
+            this.isLoading.set(false);
+          },
         });
-
-        this.isLoading = false;
-        this.cdr.detectChanges();
       },
       error: () => {
-        this.errorMessage = 'crud.load_investment_log';
-        this.isLoading = false;
+        this.errorMessage.set('crud.load_investment_log');
+        this.isLoading.set(false);
       },
     });
   }
 
+  private finishLoading(
+    metadataFields: FormFieldConfig[],
+    investments: Investment[],
+    legsByInvestment: Record<string, InvestmentInstrument[]>,
+  ): void {
+    this.instrumentsByInvestment = {};
+    this.instrumentLegMap = {};
+    investments.forEach(investment => {
+      const investmentId = investment.id as number;
+      const legs = legsByInvestment[String(investmentId)] ?? [];
+      this.instrumentsByInvestment[investmentId] = legs;
+      legs.forEach(leg => {
+        if (leg.id == null) return;
+        const catalogInstrument = leg.instrument_id == null
+          ? undefined
+          : this.instrumentMap[leg.instrument_id];
+        const name = catalogInstrument?.name
+          ?? catalogInstrument?.ticker
+          ?? leg.ticker
+          ?? catalogInstrument?.isin
+          ?? leg.isin
+          ?? String(leg.id);
+        this.instrumentLegMap[leg.id] = `${this.investmentMap[investmentId]} · ${name}`;
+      });
+    });
+
+    const relationOptions = {
+      investment: investments.map(investment => ({
+        value: investment.id as number,
+        label: this.investmentMap[investment.id as number],
+      })),
+      'investment-instrument': Object.entries(this.instrumentLegMap).map(([id, label]) => ({
+        value: Number(id),
+        label,
+      })),
+    };
+
+    this.formFields = this.formFactory
+      .enrichMetadataFields(metadataFields, relationOptions)
+      .map(field => field.key === 'action' ? {
+        ...field,
+        options: field.options?.map(option => option.value === 'deposit'
+          ? { ...option, label: 'investments_log.contribution' }
+          : option),
+      } : field);
+
+    const instrumentField = this.formFields.find(field => field.key === 'investment_instrument_id');
+    if (instrumentField) {
+      instrumentField.requiredWhen = form => {
+        const investmentId = Number(form.get('investment_id')?.value);
+        const action = form.get('action')?.value;
+        return ['buy', 'sell', 'transfer'].includes(action)
+          && (this.instrumentsByInvestment[investmentId]?.length ?? 0) > 0;
+      };
+    }
+
+    const baseCols = this.buildColumns(this.formFields);
+    this.columns.set(baseCols.map((col) => {
+      if (col.field === 'investment_id') return { ...col, formatter: (value: unknown) => this.investmentMap[value as number] ?? String(value) };
+      if (col.field === 'investment_instrument_id') return {
+        ...col,
+        formatter: (value: unknown) => value == null ? '—' : this.instrumentLegMap[value as number] ?? String(value),
+      };
+      if (col.field === 'date') return { ...col, formatter: (value: unknown) => this.utilsService.formatDateShortStr(value as string) };
+      if (col.field === 'quantity' || col.field === 'price_per_unit' || col.field === 'invested_amount') {
+        return {
+          ...col,
+          formatter: (value: unknown, _row: InvestmentLog) => value == null ? '—' : new Intl.NumberFormat(
+            this.translate.getCurrentLang() === 'es' ? 'es-ES' : 'en',
+            { minimumFractionDigits: col.field === 'quantity' ? 0 : 2, maximumFractionDigits: 8 },
+          ).format(value as number),
+        };
+      }
+      return col;
+    }));
+
+    this.isLoading.set(false);
+  }
+
   openDialog(data?: Partial<InvestmentLog>): void {
+    const fields = this.formFields.map(field => ({
+      ...field,
+      options: field.options ? [...field.options] : undefined,
+    }));
+    const investmentField = fields.find(field => field.key === 'investment_id');
+    const instrumentField = fields.find(field => field.key === 'investment_instrument_id');
+    const setInstrumentOptions = (investmentId: number | null) => {
+      const legs = investmentId == null ? [] : this.instrumentsByInvestment[investmentId] ?? [];
+      if (instrumentField) {
+        instrumentField.options = legs
+          .filter(leg => leg.id != null)
+          .map(leg => ({
+            value: leg.id as number,
+            label: this.instrumentLegMap[leg.id as number] ?? String(leg.id),
+          }));
+      }
+    };
+    setInstrumentOptions(data?.investment_id ?? null);
+    if (investmentField) {
+      investmentField.onChange = (value, form) => {
+        const selectedId = value == null || value === '' ? null : Number(value);
+        setInstrumentOptions(selectedId);
+        const selectedLegId = form?.get('investment_instrument_id')?.value;
+        if (selectedLegId != null && !instrumentField?.options?.some(option => option.value === selectedLegId)) {
+          form?.get('investment_instrument_id')?.setValue(null);
+        }
+      };
+    }
     const dialogRef = this.dialog.open(GenericDialogComponent, {
       data: {
         title: data?.id ? 'dialogs.edit_investment_log' : 'dialogs.new_investment_log',
         description: 'investments_log.trade_calculation_hint',
-        fields: withTradeCalculation(this.formFields, data),
+        fields: withTradeCalculation(fields, data),
         initialData: data || { date: new Date() },
       },
     });
@@ -142,8 +248,7 @@ export class InvestmentsLogComponent implements OnInit {
     if (!confirm(this.translate.instant('confirm.delete_investment_log'))) return;
     this.investmentlogService.delete(investmentlog.id!).subscribe({
       next: () => {
-        this.investmentlogs = this.investmentlogs.filter(l => l.id !== investmentlog.id);
-        this.cdr.detectChanges();
+        this.investmentlogs.update(arr => arr.filter(l => l.id !== investmentlog.id));
       },
       error: (err) => {
         this.toastService.showError(err);
@@ -155,13 +260,16 @@ export class InvestmentsLogComponent implements OnInit {
     this.investmentlogService.update(investmentlog.id!, investmentlog).subscribe({
       next: (response: ApiResponse<InvestmentLog>) => {
         const updated = response.response;
-        const index = this.investmentlogs.findIndex((h) => h.id === updated.id);
-        if (index !== -1) {
-          this.investmentlogs[index] = updated;
-          this.investmentlogs = [...this.investmentlogs];
-        }
+        this.investmentlogs.update(arr => {
+          const index = arr.findIndex((h) => h.id === updated.id);
+          if (index !== -1) {
+            const newArr = [...arr];
+            newArr[index] = updated;
+            return newArr;
+          }
+          return arr;
+        });
         this.toastService.showToast(response, environment.toastType.Success, {});
-        this.cdr.detectChanges();
       },
       error: (err) => {
         this.toastService.showError(err);
@@ -172,10 +280,8 @@ export class InvestmentsLogComponent implements OnInit {
   create(investmentlog: InvestmentLog): void {
     this.investmentlogService.create(investmentlog).subscribe({
       next: (response: ApiResponse<InvestmentLog>) => {
-        this.investmentlogs.push(response.response);
-        this.investmentlogs = [...this.investmentlogs];
+        this.investmentlogs.update(arr => [...arr, response.response]);
         this.toastService.showToast(response, environment.toastType.Success, {});
-        this.cdr.detectChanges();
       },
       error: (err) => {
         this.toastService.showError(err);
@@ -190,6 +296,8 @@ export class InvestmentsLogComponent implements OnInit {
       log.id?.toString(),
       log.investment_id?.toString(),
       this.investmentMap[log.investment_id!],
+      log.investment_instrument_id?.toString(),
+      this.instrumentLegMap[log.investment_instrument_id!],
       log.date,
       log.action,
       log.quantity?.toString(),
@@ -203,4 +311,21 @@ export class InvestmentsLogComponent implements OnInit {
     const lower = filter.toLowerCase();
     return fields.some(f => f && f.toLowerCase().includes(lower));
   };
+
+  private buildColumns(fields: FormFieldConfig[]): DataTableColumn<InvestmentLog>[] {
+    return fields.map(field => ({
+      field: field.key,
+      header: field.label,
+      type: this.columnType(field),
+      sortable: true,
+    })) as DataTableColumn<InvestmentLog>[];
+  }
+
+  private columnType(field: FormFieldConfig): DataTableColumn<InvestmentLog>['type'] {
+    if (field.type === 'date') return 'date';
+    if (field.type === 'checkbox') return 'category';
+    if (field.type === 'number') return 'text';
+    if (field.type === 'select' && field.options?.length) return 'category';
+    return 'text';
+  }
 }

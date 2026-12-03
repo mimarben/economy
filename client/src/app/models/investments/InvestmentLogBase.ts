@@ -21,6 +21,7 @@ export interface InvestmentLogBase {
   date: string;
   action: MovementAction;
   investment_id: number;
+  investment_instrument_id?: number | null;
   quantity?: number | null;
   price_per_unit?: number | null;
   fees?: number | null;

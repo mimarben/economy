@@ -18,9 +18,6 @@ from models import (
     MarketQuoteHistory,
 )
 from models.investments.market_quote_history_model import MarketDailyClose
-from repositories.investments.investment_composition_repository import (
-    InvestmentCompositionRepository,
-)
 from repositories.investments.instrument_repository import InstrumentRepository
 from repositories.investments.investment_log_repository import InvestmentLogRepository
 from repositories.investments.investment_repository import InvestmentRepository
@@ -68,7 +65,6 @@ class MarketQuoteService:
         self.repository = MarketQuoteRepository(db)
         self.investment_repository = InvestmentRepository(db)
         self.instrument_repository = InstrumentRepository(db)
-        self.composition_repository = InvestmentCompositionRepository(db)
         self.investment_log_repository = InvestmentLogRepository(db)
         self.providers: List[MarketDataProvider] = (
             list(providers)
@@ -283,34 +279,9 @@ class MarketQuoteService:
         parent_points = _build_value_series(investment, lines, prices, start, end)
 
         children: List[InvestmentChildHistory] = []
+        # TODO: load children from investment_instruments when implementing history
         if instrument is not None and instrument.id is not None:
-            for comp in self.composition_repository.get_current_by_instrument(instrument.id):
-                child = comp.component_instrument
-                if child is None:
-                    continue
-                history = self.repository.get_history_for_instruments(
-                    [child.id], start, end
-                )
-                points = [
-                    MarketHistoryPointOut(
-                        instrument_id=h.instrument_id,
-                        price=h.price,
-                        currency=h.currency,
-                        quoted_at=h.quoted_at,
-                        price_type=h.price_type,
-                        source=h.source,
-                        investment_log_id=h.investment_log_id,
-                    )
-                    for h in history
-                ]
-                children.append(InvestmentChildHistory(
-                    instrument_id=child.id,
-                    name=child.name,
-                    isin=child.isin,
-                    asset_class=_enum_value(child.asset_class),
-                    weight=float(comp.weight),
-                    points=points,
-                ))
+            pass
 
         return InvestmentHistoryResponse(
             investment_id=investment_id,

@@ -12,9 +12,29 @@ form {
   margin-bottom: 4px;
 }
 
+form.two-column-layout {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 1rem;
+  max-width: 720px;
+}
+
+form.two-column-layout .field-container {
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+form.two-column-layout .field-container.wide-field {
+  grid-column: 1 / -1;
+}
+
 mat-form-field {
   width: 100%;
   margin-bottom: 10px;
+}
+
+form.two-column-layout mat-form-field {
+  margin-bottom: 0;
 }
 
 .columns-actions {
@@ -43,6 +63,14 @@ mat-form-field {
 @media (max-width: 600px) {
   form {
     padding: var(--space-md);
+  }
+
+  form.two-column-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  form.two-column-layout .field-container.wide-field {
+    grid-column: auto;
   }
 
   .columns-grid {

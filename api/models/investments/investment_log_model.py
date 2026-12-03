@@ -13,7 +13,7 @@ class LogOriginEnum(str, enum.Enum):
 
 
 class InvestmentLog(TimestampMixin, Base):
-    """One movement or valuation of a position.
+    """One movement or valuation of a position leg.
 
     Per action the user enters:
     - buy / sell: quantity, price_per_unit, optional fees
@@ -54,6 +54,14 @@ class InvestmentLog(TimestampMixin, Base):
 
     # Foreign Keys
     investment_id = Column(Integer, ForeignKey('investments.id'), nullable=False, index=True)
+    investment_instrument_id = Column(
+        Integer, ForeignKey('investment_instruments.id', ondelete='SET NULL'),
+        nullable=True, index=True,
+    )
 
     # Relationships
     investment = relationship('Investment', back_populates='investment_logs')
+    investment_instrument = relationship(
+        'InvestmentInstrument', back_populates='logs',
+        foreign_keys=[investment_instrument_id],
+    )

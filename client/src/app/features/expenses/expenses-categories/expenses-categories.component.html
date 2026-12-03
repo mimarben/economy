@@ -1,10 +1,9 @@
-<app-generic-table
-  [filter]="filterValue"
-  [data]="expensesCategories"
-  [columns]="columns"
-  [isLoading]="isLoading"
-  [errorMessage]="errorMessage"
+<app-data-table
+  [data]="expensesCategories()"
+  [columns]="columns()"
+  [loading]="isLoading()"
+  [errorMessage]="errorMessage()"
+  [showAdd]="true"
   (edit)="edit($event)"
   (add)="add()"
-></app-generic-table>
-
+></app-data-table>

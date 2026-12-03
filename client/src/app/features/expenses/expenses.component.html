@@ -1,9 +1,13 @@
-<app-generic-table
-  [filter]="filterValue"
-  [data]="expenses"
-  [columns]="columns"
-  [isLoading]="isLoading"
-  [errorMessage]="errorMessage"
-  (edit)="edit($event)"
+<app-data-table
+  [data]="expenses()"
+  [columns]="columns()"
+  [loading]="isLoading()"
+  [errorMessage]="errorMessage()"
+  [defaultSort]="defaultSort"
+  [pageSize]="pageSize"
+  [showAdd]="true"
+  exportFilename="gastos"
   (add)="add()"
-></app-generic-table>
+  (edit)="edit($event)"
+  (delete)="remove($event)"
+></app-data-table>

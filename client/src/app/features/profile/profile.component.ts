@@ -70,6 +70,11 @@ export class ProfileComponent {
     });
   }
 
+  /** Shows the effective role so the "view as user" preview stays consistent. */
+  displayRole(realRole?: string): string {
+    return this.auth.getUserRole() ?? realRole ?? '';
+  }
+
   get profileControls() {
     return this.profileForm.controls;
   }

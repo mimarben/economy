@@ -1,9 +1,9 @@
-<app-generic-table
-  [filter]="filterValue"
-  [data]="sources"
-  [columns]="columns"
-  [isLoading]="isLoading"
-  [errorMessage]="errorMessage"
+<app-data-table
+  [data]="sources()"
+  [columns]="columns()"
+  [loading]="isLoading()"
+  [errorMessage]="errorMessage()"
+  [showAdd]="true"
   (edit)="editSource($event)"
   (add)="addSource()"
-></app-generic-table>
+></app-data-table>

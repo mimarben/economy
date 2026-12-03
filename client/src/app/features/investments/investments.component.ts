@@ -1,9 +1,14 @@
-import { TranslateService } from '@ngx-translate/core';
-import { inject, Component, ChangeDetectorRef, OnInit } from '@angular/core';
+import { inject, Component, ChangeDetectionStrategy, OnInit, signal } from '@angular/core';
+import { DecimalPipe } from '@angular/common';
 import { MatDialog } from '@angular/material/dialog';
+import { MatIconModule } from '@angular/material/icon';
+import { MatTooltipModule } from '@angular/material/tooltip';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { forkJoin } from 'rxjs';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
-import { GenericTableComponent, TableColumn } from '@shared/generic-table/generic-table.component';
+import { DataTableComponent } from '@shared/data-table/data-table.component';
+import { DataTableColumn } from '@shared/data-table/data-table.types';
+import { DataTableCellDirective } from '@shared/data-table/data-table-cell.directive';
 import { ApiResponse } from '@app/models/core/APIResponse';
 import { FormFactoryService } from '@app/core/factories/form-factory.service';
 import { FormFieldConfig } from '@shared/generic-form/form-config';
@@ -17,31 +22,42 @@ import { AccountBase as Account } from '@finance_models/AccountBase';
 import { InvestmentCategoryBase as InvestmentCategory } from '@investments_models/InvestmentCategoryBase';
 import { MetaService } from '@core_services/meta.service';
 import { UtilsService } from '@app/utils/utils.service';
-import {
-  COMPOSITION_EDITOR_DIALOG_CONFIG,
-  InvestmentCompositionEditorComponent,
-  InvestmentCompositionEditorData,
-} from './investment-composition-editor/investment-composition-editor.component';
 import { InstrumentService } from '@investments_services/instrument.service';
-import { Instrument } from '@investments_models/Instrument';
+import { InvestmentInstrumentService } from '@investments_services/investment-instrument.service';
+import { Instrument, InstrumentOption, toInstrumentOption } from '@investments_models/Instrument';
+import { InvestmentInstrument } from '@investments_models/InvestmentInstrument';
 
 @Component({
   selector: 'app-investments',
-  imports: [GenericTableComponent],
+  standalone: true,
+  imports: [DataTableComponent, DataTableCellDirective, MatTooltipModule, MatIconModule, DecimalPipe, TranslateModule],
   templateUrl: './investments.component.html',
-  styleUrl: './investments.component.css'
+  styleUrl: './investments.component.css',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class InvestmentsComponent implements OnInit {
   private readonly translate = inject(TranslateService);
 
-  investments: Investment[] = [];
-  filterValue = '';
-  errorMessage = '';
-  isLoading = false;
+  readonly investments = signal<Investment[]>([]);
+  readonly rootInvestments = signal<Investment[]>([]);
+  readonly isLoading = signal(false);
+  readonly errorMessage = signal('');
   formFields: FormFieldConfig[] = [];
-  columns: TableColumn<Investment>[] = [];
+
+  readonly expanded = signal<number | null>(null);
+  readonly instrumentsByInvestment = signal<Record<number, InvestmentInstrument[]>>({});
+
+  readonly columns = signal<DataTableColumn<Investment>[]>([]);
+  /** Instrument name displayed next to description for expandable rows */
+  readonly expandFormatter = (value: unknown) => `▶ ${value}`;
   accountMap: Record<number, string> = {};
   categoryMap: Record<number, string> = {};
+  instrumentMap: Record<number, Instrument> = {};
+
+  readonly childrenOf = (row: Investment): Investment[] =>
+    this.membersByParent.get(row.id as number) ?? [];
+
+  private membersByParent = new Map<number, Investment[]>();
 
   constructor(
     private investmentService: InvestmentService,
@@ -49,11 +65,11 @@ export class InvestmentsComponent implements OnInit {
     private investmentCategoryService: InvestmentCategoryService,
     private metaService: MetaService,
     private utilsService: UtilsService,
-    private cdr: ChangeDetectorRef,
     private dialog: MatDialog,
     private toastService: ToastService,
     private formFactory: FormFactoryService,
     private instrumentService: InstrumentService,
+    private instrumentLegService: InvestmentInstrumentService,
   ) {}
 
   ngOnInit(): void {
@@ -61,7 +77,7 @@ export class InvestmentsComponent implements OnInit {
   }
 
   private loadInitialData(): void {
-    this.isLoading = true;
+    this.isLoading.set(true);
     forkJoin({
       investments: this.investmentService.getAll(),
       meta: this.metaService.getMeta('investment'),
@@ -70,53 +86,171 @@ export class InvestmentsComponent implements OnInit {
       instruments: this.instrumentService.getAll(),
     }).subscribe({
       next: ({ investments, meta, accounts, categories, instruments }) => {
-        this.investments = (investments.response as Investment[]).sort(
-          (a, b) => new Date(b.date ?? '').getTime() - new Date(a.date ?? '').getTime()
-        );
-
         this.accountMap = Object.fromEntries(
           accounts.response.map((a: Account) => [a.id as number, a.name])
         );
         this.categoryMap = Object.fromEntries(
           categories.response.map((c: InvestmentCategory) => [c.id as number, c.name])
         );
+        this.instrumentMap = Object.fromEntries(
+          instruments.response.map((i: Instrument) => [i.id as number, i])
+        );
 
         const relationOptions = {
           account: accounts.response.map((a: Account) => ({ value: a.id as number, label: a.name })),
           'investment-category': categories.response.map((c: InvestmentCategory) => ({ value: c.id as number, label: c.name })),
-          instrument: instruments.response.map((instrument: Instrument) => ({
-            value: instrument.id as number,
-            label: instrument.name,
-          })),
         };
 
         this.formFields = this.formFactory.enrichMetadataFields(meta.fields, relationOptions);
-        const baseCols = this.formFactory.getTableColumnsFromMetadata<Investment>(this.formFields);
-        this.columns = baseCols.map((col) => {
-          if (col.key === 'account_id') return { ...col, formatter: (v: number) => this.accountMap[v] ?? String(v) };
-          if (col.key === 'category_id') return { ...col, formatter: (v: number) => this.categoryMap[v] ?? String(v) };
-          if (col.key === 'date') return { ...col, formatter: (v: string) => this.utilsService.formatDateLong(v) };
-          if (col.key === 'amount') return {
+        const baseCols = this.buildColumns(this.formFields);
+        this.columns.set(baseCols.map((col) => {
+          if (col.field === 'account_id') return { ...col, formatter: (value: unknown) => this.accountMap[value as number] ?? String(value) };
+          if (col.field === 'category_id') return { ...col, formatter: (value: unknown) => this.categoryMap[value as number] ?? String(value) };
+          if (col.field === 'description') return {
             ...col,
-            formatter: (v: number, row: any) => {
-              if (v == null) return '—';
-              const cur = row?.currency || 'EUR';
-              if (['BTC', 'ETH', 'USDC', 'DOGE', 'LTC', 'XRP', 'XLM', 'ADA', 'DOT', 'SOL', 'SHIB', 'TRX'].includes(cur)) {
-                return `${v.toFixed(8).replace(/0+$/, '').replace(/\.$/, '')} ${cur}`;
-              }
-              return `${v.toFixed(2)} €`;
-            },
+            formatter: (value: unknown) => `▶ ${value}`,
           };
+          if (col.field === 'date') return { ...col, formatter: (value: unknown) => this.utilsService.formatDateLong(value as string) };
           return col;
-        });
+        }));
 
-        this.isLoading = false;
-        this.cdr.detectChanges();
+        this.setInvestments(investments.response as Investment[]);
+        this.isLoading.set(false);
       },
       error: () => {
-        this.errorMessage = 'crud.load_investments';
-        this.isLoading = false;
+        this.errorMessage.set('crud.load_investments');
+        this.isLoading.set(false);
       },
+    });
+  }
+
+  private setInvestments(investments: Investment[]): void {
+    const sorted = [...investments].sort(
+      (a, b) => new Date(b.date ?? '').getTime() - new Date(a.date ?? '').getTime()
+    );
+    this.investments.set(sorted);
+
+    const members = new Map<number, Investment[]>();
+    for (const investment of sorted) {
+      const parentId = investment.parent_investment_id;
+      if (parentId == null) continue;
+      const siblings = members.get(parentId) ?? [];
+      siblings.push(investment);
+      members.set(parentId, siblings);
+    }
+    this.membersByParent = members;
+    this.rootInvestments.set(sorted.filter(i => i.parent_investment_id == null));
+
+    // Load instruments for all root investments
+    this.loadAllInstruments(sorted.filter(i => i.parent_investment_id == null).map(i => i.id as number));
+  }
+
+  private loadAllInstruments(ids: number[]): void {
+    if (!ids.length) return;
+    const result: Record<number, InvestmentInstrument[]> = {};
+    let pending = ids.length;
+    for (const id of ids) {
+      this.instrumentLegService.getByInvestment(id).subscribe({
+        next: (res: any) => {
+          result[id] = (res.response ?? res) as InvestmentInstrument[];
+          if (!--pending) this.instrumentsByInvestment.set({ ...this.instrumentsByInvestment(), ...result });
+        },
+        error: () => {
+          result[id] = [];
+          if (!--pending) this.instrumentsByInvestment.set({ ...this.instrumentsByInvestment(), ...result });
+        },
+      });
+    }
+  }
+
+  onRowSelect(investment: Investment): void {
+    const id = investment.id as number;
+    this.expanded.set(this.expanded() === id ? null : id);
+  }
+
+  getInstruments(investmentId: number): InvestmentInstrument[] {
+    return this.instrumentsByInvestment()[investmentId] ?? [];
+  }
+
+  availableInstrumentOptions(investmentId: number, existing?: InvestmentInstrument): InstrumentOption[] {
+    const unavailableIds = new Set(
+      this.getInstruments(investmentId)
+        .map(instrument => instrument.instrument_id)
+        .filter((id): id is number => id != null),
+    );
+    if (existing?.instrument_id != null) unavailableIds.delete(existing.instrument_id);
+
+    return Object.values(this.instrumentMap)
+      .filter((instrument): instrument is Instrument & { id: number } =>
+        instrument.id != null && !unavailableIds.has(instrument.id),
+      )
+      .map(toInstrumentOption);
+  }
+
+  getCatalogInstrument(investmentInstrument: InvestmentInstrument): Instrument | undefined {
+    const instrumentId = investmentInstrument.instrument_id;
+    return instrumentId == null ? undefined : this.instrumentMap[instrumentId];
+  }
+
+  addInstrument(investment: Investment): void {
+    this.openInstrumentDialog(investment);
+  }
+
+  editInstrument(investment: Investment, instrument: InvestmentInstrument): void {
+    this.openInstrumentDialog(investment, instrument);
+  }
+
+  deleteInstrument(investmentId: number, instrumentId: number): void {
+    if (!confirm(this.translate.instant('confirm.delete_instrument'))) return;
+    this.instrumentLegService.delete(instrumentId).subscribe({
+      next: () => {
+        const map = { ...this.instrumentsByInvestment() };
+        map[investmentId] = (map[investmentId] ?? []).filter(i => i.id !== instrumentId);
+        this.instrumentsByInvestment.set(map);
+      },
+      error: (err) => this.toastService.showError(err),
+    });
+  }
+
+  private openInstrumentDialog(investment: Investment, existing?: InvestmentInstrument): void {
+    const fields: FormFieldConfig[] = [
+      {
+        key: 'instrument_id',
+        type: 'select',
+        label: 'investments_instrument.catalog_instrument',
+        required: true,
+        options: this.availableInstrumentOptions(investment.id!, existing),
+      },
+    ];
+
+    const dialogRef = this.dialog.open(GenericDialogComponent, {
+      data: {
+        title: existing ? 'dialogs.edit_investment_instrument' : 'dialogs.new_investment_instrument',
+        fields,
+        initialData: {
+          instrument_id: existing?.instrument_id ?? null,
+        },
+      },
+    });
+
+    dialogRef.afterClosed().subscribe((result) => {
+      if (!result) return;
+      result.investment_id = investment.id;
+      const obs = existing
+        ? this.instrumentLegService.update(existing.id!, result)
+        : this.instrumentLegService.create(investment.id!, result);
+      obs.subscribe({
+        next: () => {
+          this.instrumentLegService.getByInvestment(investment.id!).subscribe({
+            next: (res: any) => {
+              const map = { ...this.instrumentsByInvestment() };
+              map[investment.id!] = (res.response ?? res) as InvestmentInstrument[];
+              this.instrumentsByInvestment.set(map);
+            },
+          });
+        },
+        error: (err) => this.toastService.showError(err),
+      });
     });
   }
 
@@ -128,18 +262,6 @@ export class InvestmentsComponent implements OnInit {
     this.openDialog();
   }
 
-  manageComposition(investment: Investment): void {
-    this.dialog.open<InvestmentCompositionEditorComponent, InvestmentCompositionEditorData>(
-      InvestmentCompositionEditorComponent, {
-        data: {
-          instrumentId: investment.instrument_id ?? null,
-          investmentName: investment.description,
-        },
-        ...COMPOSITION_EDITOR_DIALOG_CONFIG,
-      },
-    );
-  }
-
   duplicateInvestment(investment: Investment): void {
     const { id: _id, ...copy } = investment as any;
     this.openDialog(copy);
@@ -149,12 +271,9 @@ export class InvestmentsComponent implements OnInit {
     if (!confirm(this.translate.instant('confirm.delete_investment', { name: investment.description }))) return;
     this.investmentService.delete(investment.id!).subscribe({
       next: () => {
-        this.investments = this.investments.filter(i => i.id !== investment.id);
-        this.cdr.detectChanges();
+        this.setInvestments(this.investments().filter(i => i.id !== investment.id));
       },
-      error: (err) => {
-        this.toastService.showError(err);
-      },
+      error: (err) => this.toastService.showError(err),
     });
   }
 
@@ -178,35 +297,45 @@ export class InvestmentsComponent implements OnInit {
     this.investmentService.update(investment.id!, investment).subscribe({
       next: (response: ApiResponse<Investment>) => {
         const updated = response.response;
-        const index = this.investments.findIndex((h) => h.id === updated.id);
-        if (index !== -1) {
-          this.investments[index] = updated;
-          this.investments = [...this.investments];
-        }
+        this.setInvestments(this.investments().map(i => i.id === updated.id ? updated : i));
         this.toastService.showToast(response, environment.toastType.Success, {});
-        this.cdr.detectChanges();
       },
-      error: (err) => {
-        this.toastService.showError(err);
-      },
+      error: (err) => this.toastService.showError(err),
     });
   }
 
   createInvestment(investment: Investment): void {
     this.investmentService.create(investment).subscribe({
       next: (response: ApiResponse<Investment>) => {
-        this.investments.push(response.response);
-        this.investments = [...this.investments];
+        this.setInvestments([...this.investments(), response.response]);
         this.toastService.showToast(response, environment.toastType.Success, {});
-        this.cdr.detectChanges();
       },
-      error: (err) => {
-        this.toastService.showError(err);
-      },
+      error: (err) => this.toastService.showError(err),
     });
   }
 
-  applyFilter(event: Event) {
-    this.filterValue = (event.target as HTMLInputElement).value.trim().toLowerCase();
+  formatCurrency(value: number | null | undefined, currency: string = 'EUR'): string {
+    if (value == null) return '—';
+    if (['BTC', 'ETH', 'USDC', 'DOGE', 'LTC', 'XRP', 'XLM', 'ADA', 'DOT', 'SOL', 'SHIB', 'TRX'].includes(currency)) {
+      return `${value.toFixed(8).replace(/0+$/, '').replace(/\.$/, '')} ${currency}`;
+    }
+    return `${value.toFixed(2)} €`;
+  }
+
+  private buildColumns(fields: FormFieldConfig[]): DataTableColumn<Investment>[] {
+    return fields.map(field => ({
+      field: field.key,
+      header: field.label,
+      type: this.columnType(field),
+      sortable: true,
+    })) as DataTableColumn<Investment>[];
+  }
+
+  private columnType(field: FormFieldConfig): DataTableColumn<Investment>['type'] {
+    if (field.type === 'date') return 'date';
+    if (field.type === 'checkbox') return 'category';
+    if (field.type === 'number') return 'text';
+    if (field.type === 'select' && field.options?.length) return 'category';
+    return 'text';
   }
 }

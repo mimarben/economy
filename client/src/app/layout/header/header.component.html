@@ -87,6 +87,9 @@
         <div class="user-info">
           <span class="user-name">{{ userLabel || ('header.user' | translate) }}</span>
           <span class="user-email">{{ userEmail }}</span>
+          @if (userRole) {
+            <span class="user-role">{{ 'enum.role.' + userRole | translate }}</span>
+          }
         </div>
       </div>
       <mat-divider />
@@ -94,6 +97,13 @@
         <mat-icon>account_circle</mat-icon>
         <span>{{ 'profile.title' | translate }}</span>
       </button>
+      @if (canViewAsUser) {
+        <button mat-menu-item (click)="toggleViewAsUser()">
+          <mat-icon>{{ isViewAsUser ? 'admin_panel_settings' : 'visibility' }}</mat-icon>
+          <span>{{ (isViewAsUser ? 'header.back_to_admin' : 'header.view_as_user') | translate }}</span>
+        </button>
+      }
+      <mat-divider />
       <button mat-menu-item (click)="logout()">
         <mat-icon>exit_to_app</mat-icon>
         <span>{{ 'header.logout' | translate }}</span>

@@ -1,9 +1,16 @@
-<app-generic-table
-  [filter]="filterValue"
-  [data]="investmentsCategories"
-  [columns]="columns"
-  [isLoading]="isLoading"
-  [errorMessage]="errorMessage"
+<app-data-table
+  [data]="investmentsCategories()"
+  [columns]="columns()"
+  [loading]="isLoading()"
+  [errorMessage]="errorMessage()"
+  [showAdd]="true"
   (edit)="editInvestmentCategory($event)"
   (add)="addInvestmentInvestmentCategory()"
-></app-generic-table>
+>
+  <!-- active: chip verde/rojo -->
+  <ng-template appDataTableCell="active" let-value="value">
+    <span class="chip" [class.chip-active]="value" [class.chip-inactive]="!value">
+      {{ value ? ('labels.yes' | translate) : ('labels.no' | translate) }}
+    </span>
+  </ng-template>
+</app-data-table>

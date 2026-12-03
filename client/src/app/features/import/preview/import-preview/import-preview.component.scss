@@ -93,7 +93,7 @@
 
 /* ── Tabla de preview: scroll propio, cabecera fija, filas compactas ── */
 .table-container {
-  max-height: 62vh;
+  max-height: max(12rem, calc(100vh - 27rem));
   overflow: auto;
   border: 1px solid rgba(0, 0, 0, 0.08);
   border-radius: 8px;

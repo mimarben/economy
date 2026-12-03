@@ -1,0 +1,18 @@
+/* Active/inactive chip */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.125rem 0.625rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+}
+.chip-active {
+  background: #16a34a1a;
+  color: #16a34a;
+}
+.chip-inactive {
+  background: #dc26261a;
+  color: #dc2626;
+}
