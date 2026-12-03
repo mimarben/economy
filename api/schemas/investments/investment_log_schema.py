@@ -13,15 +13,15 @@ class InvestmentLogBase(BaseModel):
 
     Per action the user enters:
     - buy / sell: quantity, price_per_unit, optional fees
-      → invested_amount = quantity × price_per_unit ± fees (auto-calculated)
+      → invested_amount = quantity × price_per_unit + fees (auto-calculated)
       When the bank charges a different total, set invested_amount directly.
     - transfer: quantity (positive = in, negative = out), optional price_per_unit
     - deposit: invested_amount (contribution to a managed portfolio, no units)
     - dividend / fee: invested_amount (no units)
     - hold: current_value (bank valuation), optional quantity and price_per_unit
 
-    ``invested_amount`` is what the bank charged (buy) or paid (sell). When
-    omitted, the service calculates it from quantity, price and fees.
+    ``invested_amount`` is the entered total or the calculated trade total.
+    The calculated sale total is not necessarily the net proceeds.
     ``current_value`` is ONLY for the ``hold`` action (bank statement valuation).
     """
 
@@ -36,7 +36,7 @@ class InvestmentLogBase(BaseModel):
     price_per_unit: Optional[Decimal] = Field(None, gt=0, description="Price per unit")
     fees: Optional[Decimal] = Field(None, ge=0, description="Commission charged by the bank")
     invested_amount: Optional[Decimal] = Field(
-        None, gt=0, description="Money paid (buy) or received (sell); auto-calculated when omitted"
+        None, gt=0, description="Trade total; auto-calculated with fees added when omitted"
     )
     current_value: Optional[Decimal] = Field(
         None, gt=0, description="Bank valuation — ONLY for the 'hold' action"
@@ -52,6 +52,7 @@ class InvestmentLogRead(InvestmentLogBase, AuditFields):
     """Response schema for InvestmentLog."""
 
     id: int
+    external_ref: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -71,6 +72,15 @@ class InvestmentLogCreate(InvestmentLogBase):
             except ValueError:
                 continue
         return v
+
+
+class InvestmentTransferCreate(BaseModel):
+    date: DateType
+    source_leg_id: int = Field(..., gt=0)
+    target_leg_id: int = Field(..., gt=0)
+    source_quantity: Decimal = Field(..., gt=0, lt=10000000000, decimal_places=8)
+    target_quantity: Decimal = Field(..., gt=0, lt=10000000000, decimal_places=8)
+    note: Optional[str] = None
 
 
 class InvestmentLogUpdate(BaseModel):

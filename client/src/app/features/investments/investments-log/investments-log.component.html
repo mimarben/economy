@@ -1,3 +1,6 @@
+<button mat-stroked-button type="button" (click)="openTransferDialog()" [disabled]="isLoading() || transferOptions.length < 2">
+  {{ 'investments_log.transfer_title' | translate }}
+</button>
 <app-data-table
   [data]="investmentlogs()"
   [columns]="columns()"

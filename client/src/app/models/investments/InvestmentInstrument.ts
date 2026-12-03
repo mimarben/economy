@@ -10,6 +10,9 @@ export interface InvestmentInstrument {
   price_per_unit?: number | null;
   total?: number | null;
   percentage?: number | null;
+  market_price?: number | null;
+  market_total?: number | null;
+  market_percentage?: number | null;
   created_at?: string;
   updated_at?: string;
 }

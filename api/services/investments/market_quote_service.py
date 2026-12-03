@@ -46,6 +46,7 @@ from services.investments.position_calculator import (
     DIVIDEND,
     FEE,
     SELL,
+    WITHDRAW,
     MovementLine,
 )
 from services.investments.yahoo_market_provider import YahooMarketProvider
@@ -632,7 +633,7 @@ def _build_value_series(
         if amount is not None:
             if action in (*CONTRIBUTION_ACTIONS, FEE):
                 contributed += amount
-            elif action in (SELL, DIVIDEND):
+            elif action in (SELL, WITHDRAW, DIVIDEND):
                 contributed -= amount
         units = line.units_after if line.units_after is not None else units
         if action == ActionEnum.HOLD.value and movement.current_value is not None:

@@ -221,7 +221,14 @@
   "investments_log": {
     "title": "Investments Log",
     "contribution": "Contribution",
-    "trade_calculation_hint": "For buys and sells, enter two values (units, price, or total) to calculate the third, including fees. If the investment has associated instruments, link each buy, sell, or transfer to its instrument. For a managed portfolio, use Contribution with the invested amount, without units or price. Record the bank balance separately with Hold, under Current value."
+    "transfer_title": "Transfer between instruments",
+    "transfer_source": "Source instrument",
+    "transfer_target": "Destination instrument",
+    "transfer_source_quantity": "Units leaving",
+    "transfer_target_quantity": "Units received",
+    "transfer_hint": "Enter the units for both instruments. The transferred acquisition cost will be preserved.",
+    "transfer_edit_unsupported": "A transfer leg cannot be edited or duplicated separately. Delete the transfer and record it again.",
+    "trade_calculation_hint": "For buys and sells, enter two values (units, price, or total) to calculate the third. Fees are also added to sales, so the calculated amount may differ from net proceeds. Changing fees recalculates the total unless another value is being calculated. If the investment has associated instruments, link each buy, sell, or transfer to its instrument. For a managed portfolio, use Contribution with the invested amount, without units or price. Record the bank balance separately with Hold, under Current value."
   },
   "instruments": {
     "title": "Instruments",
@@ -909,6 +916,7 @@
     "add": "Add instrument",
     "catalog_instrument": "Catalog instrument",
     "log_note": "Associating an instrument does not record units or price. Add those details as movements in Investments Log.",
+    "market_note": "Price and total use the latest quote when available; otherwise, movement-derived values are shown. Market percentages require quotes for all instruments with units; if one is missing, the movement-derived percentage is shown. Refresh quotes from the investments dashboard.",
     "no_available_instruments": "No instruments are available. Create one in the instrument catalog first.",
     "units": "Units",
     "price_per_unit": "Price/unit",

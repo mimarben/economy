@@ -38,3 +38,14 @@ class InvestmentInstrumentRepository(BaseRepository[InvestmentInstrument]):
         for row in rows:
             result.setdefault(row.investment_id, []).append(row)
         return result
+
+    def lock_by_ids(self, ids: list[int]) -> dict[int, InvestmentInstrument]:
+        if not ids:
+            return {}
+        stmt = (
+            select(InvestmentInstrument)
+            .where(InvestmentInstrument.id.in_(ids), InvestmentInstrument.deleted_at.is_(None))
+            .order_by(InvestmentInstrument.id)
+            .with_for_update()
+        )
+        return {row.id: row for row in self.db.execute(stmt).scalars()}

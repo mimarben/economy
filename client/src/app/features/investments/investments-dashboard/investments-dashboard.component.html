@@ -177,7 +177,7 @@
               <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col">{{ 'investments_dashboard.col.contributed' | translate }}</th>
               <td mat-cell *matCellDef="let row" class="numeric">
                 @if (row.has_members) {
-                  {{ row.cash_in | currency:row.currency:'symbol':'1.2-2':(translate.getCurrentLang() === 'es' ? 'es' : 'en') }}
+                  {{ row.net_contributed | currency:row.currency:'symbol':'1.2-2':(translate.getCurrentLang() === 'es' ? 'es' : 'en') }}
                   <small>{{ 'investments_dashboard.group.invested' | translate }}</small>
                 } @else {
                   {{ row.net_contributed | number:'1.2-2' }} {{ row.currency }}

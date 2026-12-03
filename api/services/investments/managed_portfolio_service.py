@@ -18,7 +18,7 @@ from schemas.investments.managed_portfolio_schema import (
 from services.investments.market_quote_service import _currency_code, verified_close_key
 from services.investments.position_calculator import (
     BUY, DEPOSIT, DIVIDEND, FEE, SELL, WITHDRAW, ZERO, Movement, MovementLine, PositionMetrics,
-    calculate, money, trade_amount,
+    calculate, is_calculated_trade_amount, money, trade_amount,
 )
 
 OPENING = "opening"
@@ -93,14 +93,15 @@ class ManagedPortfolioService:
             if trade_id is not None and current is None:
                 raise ValueError("PORTFOLIO_TRADE_NOT_FOUND")
             given_amount = data.amount
-            if current is not None and given_amount == current.amount:
-                try:
-                    old_calculated = trade_amount(current.action, current.quantity, current.price_per_unit, current.fees, None)
-                except ValueError:
-                    # The broker may have supplied positive proceeds despite a zero computed amount.
-                    old_calculated = None
-                if given_amount == old_calculated:
-                    given_amount = None
+            if (
+                current is not None and given_amount == current.amount
+                and (data.action, data.quantity, data.price_per_unit, data.fees)
+                != (current.action, current.quantity, current.price_per_unit, current.fees)
+                and (data.fees != current.fees or is_calculated_trade_amount(
+                    current.action, current.quantity, current.price_per_unit, current.fees, current.amount,
+                ))
+            ):
+                given_amount = None
             amount = trade_amount(data.action, data.quantity, data.price_per_unit, data.fees, given_amount)
             values = data.model_dump(exclude={"isin", "amount"})
             if current is None:

@@ -104,7 +104,7 @@ class TestInvestmentLogService:
         assert log.origin == "manual"
         assert log.current_value is None
 
-    def test_sell_amount_deducts_the_commission(self, db_session):
+    def test_sell_amount_adds_the_commission(self, db_session):
         position = make_position(db_session)
         service = InvestmentLogService(db_session)
         service.create(InvestmentLogCreate(
@@ -115,7 +115,7 @@ class TestInvestmentLogService:
             date=D2, action="sell", investment_id=position.id, quantity="4", price_per_unit="150", fees="5",
         ))
 
-        assert log.invested_amount == Decimal("595.00")
+        assert log.invested_amount == Decimal("605.00")
 
     @pytest.mark.parametrize(("quantity", "price", "expected_quantity", "expected_price"), [
         ("3", None, "3", "33.33333333"),
@@ -134,18 +134,18 @@ class TestInvestmentLogService:
         assert log.price_per_unit == Decimal(expected_price)
         assert log.invested_amount == Decimal("101")
 
-    def test_sell_infers_units_from_net_proceeds_and_checks_the_balance(self, db_session):
+    def test_sell_infers_units_from_total_and_checks_the_balance(self, db_session):
         position = make_position(db_session)
         add_movement(db_session, position, "buy", D1, quantity="3", price="10", amount="30")
         service = InvestmentLogService(db_session)
         sale = InvestmentLogCreate(
             date=D2, action="sell", investment_id=position.id,
-            price_per_unit="20", invested_amount="59", fees="1",
+            price_per_unit="20", invested_amount="61", fees="1",
         )
 
         log = service.create(sale)
         assert log.quantity == Decimal("3")
-        assert log.invested_amount == Decimal("59")
+        assert log.invested_amount == Decimal("61")
         with pytest.raises(ValueError, match="INSUFFICIENT_UNITS"):
             service.create(sale.model_copy(update={"date": D3}))
 
@@ -263,7 +263,7 @@ class TestInvestmentLogService:
 
         updated = service.update(sale.id, InvestmentLogUpdate(fees="5"))
 
-        assert updated.invested_amount == Decimal("595.00")
+        assert updated.invested_amount == Decimal("605.00")
         assert updated.quantity == Decimal("4")
 
         # The other movements bound what this one may do
@@ -385,8 +385,8 @@ class TestPositionService:
         assert [(m.action, m.units_after) for m in detail.movements] == [
             ("buy", Decimal("10")), ("sell", Decimal("6")),
         ]
-        assert detail.movements[1].amount == Decimal("595.00")
-        assert detail.realized_pl == Decimal("195.00")  # 595 - 4 x 100
+        assert detail.movements[1].amount == Decimal("605.00")
+        assert detail.realized_pl == Decimal("205.00")  # 605 - 4 x 100
 
     def test_detail_of_unknown_position(self, db_session):
         with pytest.raises(ValueError, match="INVESTMENT_NOT_FOUND"):

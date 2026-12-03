@@ -92,7 +92,7 @@ class DashboardEntry(BaseModel):
     contributions: int = 0
     last_contribution_date: Optional[DateType] = None
     cash_in: Decimal = Field(default=Decimal("0"), description="Buys: what the bank charged")
-    cash_out: Decimal = Field(default=Decimal("0"), description="Sells: what the bank paid")
+    cash_out: Decimal = Field(default=Decimal("0"), description="Sale and withdrawal amounts")
     # Units and cost
     units: Optional[Decimal] = Field(None, description="Units held, None when never recorded")
     avg_price: Optional[Decimal] = Field(None, description="Mean purchase price")

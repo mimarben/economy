@@ -1,6 +1,8 @@
 import { TranslateService } from '@ngx-translate/core';
 import { inject, Component, OnInit, ChangeDetectionStrategy, signal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
+import { MatButtonModule } from '@angular/material/button';
+import { TranslateModule } from '@ngx-translate/core';
 import { forkJoin } from 'rxjs';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
 import { DataTableComponent } from '@shared/data-table/data-table.component';
@@ -13,7 +15,7 @@ import { InvestmentBase as Investment } from '@investments_models/InvestmentBase
 import { Instrument } from '@investments_models/Instrument';
 import { InvestmentInstrument } from '@investments_models/InvestmentInstrument';
 import { FormFieldConfig } from '@shared/generic-form/form-config';
-import { InvestmentLogService } from '@investments_services/investment-log.service';
+import { InvestmentLogService, InvestmentTransfer } from '@investments_services/investment-log.service';
 import { InvestmentService } from '@investments_services/investment.service';
 import { InstrumentService } from '@investments_services/instrument.service';
 import { InvestmentInstrumentService } from '@investments_services/investment-instrument.service';
@@ -24,7 +26,7 @@ import { withTradeCalculation } from './trade-calculation';
 
 @Component({
   selector: 'app-investments-log',
-  imports: [DataTableComponent],
+  imports: [DataTableComponent, MatButtonModule, TranslateModule],
   templateUrl: './investments-log.component.html',
   styleUrl: './investments-log.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -41,6 +43,7 @@ export class InvestmentsLogComponent implements OnInit {
   instrumentLegMap: Record<number, string> = {};
   private instrumentsByInvestment: Record<number, InvestmentInstrument[]> = {};
   private instrumentMap: Record<number, Instrument> = {};
+  transferOptions: { value: number; label: string }[] = [];
 
   constructor(
     private investmentlogService: InvestmentLogService,
@@ -132,6 +135,19 @@ export class InvestmentsLogComponent implements OnInit {
         this.instrumentLegMap[leg.id] = `${this.investmentMap[investmentId]} · ${name}`;
       });
     });
+    this.transferOptions = investments.flatMap(investment => {
+      const investmentId = investment.id as number;
+      const childIds = investments
+        .filter(child => child.parent_investment_id === investmentId)
+        .map(child => child.id as number);
+      return (this.instrumentsByInvestment[investmentId] ?? [])
+        .filter(leg => leg.id != null && !childIds.some(childId =>
+          (this.instrumentsByInvestment[childId] ?? []).some(childLeg =>
+            leg.instrument_id != null && childLeg.instrument_id === leg.instrument_id,
+          ),
+        ))
+        .map(leg => ({ value: leg.id as number, label: this.instrumentLegMap[leg.id as number] }));
+    });
 
     const relationOptions = {
       investment: investments.map(investment => ({
@@ -189,7 +205,11 @@ export class InvestmentsLogComponent implements OnInit {
   openDialog(data?: Partial<InvestmentLog>): void {
     const fields = this.formFields.map(field => ({
       ...field,
-      options: field.options ? [...field.options] : undefined,
+      options: field.options?.filter(option =>
+        field.key !== 'action'
+        || ['buy', 'sell', 'deposit', 'withdraw', 'hold'].includes(option.value)
+        || option.value === data?.action,
+      ),
     }));
     const investmentField = fields.find(field => field.key === 'investment_id');
     const instrumentField = fields.find(field => field.key === 'investment_instrument_id');
@@ -220,7 +240,7 @@ export class InvestmentsLogComponent implements OnInit {
         title: data?.id ? 'dialogs.edit_investment_log' : 'dialogs.new_investment_log',
         description: 'investments_log.trade_calculation_hint',
         fields: withTradeCalculation(fields, data),
-        initialData: data || { date: new Date() },
+        initialData: data?.id ? data : { date: new Date(), ...data, fees: data?.fees ?? 0 },
       },
     });
 
@@ -232,6 +252,10 @@ export class InvestmentsLogComponent implements OnInit {
   }
 
   edit(investmentlog: InvestmentLog): void {
+    if (investmentlog.external_ref?.startsWith('instrument-transfer:')) {
+      this.toastService.error('investments_log.transfer_edit_unsupported');
+      return;
+    }
     this.openDialog(investmentlog);
   }
 
@@ -240,6 +264,10 @@ export class InvestmentsLogComponent implements OnInit {
   }
 
   duplicate(investmentlog: InvestmentLog): void {
+    if (investmentlog.external_ref?.startsWith('instrument-transfer:')) {
+      this.toastService.error('investments_log.transfer_edit_unsupported');
+      return;
+    }
     const { id: _id, ...copy } = investmentlog as any;
     this.openDialog(copy);
   }
@@ -248,11 +276,42 @@ export class InvestmentsLogComponent implements OnInit {
     if (!confirm(this.translate.instant('confirm.delete_investment_log'))) return;
     this.investmentlogService.delete(investmentlog.id!).subscribe({
       next: () => {
-        this.investmentlogs.update(arr => arr.filter(l => l.id !== investmentlog.id));
+        this.investmentlogs.update(arr => arr.filter(l =>
+          l.id !== investmentlog.id && (!investmentlog.external_ref?.startsWith('instrument-transfer:')
+            || l.external_ref !== investmentlog.external_ref),
+        ));
       },
       error: (err) => {
         this.toastService.showError(err);
       },
+    });
+  }
+
+  openTransferDialog(): void {
+    const fields: FormFieldConfig[] = [
+      { key: 'date', label: 'fields.date', type: 'date', required: true },
+      { key: 'source_leg_id', label: 'investments_log.transfer_source', type: 'select', required: true, options: this.transferOptions },
+      { key: 'source_quantity', label: 'investments_log.transfer_source_quantity', type: 'number', required: true, min: 0.00000001 },
+      { key: 'target_leg_id', label: 'investments_log.transfer_target', type: 'select', required: true, options: this.transferOptions },
+      { key: 'target_quantity', label: 'investments_log.transfer_target_quantity', type: 'number', required: true, min: 0.00000001 },
+      { key: 'note', label: 'fields.note', type: 'text' },
+    ];
+    this.dialog.open(GenericDialogComponent, {
+      data: {
+        title: 'investments_log.transfer_title',
+        description: 'investments_log.transfer_hint',
+        fields,
+        initialData: { date: new Date() },
+      },
+    }).afterClosed().subscribe((result: InvestmentTransfer | undefined) => {
+      if (!result) return;
+      this.investmentlogService.transfer(result).subscribe({
+        next: response => {
+          this.investmentlogs.update(logs => [...response.response, ...logs]);
+          this.toastService.showToast(response, environment.toastType.Success, {});
+        },
+        error: error => this.toastService.showError(error),
+      });
     });
   }
 

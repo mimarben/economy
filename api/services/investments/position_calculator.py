@@ -6,8 +6,8 @@ average purchase price, the cash in and out, the realized and unrealized P/L.
 
 Per action, a movement means:
 
-- ``buy``      units in;  cash out = units x price + fees (or the amount the bank charged)
-- ``sell``     units out; cash in  = units x price - fees (or the amount the bank paid)
+- ``buy``      units in;  amount = units x price + fees (or an explicitly entered amount)
+- ``sell``     units out; amount = units x price + fees (or an explicitly entered amount)
 - ``deposit``  capital contributed to a managed portfolio (no units)
 - ``transfer`` units in/out with no cash (signed quantity); with a price it
                enters the average like a buy
@@ -27,8 +27,9 @@ movement are unknown::
     unrealized = total - realized
 
 which, when every purchase is priced, is the same as valuing the units
-still held at the average price. Buy and sell commissions are already inside
-the amounts the bank charged or paid; ``fees`` lists every commission.
+still held at the average price when the amounts represent actual cash flows.
+Calculated trade totals add fees on both buys and sells; a sale total is
+therefore not necessarily net proceeds. ``fees`` lists every commission.
 """
 from dataclasses import dataclass
 from datetime import date
@@ -104,7 +105,7 @@ class MovementLine:
     """A movement plus the position state right after it."""
 
     movement: Movement
-    amount: Optional[Decimal] = None  # resolved charged/paid amount
+    amount: Optional[Decimal] = None  # resolved trade amount
     units_after: Optional[Decimal] = None
     avg_price_after: Optional[Decimal] = None
 
@@ -114,7 +115,7 @@ class PositionMetrics:
     units: Optional[Decimal] = None  # None: no unit movement ever recorded
     avg_price: Optional[Decimal] = None  # mean purchase price, None when unknown
     cash_in: Decimal = ZERO  # purchases (fees included) and deposits
-    cash_out: Decimal = ZERO  # sells: what the bank paid (fees deducted)
+    cash_out: Decimal = ZERO  # sales and withdrawals
     dividends: Decimal = ZERO
     fees: Decimal = ZERO  # every commission: buy, sell, retention, standalone
     standalone_fees: Decimal = ZERO  # fees that moved cash on their own (not inside a buy/sell)
@@ -143,9 +144,9 @@ class PositionMetrics:
         """Everything the position has earned or lost so far.
 
         Counted as cash, so it holds whether or not the units are known:
-        what it is worth plus what the sales and dividends brought in, minus
-        what the purchases, deposits and standalone fees took out. Buy and sell
-        commissions are already inside those amounts.
+        what it is worth plus sale amounts and dividends, minus purchase
+        amounts, deposits and standalone fees. A calculated sale amount adds
+        its commission, and therefore may differ from actual net proceeds.
         """
         if value is None or self.movement_count == 0:
             return None
@@ -166,18 +167,26 @@ def movement_amount(
     fees: Optional[Decimal],
     amount: Optional[Decimal],
 ) -> Optional[Decimal]:
-    """Charged (buy) / paid (sell) amount: the bank's figure when given,
-    otherwise units x price with the commission added or deducted."""
+    """Use the given trade amount, otherwise add the commission to units x price."""
     if amount is not None:
         return amount
     if quantity is None or price_per_unit is None:
         return None
     gross = quantity * price_per_unit
-    if action == BUY:
+    if action in (BUY, SELL):
         return gross + (fees or ZERO)
-    if action == SELL:
-        return gross - (fees or ZERO)
     return None
+
+
+def is_calculated_trade_amount(action, quantity, price, fees, amount) -> bool:
+    """Recognize current totals and legacy sale totals without changing stored amounts."""
+    calculated = movement_amount(action, quantity, price, fees, None)
+    if calculated is None or amount is None:
+        return False
+    candidates = [calculated]
+    if action == SELL:
+        candidates.append(quantity * price - (fees or ZERO))
+    return any(amount in (value, value.quantize(CENT, rounding=ROUND_HALF_UP)) for value in candidates)
 
 
 def validate_movement(movement: Movement, before: PositionMetrics) -> None:
@@ -290,7 +299,7 @@ def calculate(logs: Sequence) -> Tuple[PositionMetrics, List[MovementLine]]:
             if amount is not None:
                 metrics.cash_out += amount
                 if gross is not None:
-                    sell_fees += gross - amount
+                    sell_fees += abs(gross - amount)
                 if quantity is not None:
                     metrics.realized_pl += amount - sold_cost
             else:

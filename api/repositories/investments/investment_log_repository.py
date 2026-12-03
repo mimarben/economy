@@ -23,6 +23,11 @@ class InvestmentLogRepository(BaseRepository[InvestmentLog]):
         )
         return self.db.execute(stmt).scalars().all()
 
+    def get_by_external_ref(self, external_ref: str) -> List[InvestmentLog]:
+        return list(self.db.execute(
+            self._base_query().where(InvestmentLog.external_ref == external_ref)
+        ).scalars())
+
     def get_logs_for_investments(
         self, investment_ids: List[int]
     ) -> Dict[int, List[InvestmentLog]]:

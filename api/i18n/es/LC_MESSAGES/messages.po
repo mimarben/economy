@@ -461,6 +461,27 @@ msgstr "Indica el valor o las unidades que muestra el banco."
 msgid "INSUFFICIENT_UNITS"
 msgstr "La posición no tiene unidades suficientes."
 
+msgid "TRANSFER_INSTRUMENTS_INVALID"
+msgstr "Selecciona dos instrumentos distintos de la misma cartera, cuenta y divisa."
+
+msgid "TRANSFER_COST_UNKNOWN"
+msgstr "No se conoce el coste de adquisición de las unidades de origen."
+
+msgid "TRANSFER_COST_PRECISION"
+msgstr "No se puede conservar el coste con la precisión disponible."
+
+msgid "TRANSFER_LATER_MOVEMENTS"
+msgstr "Hay movimientos posteriores; revísalos antes de modificar esta operación."
+
+msgid "TRANSFER_EDIT_UNSUPPORTED"
+msgstr "No se puede editar una parte de la transferencia; elimina la operación completa y vuelve a registrarla."
+
+msgid "TRANSFER_PAIR_INVALID"
+msgstr "La transferencia está incompleta. Revisa sus movimientos antes de eliminarla."
+
+msgid "INSTRUMENT_HAS_MOVEMENTS"
+msgstr "Este instrumento tiene movimientos. No se puede cambiar ni eliminar mientras estén vinculados."
+
 msgid "UNSUPPORTED_ACTION"
 msgstr "Tipo de movimiento no válido."
 

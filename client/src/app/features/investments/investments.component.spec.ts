@@ -36,6 +36,54 @@ describe('InvestmentsComponent', () => {
     expect(fixture.componentInstance).toBeTruthy();
   });
 
+  it('shows the net contributed amount returned for an investment', () => {
+    const component = fixture.componentInstance;
+    (component.ngOnInit as jasmine.Spy).and.callThrough();
+    fixture.detectChanges();
+    http.expectOne('/api/investments').flush({ response: [{
+      id: 23, description: 'Portfolio', currency: 'EUR', account_id: 1, category_id: 1,
+    }] });
+    http.expectOne('/api/meta/investment').flush({ fields: [] });
+    http.expectOne('/api/accounts').flush({ response: [] });
+    http.expectOne('/api/investment_categories').flush({ response: [] });
+    http.expectOne('/api/instruments').flush({ response: [] });
+    http.expectOne('/api/positions').flush({ response: {
+      positions: [{ investment_id: 23, net_contributed: 1180 }],
+    } });
+    http.expectOne('/api/investments/23/instruments').flush({ response: [] });
+    expect(component.rootInvestments()[0].net_contributed).toBe(1180);
+    expect(component.columns().some(column => column.field === 'net_contributed')).toBeTrue();
+  });
+
+  it('shows movement-derived values when market values are unavailable', () => {
+    const component = fixture.componentInstance;
+    component.rootInvestments.set([{
+      id: 23,
+      currency: CurrencyEnum.EUR,
+    } as Investment]);
+    component.expanded.set(23);
+    component.instrumentsByInvestment.set({
+      23: [{
+        id: 1,
+        investment_id: 23,
+        units: 2,
+        price_per_unit: 12.5,
+        total: 25,
+        percentage: 100,
+        market_price: null,
+        market_total: null,
+        market_percentage: null,
+      }],
+    });
+
+    fixture.detectChanges();
+
+    const cells = fixture.nativeElement.querySelectorAll('.instruments-table tbody tr td');
+    expect(cells[4].textContent.trim()).toBe('12.50');
+    expect(cells[5].textContent.trim()).toContain('25.00');
+    expect(cells[6].textContent.trim()).toBe('100.00%');
+  });
+
   it('only offers catalog instruments not already attached to this investment', () => {
     const component = fixture.componentInstance;
     const makeInstrument = (id: number, name: string): Instrument => ({

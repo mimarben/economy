@@ -461,6 +461,27 @@ msgstr "Enter the value or the units shown by the bank."
 msgid "INSUFFICIENT_UNITS"
 msgstr "The position does not hold enough units."
 
+msgid "TRANSFER_INSTRUMENTS_INVALID"
+msgstr "Select two different instruments in the same portfolio, account and currency."
+
+msgid "TRANSFER_COST_UNKNOWN"
+msgstr "The acquisition cost of the source units is unknown."
+
+msgid "TRANSFER_COST_PRECISION"
+msgstr "The acquisition cost cannot be preserved with the available precision."
+
+msgid "TRANSFER_LATER_MOVEMENTS"
+msgstr "Later movements exist; review them before changing this operation."
+
+msgid "TRANSFER_EDIT_UNSUPPORTED"
+msgstr "A transfer leg cannot be edited separately; delete the complete transfer and record it again."
+
+msgid "TRANSFER_PAIR_INVALID"
+msgstr "The transfer is incomplete. Review its movements before deleting it."
+
+msgid "INSTRUMENT_HAS_MOVEMENTS"
+msgstr "This instrument has linked movements and cannot be changed or removed."
+
 msgid "UNSUPPORTED_ACTION"
 msgstr "Invalid movement type."
 

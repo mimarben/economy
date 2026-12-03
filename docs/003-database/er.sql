@@ -396,9 +396,9 @@ CREATE INDEX ix_investment_instruments_instrument ON investment_instruments (ins
 
 -- MOVEMENTS of a position. One row per operation (what the user did) or per
 -- bank valuation snapshot (action 'hold'). The charged/paid amount is
--- calculated by the backend from units x price +/- fees when not given.
+-- calculated by the backend from units x price + fees when not given.
 --   buy      quantity in   , amount = quantity*price + fees
---   sell     quantity out  , amount = quantity*price - fees
+--   sell     quantity out  , amount = quantity*price + fees
 --   deposit  invested_amount (contribution to a managed portfolio, no units)
 --   withdraw invested_amount (withdrawal from a managed portfolio, no units)
 --   transfer quantity signed, no cash (price optional)

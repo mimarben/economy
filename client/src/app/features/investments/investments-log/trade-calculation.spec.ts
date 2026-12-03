@@ -5,7 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { FormControl, FormGroup } from '@angular/forms';
 import { MatButtonHarness } from '@angular/material/button/testing';
-import { MATERIAL_ANIMATIONS } from '@angular/material/core';
+import { MATERIAL_ANIMATIONS, provideNativeDateAdapter } from '@angular/material/core';
 import { MatDialogHarness } from '@angular/material/dialog/testing';
 import { MatInputHarness } from '@angular/material/input/testing';
 import { MatSelectHarness } from '@angular/material/select/testing';
@@ -34,7 +34,7 @@ describe('Investment log calculation', () => {
     return form.controls;
   }
 
-  it('calculates the total in cents, follows fee changes, and allows an exact total from the statement', () => {
+  it('calculates the total in cents and recalculates a manual total when fees change', () => {
     const fields = createForm();
     fields.quantity.setValue(3);
     fields.price_per_unit.setValue(0.335);
@@ -45,7 +45,7 @@ describe('Investment log calculation', () => {
     fields.invested_amount.setValue(null);
     fields.invested_amount.setValue(2);
     fields.fees.setValue(1.01);
-    expect(fields.invested_amount.value).toBe(2);
+    expect(fields.invested_amount.value).toBe(2.02);
   });
 
   it('derives price from the purchase total less fees and clears the result for an impossible total', () => {
@@ -58,10 +58,10 @@ describe('Investment log calculation', () => {
     expect(fields.price_per_unit.value).toBeNull();
   });
 
-  it('derives units from sale proceeds plus fees and stops applying trade calculations on hold', () => {
+  it('derives units from the sale total less fees and stops applying trade calculations on hold', () => {
     const fields = createForm('sell');
     fields.fees.setValue(1);
-    fields.invested_amount.setValue(19);
+    fields.invested_amount.setValue(21);
     fields.price_per_unit.setValue(100_000_000);
     expect(fields.quantity.value).toBe(0.0000002);
 
@@ -70,11 +70,31 @@ describe('Investment log calculation', () => {
     expect(fields.quantity.value).toBeNull();
   });
 
-  function createLogFixture(investments: object[] = []) {
+  it('adds fees to sale totals and derives the price from the same total', () => {
+    const total = createForm('sell');
+    total.quantity.setValue(2);
+    total.price_per_unit.setValue(10);
+    total.fees.setValue(1);
+    expect(total.invested_amount.value).toBe(21);
+    total.fees.setValue(0);
+    expect(total.invested_amount.value).toBe(20);
+
+    const price = createForm('sell');
+    price.fees.setValue(1);
+    price.invested_amount.setValue(21);
+    price.quantity.setValue(2);
+    expect(price.price_per_unit.value).toBe(10);
+  });
+
+  function createLogFixture(
+    investments: object[] = [],
+    instruments: object[] = [],
+    legs: Record<string, object[]> = {},
+  ) {
     TestBed.configureTestingModule({
       imports: [InvestmentsLogComponent],
       providers: [
-        provideHttpClient(), provideHttpClientTesting(), provideTranslateService(),
+        provideHttpClient(), provideHttpClientTesting(), provideTranslateService(), provideNativeDateAdapter(),
         { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
         { provide: ToastService, useValue: jasmine.createSpyObj('ToastService', ['showToast']) },
       ],
@@ -90,6 +110,7 @@ describe('Investment log calculation', () => {
     const http = TestBed.inject(HttpTestingController);
     http.expectOne('/api/investment_logs').flush({ response: [] });
     http.expectOne('/api/investments').flush({ response: investments });
+    http.expectOne('/api/instruments').flush({ response: instruments });
     http.expectOne('/api/meta/investment-log').flush({
       fields: [
         ...(investments.length ? [{ key: 'investment_id', type: 'select', relation: 'investment', required: true }] : []),
@@ -97,6 +118,9 @@ describe('Investment log calculation', () => {
         ...['quantity', 'price_per_unit', 'fees', 'invested_amount'].map(key => ({ key, type: 'number' })),
       ],
     });
+    if (investments.length) {
+      http.expectOne(request => request.url === '/api/investments/instruments').flush({ response: legs });
+    }
     return { fixture, http };
   }
 
@@ -133,6 +157,7 @@ describe('Investment log calculation', () => {
     const { root, http } = openLogDialog();
     const dialog = await root.getHarness(MatDialogHarness);
     expect(await dialog.getTitleText()).toBe('Nuevo movimiento de inversión');
+    expect(await (await dialog.getHarness(MatInputHarness.with({ selector: '#fees' }))).getValue()).toBe('0');
     await (await dialog.getHarness(MatSelectHarness)).clickOptions({ text: 'enum.action.buy' });
     for (const [id, value] of [['quantity', '2'], ['price_per_unit', '10'], ['fees', '1.25']]) {
       await (await dialog.getHarness(MatInputHarness.with({ selector: `#${id}` }))).setValue(value);
@@ -145,6 +170,82 @@ describe('Investment log calculation', () => {
     const request = http.expectOne({ method: 'POST', url: '/api/investment_logs' });
     expect(request.request.body).toEqual(jasmine.objectContaining({ invested_amount: 20, fees: null }));
     request.flush({ response: { ...request.request.body, quantity: 2, price_per_unit: 10 } });
+    http.verify();
+  });
+
+  it('recalculates an existing sale with string-valued legacy amounts when fees change', async () => {
+    const { fixture, http } = createLogFixture();
+    fixture.componentInstance.openDialog(JSON.parse(
+      '{"id":1,"action":"sell","quantity":"2","price_per_unit":"10","fees":"1","invested_amount":"19"}',
+    ));
+    const dialog = await TestbedHarnessEnvironment.documentRootLoader(fixture).getHarness(MatDialogHarness);
+    const fees = await dialog.getHarness(MatInputHarness.with({ selector: '#fees' }));
+    const amount = await dialog.getHarness(MatInputHarness.with({ selector: '#invested_amount' }));
+    expect(await fees.getValue()).toBe('1');
+    expect(await amount.getValue()).toBe('19');
+    await fees.setValue('2');
+    expect(await amount.getValue()).toBe('22');
+    await fees.setValue('0');
+    expect(await amount.getValue()).toBe('20');
+    await (await dialog.getHarness(MatButtonHarness.with({ text: 'common.save' }))).click();
+    const request = http.expectOne({ method: 'PATCH', url: '/api/investment_logs/1' });
+    expect(request.request.body).toEqual(jasmine.objectContaining({ invested_amount: 20, fees: '0' }));
+    request.flush({ response: request.request.body });
+    http.verify();
+  });
+
+  it('recalculates an existing manually entered total when fees change', async () => {
+    const { fixture, http } = createLogFixture();
+    fixture.componentInstance.openDialog(JSON.parse(
+      '{"id":1,"action":"sell","quantity":"2","price_per_unit":"10","fees":"0","invested_amount":"25"}',
+    ));
+    const dialog = await TestbedHarnessEnvironment.documentRootLoader(fixture).getHarness(MatDialogHarness);
+    await (await dialog.getHarness(MatInputHarness.with({ selector: '#fees' }))).setValue('1');
+    expect(await (await dialog.getHarness(MatInputHarness.with({ selector: '#invested_amount' }))).getValue()).toBe('21');
+    http.verify();
+  });
+
+  it('derives unit price in the dialog from the total and units', async () => {
+    const { root, http } = openLogDialog();
+    const dialog = await root.getHarness(MatDialogHarness);
+    await (await dialog.getHarness(MatSelectHarness.with({ selector: '#action' }))).clickOptions({ text: 'enum.action.buy' });
+    await (await dialog.getHarness(MatInputHarness.with({ selector: '#invested_amount' }))).setValue('100');
+    await (await dialog.getHarness(MatInputHarness.with({ selector: '#quantity' }))).setValue('4');
+    expect(await (await dialog.getHarness(MatInputHarness.with({ selector: '#price_per_unit' }))).getValue()).toBe('25');
+    http.verify();
+  });
+
+  it('derives units in the dialog from the total and price', async () => {
+    const { root, http } = openLogDialog();
+    const dialog = await root.getHarness(MatDialogHarness);
+    await (await dialog.getHarness(MatSelectHarness.with({ selector: '#action' }))).clickOptions({ text: 'enum.action.buy' });
+    await (await dialog.getHarness(MatInputHarness.with({ selector: '#invested_amount' }))).setValue('100');
+    await (await dialog.getHarness(MatInputHarness.with({ selector: '#price_per_unit' }))).setValue('25');
+    expect(await (await dialog.getHarness(MatInputHarness.with({ selector: '#quantity' }))).getValue()).toBe('4');
+    http.verify();
+  });
+
+  it('submits a linked transfer with the units of both instruments', async () => {
+    const { fixture, http } = createLogFixture(
+      [{ id: 1, description: 'Portfolio' }],
+      [{ id: 11, name: 'Source' }, { id: 12, name: 'Target' }],
+      { '1': [
+        { id: 21, investment_id: 1, instrument_id: 11, units: 10 },
+        { id: 22, investment_id: 1, instrument_id: 12, units: 0 },
+      ] },
+    );
+    fixture.componentInstance.openTransferDialog();
+    const dialog = await TestbedHarnessEnvironment.documentRootLoader(fixture).getHarness(MatDialogHarness);
+    await (await dialog.getHarness(MatSelectHarness.with({ selector: '#source_leg_id' }))).clickOptions({ text: 'Portfolio · Source' });
+    await (await dialog.getHarness(MatSelectHarness.with({ selector: '#target_leg_id' }))).clickOptions({ text: 'Portfolio · Target' });
+    await (await dialog.getHarness(MatInputHarness.with({ selector: '#source_quantity' }))).setValue('4');
+    await (await dialog.getHarness(MatInputHarness.with({ selector: '#target_quantity' }))).setValue('8');
+    await (await dialog.getHarness(MatButtonHarness.with({ text: 'common.save' }))).click();
+    const request = http.expectOne({ method: 'POST', url: '/api/investment_logs/transfer' });
+    expect(request.request.body).toEqual(jasmine.objectContaining({
+      source_leg_id: 21, target_leg_id: 22, source_quantity: '4', target_quantity: '8',
+    }));
+    request.flush({ response: [] });
     http.verify();
   });
 

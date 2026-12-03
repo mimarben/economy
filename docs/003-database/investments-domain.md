@@ -12,6 +12,30 @@
 
 ## Modelo objetivo
 
+### Instrumentos y movimientos agrupados
+
+En la tabla de instrumentos de una cartera, las unidades incluyen los movimientos
+de los instrumentos correspondientes en sus posiciones hijas. No se copian ni
+se modifican esos movimientos. El precio y el total mostrados usan la última
+cotización guardada en la divisa de la inversión; si falta, se muestran como
+no disponibles. El porcentaje solo se calcula cuando todas las posiciones con
+unidades tienen una cotización compatible. La carga normal no consulta al
+proveedor; utiliza la actualización de cotizaciones del panel.
+
+El capital neto de una cartera suma compras y aportaciones y resta ventas y
+retiradas, tanto de la cartera como de sus fondos. Por tanto, si una aportación
+financia una compra interna, ambas se incluyen en ese indicador.
+
+El formulario calcula el tercero de unidades, precio e importe en compras y
+ventas, con las comisiones correspondientes. Las transferencias entre
+instrumentos de la misma cartera, cuenta y divisa se registran como dos
+movimientos vinculados en una transacción y trasladan el coste de adquisición.
+Se indican por separado las unidades de origen y destino. La operación se
+elimina completa y no se puede editar por partes. Para evitar modificar el
+coste de una transferencia ya registrada, no se permiten cambios anteriores
+que la alteren ni transferencias anteriores a otros movimientos de los fondos.
+Las acciones antiguas se conservan en el histórico.
+
 1. `investments` representa una posición en una cuenta. Su instrumento principal es opcional; las unidades y el dinero provienen de sus operaciones, no de la posición.
 2. `instruments` identifica el producto: ISIN (único entre instrumentos activos), ticker, mercado y divisa de cotización. Una compra directa de un ETC se vincula a su instrumento; solo se necesita una composición al 100 % si se trata de un producto distinto que contiene ese ETC.
 3. Las piezas de una cartera son instrumentos aunque no se hayan comprado por separado. Sus pesos representan exposición y no se suman al patrimonio. El esquema actual admite una plaza por instrumento; si se necesita negociar el mismo ISIN en varias plazas simultáneamente, conviene modelar los listings aparte y elegir uno por posición.
@@ -27,7 +51,7 @@ En el formulario del catálogo, el mercado y las divisas se eligen de las listas
 
 En **Inversiones**, añade uno por uno los instrumentos existentes del catálogo que quieras asignar a la misma posición. `POST /api/investments/{investment_id}/instruments` guarda la asignación y la devuelve (`201`) sin registrar ninguna compra. `GET` en la misma ruta lista las asignaciones; las unidades y el precio se registran mediante movimientos.
 
-Al registrar compras o ventas, rellena dos de estos campos: unidades, precio unitario e importe. El formulario calcula el tercero; el importe suma las comisiones en compras y las resta en ventas. Si el extracto indica un total distinto al calculado, puedes introducirlo manualmente. Las valoraciones (`hold`) no se calculan como compras.
+Al registrar compras o ventas, rellena dos de estos campos: unidades, precio unitario e importe. El formulario calcula el tercero; el importe suma las comisiones en ambos casos, inicialmente a cero. En ventas este importe no representa necesariamente el ingreso neto recibido: se usa tal cual en el capital neto y el cálculo de ganancia. Si el extracto indica un total distinto al calculado, puedes introducirlo manualmente; al cambiar después la comisión se recalcula a partir de unidades y precio. Los importes históricos guardados se conservan hasta que se editen. Las valoraciones (`hold`) no se calculan como compras.
 
 Para una cartera gestionada, usa **Aportación** (`deposit`) con la fecha y el importe ingresado, sin unidades ni precio. Guarda el saldo del banco por separado con **Mantener** (`hold`), poniendo el saldo en **Valor actual**. Si ya hay un saldo guardado del mismo día, corrígelo en lugar de duplicarlo. Para carteras que se siguen solo por saldo bancario (sin libro por ISIN), se puede registrar una única aportación por el capital histórico aportado en la fecha del saldo de partida, sin volver a registrar esas aportaciones por separado. En ese caso el panel calcula la ganancia y el porcentaje simple de la cartera, no una rentabilidad ponderada por fechas. Si el último saldo es anterior a un movimiento de dinero, el panel no los compara hasta registrar un saldo actualizado.
 

@@ -24,6 +24,7 @@ import { MetaService } from '@core_services/meta.service';
 import { UtilsService } from '@app/utils/utils.service';
 import { InstrumentService } from '@investments_services/instrument.service';
 import { InvestmentInstrumentService } from '@investments_services/investment-instrument.service';
+import { PositionService } from '@investments_services/position.service';
 import { Instrument, InstrumentOption, toInstrumentOption } from '@investments_models/Instrument';
 import { InvestmentInstrument } from '@investments_models/InvestmentInstrument';
 
@@ -70,6 +71,7 @@ export class InvestmentsComponent implements OnInit {
     private formFactory: FormFactoryService,
     private instrumentService: InstrumentService,
     private instrumentLegService: InvestmentInstrumentService,
+    private positionService: PositionService,
   ) {}
 
   ngOnInit(): void {
@@ -84,8 +86,9 @@ export class InvestmentsComponent implements OnInit {
       accounts: this.accountService.getAll(),
       categories: this.investmentCategoryService.getAll(),
       instruments: this.instrumentService.getAll(),
+      positions: this.positionService.list(),
     }).subscribe({
-      next: ({ investments, meta, accounts, categories, instruments }) => {
+      next: ({ investments, meta, accounts, categories, instruments, positions }) => {
         this.accountMap = Object.fromEntries(
           accounts.response.map((a: Account) => [a.id as number, a.name])
         );
@@ -103,7 +106,7 @@ export class InvestmentsComponent implements OnInit {
 
         this.formFields = this.formFactory.enrichMetadataFields(meta.fields, relationOptions);
         const baseCols = this.buildColumns(this.formFields);
-        this.columns.set(baseCols.map((col) => {
+        this.columns.set([...baseCols.map((col) => {
           if (col.field === 'account_id') return { ...col, formatter: (value: unknown) => this.accountMap[value as number] ?? String(value) };
           if (col.field === 'category_id') return { ...col, formatter: (value: unknown) => this.categoryMap[value as number] ?? String(value) };
           if (col.field === 'description') return {
@@ -112,9 +115,21 @@ export class InvestmentsComponent implements OnInit {
           };
           if (col.field === 'date') return { ...col, formatter: (value: unknown) => this.utilsService.formatDateLong(value as string) };
           return col;
-        }));
+        }), {
+          field: 'net_contributed',
+          header: 'investments_dashboard.col.contributed',
+          type: 'amount',
+          currencyField: 'currency',
+          footer: 'none',
+        }]);
 
-        this.setInvestments(investments.response as Investment[]);
+        const netByInvestment = new Map(
+          positions.response.positions.map(position => [position.investment_id, position.net_contributed]),
+        );
+        this.setInvestments(investments.response.map(investment => ({
+          ...investment,
+          net_contributed: netByInvestment.get(investment.id as number),
+        })));
         this.isLoading.set(false);
       },
       error: () => {
@@ -155,7 +170,8 @@ export class InvestmentsComponent implements OnInit {
           result[id] = (res.response ?? res) as InvestmentInstrument[];
           if (!--pending) this.instrumentsByInvestment.set({ ...this.instrumentsByInvestment(), ...result });
         },
-        error: () => {
+        error: (error) => {
+          this.toastService.showError(error);
           result[id] = [];
           if (!--pending) this.instrumentsByInvestment.set({ ...this.instrumentsByInvestment(), ...result });
         },

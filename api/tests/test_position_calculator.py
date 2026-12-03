@@ -181,13 +181,13 @@ class TestProfitAndLoss:
         ])
         value = Decimal("1500")
 
-        # buys 2202 (2200 + 2 commission), sells 745 (750 - 5 commission)
-        cash_identity = value + Decimal("745") + Decimal("0") - Decimal("2202") - Decimal("0")
-        assert metrics.total_pl(value) == cash_identity == Decimal("43.00")
+        # buys 2202 (2200 + 2 commission), sells 755 (750 + 5 commission)
+        cash_identity = value + Decimal("755") + Decimal("0") - Decimal("2202") - Decimal("0")
+        assert metrics.total_pl(value) == cash_identity == Decimal("53.00")
         # every commission is listed; none is deducted a second time
         assert metrics.fees == Decimal("7.00")
         assert metrics.standalone_fees == Decimal("0.00")
-        assert metrics.unrealized_pl(value) == cash_identity - Decimal("195.00")
+        assert metrics.unrealized_pl(value) == cash_identity - Decimal("205.00")
 
     def test_dividends_and_standalone_fees(self):
         metrics, _ = calculate([
@@ -242,15 +242,20 @@ class TestMovementLines:
 
         assert lines[0].amount == Decimal("1000")
         assert lines[0].units_after == Decimal("10")
-        assert lines[1].amount == Decimal("595")  # 600 - 5
+        assert lines[1].amount == Decimal("605")  # 600 + 5
         assert lines[1].units_after == Decimal("6")
         assert lines[1].avg_price_after == Decimal("100")
 
 
 class TestMovementAmount:
-    def test_buy_adds_fees_and_sell_deducts_them(self):
+    def test_buy_and_sell_add_fees(self):
         assert movement_amount("buy", Decimal("2"), Decimal("10"), Decimal("1"), None) == Decimal("21")
-        assert movement_amount("sell", Decimal("2"), Decimal("10"), Decimal("1"), None) == Decimal("19")
+        assert movement_amount("sell", Decimal("2"), Decimal("10"), Decimal("1"), None) == Decimal("21")
+
+    def test_historical_net_sale_amount_keeps_its_positive_fee(self):
+        metrics, _ = calculate([_log(1, D1, "sell", quantity="2", price="10", fees="1", amount="19")])
+        assert metrics.cash_out == Decimal("19")
+        assert metrics.fees == Decimal("1")
 
     def test_given_amount_is_returned_untouched(self):
         assert movement_amount("buy", Decimal("2"), Decimal("10"), None, Decimal("25")) == Decimal("25")

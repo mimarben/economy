@@ -30,11 +30,11 @@ function scaled(value: unknown, digits: number, allowZero = false): bigint | nul
   return rounded > 0n || allowZero ? rounded : null;
 }
 
-function calculate(field: TradeField, action: TradeAction, values: TradeValues): number | null {
+function calculate(field: TradeField, values: TradeValues, legacySale = false): number | null {
   const fees = scaled(isEmpty(values.fees) ? 0 : values.fees, 10, true);
   if (fees === null) return null;
   // Quantities and prices have 8 decimals each, so their product has 16.
-  const fee = fees * FEE_TO_GROSS * (action === 'buy' ? 1n : -1n);
+  const fee = fees * FEE_TO_GROSS * (legacySale ? -1n : 1n);
   const quantity = scaled(values.quantity, 8);
   const price = scaled(values.price_per_unit, 8);
   const total = scaled(values.invested_amount, 2);
@@ -51,10 +51,13 @@ export function withTradeCalculation(
   fields: FormFieldConfig[],
   initial?: Partial<InvestmentLogBase>,
 ): FormFieldConfig[] {
-  let derived: TradeField | undefined = initial && isTrade(initial.action)
-    && initial.invested_amount != null && initial.invested_amount === calculate('invested_amount', initial.action, initial)
-    ? 'invested_amount'
-    : undefined;
+  const initialTotal = scaled(initial?.invested_amount, 2);
+  const calculatedTotal = initial && calculate('invested_amount', initial);
+  const legacyTotal = initial?.action === 'sell' && calculate('invested_amount', initial, true);
+  let derived: TradeField | undefined = initial && isTrade(initial.action) && initialTotal !== null
+    && (initialTotal === scaled(calculatedTotal, 2) || initialTotal === scaled(legacyTotal, 2))
+      ? 'invested_amount'
+      : undefined;
 
   return fields.map(field => {
     const tradeField = TRADE_FIELDS.find(key => key === field.key);
@@ -86,7 +89,10 @@ export function withTradeCalculation(
         };
         const missing = TRADE_FIELDS.filter(key => isEmpty(values[key]));
         derived ??= missing.length === 1 ? missing[0] : undefined;
-        if (derived) form.get(derived)?.setValue(calculate(derived, action, values), { emitEvent: false });
+        if (!derived && field.key === 'fees' && !isEmpty(values.quantity) && !isEmpty(values.price_per_unit)) {
+          derived = 'invested_amount';
+        }
+        if (derived) form.get(derived)?.setValue(calculate(derived, values), { emitEvent: false });
       },
     };
   });

@@ -193,6 +193,7 @@ class PositionService:
         if legs:
             # Calculate total value for % distribution
             leg_values = []
+            market_values: list[Optional[Decimal]] = []
             for leg in legs:
                 ledger = leg_ledgers.get(leg.id)
                 units = (
@@ -211,6 +212,12 @@ class PositionService:
                     v = ZERO
                 leg_values.append((v, units, avg_price))
                 total_value += v
+                quote = quotes.get(leg.instrument_id) if leg.instrument_id else None
+                market_values.append(
+                    _market_value(units, quote.last_price)
+                    if quote and _quote_status(quote, currency) not in (STATUS_UNAVAILABLE, STATUS_CURRENCY_MISMATCH)
+                    else None
+                )
 
             for i, leg in enumerate(legs):
                 instrument = instruments.get(leg.instrument_id) if leg.instrument_id else None
@@ -229,24 +236,20 @@ class PositionService:
                     units=units,
                     avg_price=avg_price,
                     estimated_value=leg_value,
-                    estimated_market_value=(
-                        units * quote.last_price
-                        if quote and quote.last_price is not None and units is not None
-                        else None
-                    ),
+                    estimated_market_value=market_values[i],
                     last_price=quote.last_price if quote else None,
                     quote_currency=quote.currency if quote else None,
                     quoted_at=quote.quoted_at if quote else None,
                     quote_status=quote.status if quote else STATUS_UNAVAILABLE,
                 ))
 
-            # Use total_value as the position's base value
-            if total_value > ZERO:
-                last_value = total_value
-                val_source = "market" if any(
-                    q and q.last_price for q in [quotes.get(l.instrument_id) for l in legs if l.instrument_id]
-                ) else "manual"
-                has_market = val_source == "market"
+            if all(value is not None for value in market_values):
+                last_value = sum(market_values, ZERO)
+                val_source = "market"
+                has_market = True
+            elif metrics.bank_value is not None:
+                last_value = metrics.bank_value
+                val_source = "bank"
 
         elif metrics.bank_value is not None:
             last_value = metrics.bank_value
@@ -437,7 +440,7 @@ def _summarize_group(parent: PositionDetailOut, members: list[PositionDetailOut]
     parent.has_composition = False
     parent.composition = []
     for field in ("cash_in", "cash_out", "net_contributed", "dividends", "fees", "realized_pl"):
-        setattr(parent, field, sum((getattr(child, field) for child in members), ZERO))
+        setattr(parent, field, getattr(parent, field) + sum((getattr(child, field) for child in members), ZERO))
     for field in ("value", "total_pl", "unrealized_pl"):
         values = [getattr(child, field) for child in members]
         setattr(parent, field, sum(values, ZERO) if all(value is not None for value in values) else None)

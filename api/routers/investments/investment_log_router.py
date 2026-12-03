@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from pydantic import ValidationError
 from utils.i18n import _, is_message_key
 
-from schemas.investments.investment_log_schema import InvestmentLogBase, InvestmentLogCreate, InvestmentLogUpdate
+from schemas.investments.investment_log_schema import InvestmentLogBase, InvestmentLogCreate, InvestmentLogUpdate, InvestmentTransferCreate
 from schemas.core.export_schema import export_schema
 
 from services.investments.investment_log_service import InvestmentLogService
@@ -46,6 +46,20 @@ def create(payload: InvestmentLogCreate, db: Session = Depends(get_db)):
         return _movement_error(e)
     except Exception as e:
         return Response.error(_("DATABASE_ERROR"), str(e), 500, name)
+
+
+@router.post("/investment_logs/transfer")
+def create_transfer(payload: InvestmentTransferCreate, db: Session = Depends(get_db)):
+    try:
+        result = _get_service(db).create_transfer(payload)
+        return Response.ok_data([row.model_dump() for row in result], _("INVESTMENT_LOG_CREATED"), 201, name)
+    except ValueError as error:
+        db.rollback()
+        return _movement_error(error)
+    except Exception as error:
+        db.rollback()
+        logger.exception("Could not save investment transfer")
+        return Response.error(_("DATABASE_ERROR"), str(error), 500, name)
 
 
 @router.get("/investment_logs/{id:int}")
@@ -91,7 +105,11 @@ def delete(id: int, db: Session = Depends(get_db)):
         if not success:
             return Response.error(_("INVESTMENT_LOG_NOT_FOUND"), _("NONE"), 404, name)
         return Response.ok_message(_("INVESTMENT_LOG_DELETED"), 204, name)
+    except ValueError as e:
+        db.rollback()
+        return _movement_error(e)
     except Exception as e:
+        db.rollback()
         return Response.error(_("DATABASE_ERROR"), str(e), 500, name)
 
 

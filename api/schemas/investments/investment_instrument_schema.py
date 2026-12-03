@@ -45,3 +45,6 @@ class InvestmentInstrumentRead(InvestmentInstrumentBase, AuditFields):
 class InvestmentInstrumentWithPct(InvestmentInstrumentRead):
     """Instrument with its movement-derived holdings and current percentage."""
     percentage: Optional[Decimal] = None
+    market_price: Optional[Decimal] = None
+    market_total: Optional[Decimal] = None
+    market_percentage: Optional[Decimal] = None

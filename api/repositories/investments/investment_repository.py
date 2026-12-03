@@ -27,6 +27,12 @@ class InvestmentRepository(BaseRepository[Investment]):
             Investment.deleted_at.is_(None),
         ))))
 
+    def get_group_members(self, investment_ids: List[int]) -> List[Investment]:
+        if not investment_ids:
+            return []
+        stmt = self._base_query().where(Investment.parent_investment_id.in_(investment_ids))
+        return list(self.db.execute(stmt).scalars())
+
     def get_positions_for_user(self, user_id: Optional[int]) -> List[tuple]:
         """One row per position with its category and account names.
 

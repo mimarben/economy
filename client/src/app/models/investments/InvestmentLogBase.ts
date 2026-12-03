@@ -4,14 +4,14 @@
  *
  * Per action the user enters:
  * - buy / sell: quantity, price_per_unit, optional fees
- *   → invested_amount = quantity × price_per_unit ± fees (auto-calculated)
+ *   → invested_amount = quantity × price_per_unit + fees (auto-calculated)
  *   When the bank charges a different total, set invested_amount directly.
  * - transfer: quantity (positive = in, negative = out), optional price_per_unit
  * - dividend / fee: invested_amount (no units)
  * - hold: current_value (bank valuation), optional quantity and price_per_unit
  *
- * invested_amount is what the bank charged (buy) or paid (sell). Auto-calculated
- * from quantity, price and fees when omitted.
+ * invested_amount is the entered or calculated trade total. A calculated sale
+ * total is not necessarily the net proceeds.
  * current_value is ONLY for the 'hold' action (bank statement valuation).
  */
 import { MovementAction } from '@investments_models/Position';
@@ -25,11 +25,12 @@ export interface InvestmentLogBase {
   quantity?: number | null;
   price_per_unit?: number | null;
   fees?: number | null;
-  /** Money the bank charged (buy) or paid (sell); auto-calculated when omitted */
+  /** Trade total; auto-calculated with fees added when omitted */
   invested_amount?: number | null;
   /** Bank valuation — ONLY for the 'hold' action */
   current_value?: number | null;
   note?: string | null;
   origin?: string | null;
   currency?: string | null;
+  external_ref?: string | null;
 }

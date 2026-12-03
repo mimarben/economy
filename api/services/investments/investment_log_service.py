@@ -1,21 +1,22 @@
 """Service for InvestmentLog: the movements of a position."""
 from decimal import Decimal, ROUND_HALF_UP
+from datetime import datetime, timezone
 from typing import Optional
+from uuid import uuid4
 
 from sqlalchemy.orm import Session
 from repositories.investments.investment_log_repository import InvestmentLogRepository
 from repositories.investments.investment_instrument_repository import InvestmentInstrumentRepository
 from repositories.investments.investment_repository import InvestmentRepository
 from repositories.investments.managed_portfolio_repository import ManagedPortfolioRepository
-from schemas.investments.investment_log_schema import InvestmentLogCreate, InvestmentLogRead, InvestmentLogUpdate
-from models import Investment, InvestmentLog
+from schemas.investments.investment_log_schema import InvestmentLogCreate, InvestmentLogRead, InvestmentLogUpdate, InvestmentTransferCreate
+from models import ActionEnum, Investment, InvestmentLog
 from models.investments.instrument_model import AssetClassEnum
 from models.investments.investment_log_model import LogOriginEnum
 from services.core.base_service import BaseService
 from services.investments.market_quote_service import _currency_code
 from services.investments.position_calculator import (
     BUY,
-    CENT,
     DEPOSIT,
     DIVIDEND,
     FEE,
@@ -27,7 +28,7 @@ from services.investments.position_calculator import (
     PositionMetrics,
     action_key,
     calculate,
-    movement_amount,
+    is_calculated_trade_amount,
     to_decimal,
     trade_amount,
     validate_movement,
@@ -42,13 +43,14 @@ _MERGE_FIELDS = (
 )
 _UNIT_STEP = Decimal("0.00000001")
 _UNIT_LIMIT = Decimal("10000000000")
+_TRANSFER_PREFIX = "instrument-transfer:"
 
 
 class InvestmentLogService(BaseService[InvestmentLog, InvestmentLogRead, InvestmentLogCreate, InvestmentLogUpdate]):
     """Saves movements and bank valuations of a position.
 
     The user enters what the bank shows (units, price, commission); the
-    charged/paid amount is calculated here when not given, and a sale can
+    amount is calculated here when not given, and a sale can
     never take out more units than the position holds.
     """
 
@@ -64,7 +66,11 @@ class InvestmentLogService(BaseService[InvestmentLog, InvestmentLogRead, Investm
 
     def create(self, data: InvestmentLogCreate) -> InvestmentLogRead:
         investment = self._investment(data.investment_id)
+        if data.investment_instrument_id is not None:
+            self.instrument_leg_repository.lock_by_ids([data.investment_instrument_id])
         self._validate_instrument_leg(data.investment_id, data.investment_instrument_id)
+        if action_key(data.action) in (BUY, SELL, TRANSFER):
+            self._ensure_no_later_transfer(data.investment_id, data.investment_instrument_id, data.date)
         previous_logs = [
             log for log in self.repository.get_by_investment(data.investment_id)
             if log.date <= data.date
@@ -90,24 +96,38 @@ class InvestmentLogService(BaseService[InvestmentLog, InvestmentLogRead, Investm
         current = self.repository.get_by_id(id)
         if current is None:
             return None
-
+        if (current.external_ref or "").startswith(_TRANSFER_PREFIX):
+            raise ValueError("TRANSFER_EDIT_UNSUPPORTED")
         changes = data.model_dump(exclude_unset=True)
         payload = {
             field: changes[field] if field in changes else getattr(current, field)
             for field in _MERGE_FIELDS
         }
+        self.instrument_leg_repository.lock_by_ids([
+            leg_id for leg_id in (current.investment_instrument_id, payload["investment_instrument_id"])
+            if leg_id is not None
+        ])
+        if action_key(current.action) in (BUY, SELL, TRANSFER):
+            self._ensure_no_later_transfer(current.investment_id, current.investment_instrument_id, current.date, current.id)
         if "invested_amount" not in changes and changes.keys() & {"action", "quantity", "price_per_unit", "fees"}:
-            calculated = movement_amount(
-                action_key(current.action), current.quantity, current.price_per_unit, current.fees, None,
+            fee_changed = (
+                "fees" in changes and payload["fees"] != current.fees
+                and action_key(payload["action"]) in (BUY, SELL)
+                and payload["quantity"] is not None and payload["price_per_unit"] is not None
             )
-            if calculated is not None and current.invested_amount in (
-                calculated, calculated.quantize(CENT, rounding=ROUND_HALF_UP),
+            if fee_changed or is_calculated_trade_amount(
+                action_key(current.action), current.quantity, current.price_per_unit, current.fees,
+                current.invested_amount,
             ):
                 payload["invested_amount"] = None
         investment = self._investment(payload["investment_id"])
         self._validate_instrument_leg(
             payload["investment_id"], payload["investment_instrument_id"]
         )
+        if action_key(payload["action"]) in (BUY, SELL, TRANSFER):
+            self._ensure_no_later_transfer(
+                payload["investment_id"], payload["investment_instrument_id"], payload["date"], id,
+            )
         others = [
             log for log in self.repository.get_by_investment(payload["investment_id"])
             if (log.date, log.id) < (payload["date"], id)
@@ -125,6 +145,110 @@ class InvestmentLogService(BaseService[InvestmentLog, InvestmentLogRead, Investm
         self.db.flush()
         self.db.commit()
         return self.read_schema.model_validate(current)
+
+    def create_transfer(self, data: InvestmentTransferCreate) -> list[InvestmentLogRead]:
+        legs = self.instrument_leg_repository.lock_by_ids([data.source_leg_id, data.target_leg_id])
+        source = legs.get(data.source_leg_id)
+        target = legs.get(data.target_leg_id)
+        if not source or not target or source.id == target.id or source.instrument_id == target.instrument_id:
+            raise ValueError("TRANSFER_INSTRUMENTS_INVALID")
+        source_position = self._investment(source.investment_id)
+        target_position = self._investment(target.investment_id)
+        if (
+            source_position.account_id != target_position.account_id
+            or _currency_code(source_position.currency) != _currency_code(target_position.currency)
+            or (source_position.parent_investment_id or source_position.id)
+            != (target_position.parent_investment_id or target_position.id)
+        ):
+            raise ValueError("TRANSFER_INSTRUMENTS_INVALID")
+
+        source_logs = [
+            log for log in self.repository.get_by_investment(source.investment_id)
+            if log.investment_instrument_id == source.id
+        ]
+        target_logs = [
+            log for log in self.repository.get_by_investment(target.investment_id)
+            if log.investment_instrument_id == target.id
+        ]
+        if any(
+            log.date > data.date and action_key(log.action) in (BUY, SELL, TRANSFER)
+            for log in source_logs + target_logs
+        ):
+            raise ValueError("TRANSFER_LATER_MOVEMENTS")
+        previous = [log for log in source_logs if log.date <= data.date]
+        before, _ = calculate(previous)
+        if before.units is None or before.units < data.source_quantity:
+            raise ValueError("INSUFFICIENT_UNITS")
+        if before.avg_price is None or before.incomplete_count or any(
+            action_key(log.action) == TRANSFER and log.quantity > 0 and log.price_per_unit is None
+            for log in previous if log.quantity is not None
+        ):
+            raise ValueError("TRANSFER_COST_UNKNOWN")
+        price = (before.avg_price * data.source_quantity / data.target_quantity).quantize(
+            _UNIT_STEP, rounding=ROUND_HALF_UP,
+        )
+        if not 0 < price < _UNIT_LIMIT:
+            raise ValueError("INVALID_TRADE_AMOUNT")
+        if abs(price * data.target_quantity - before.avg_price * data.source_quantity) > Decimal("0.005"):
+            raise ValueError("TRANSFER_COST_PRECISION")
+        reference = f"{_TRANSFER_PREFIX}{uuid4()}"
+        result = []
+        for leg, position, quantity, unit_price in (
+            (source, source_position, -data.source_quantity, before.avg_price),
+            (target, target_position, data.target_quantity, price),
+        ):
+            obj = InvestmentLog(
+                date=data.date, action=ActionEnum.TRANSFER, investment_id=position.id,
+                investment_instrument_id=leg.id, quantity=quantity,
+                price_per_unit=unit_price, external_ref=reference, note=data.note,
+                origin=LogOriginEnum.MANUAL, currency=_currency_code(position.currency),
+            )
+            result.append(self.repository.create(obj))
+        self.db.commit()
+        return [self.read_schema.model_validate(row) for row in result]
+
+    def delete(self, id: int) -> bool:
+        current = self.repository.get_by_id(id)
+        if current is None:
+            return False
+        reference = current.external_ref or ""
+        if reference.startswith(_TRANSFER_PREFIX):
+            pair = self.repository.get_by_external_ref(reference)
+            if len(pair) != 2:
+                raise ValueError("TRANSFER_PAIR_INVALID")
+            self.instrument_leg_repository.lock_by_ids([
+                row.investment_instrument_id for row in pair if row.investment_instrument_id is not None
+            ])
+            for row in pair:
+                self._ensure_no_later_units(row.investment_id, row.investment_instrument_id, row.date, row.id)
+            for row in pair:
+                row.deleted_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        else:
+            if current.investment_instrument_id is not None:
+                self.instrument_leg_repository.lock_by_ids([current.investment_instrument_id])
+            if action_key(current.action) in (BUY, SELL, TRANSFER):
+                self._ensure_no_later_transfer(current.investment_id, current.investment_instrument_id, current.date, current.id)
+            self.repository.delete(id)
+        self.db.commit()
+        return True
+
+    def _ensure_no_later_transfer(self, investment_id, leg_id, day, id=0) -> None:
+        if any(
+            log.investment_instrument_id == leg_id
+            and (log.external_ref or "").startswith(_TRANSFER_PREFIX)
+            and (log.date, log.id) > (day, id)
+            for log in self.repository.get_by_investment(investment_id)
+        ):
+            raise ValueError("TRANSFER_LATER_MOVEMENTS")
+
+    def _ensure_no_later_units(self, investment_id, leg_id, day, id) -> None:
+        if any(
+            log.investment_instrument_id == leg_id
+            and action_key(log.action) in (BUY, SELL, TRANSFER)
+            and (log.date, log.id) > (day, id)
+            for log in self.repository.get_by_investment(investment_id)
+        ):
+            raise ValueError("TRANSFER_LATER_MOVEMENTS")
 
     # ======================
     # INTERNALS
@@ -181,13 +305,16 @@ class InvestmentLogService(BaseService[InvestmentLog, InvestmentLogRead, Investm
         current_value = to_decimal(payload.get("current_value"))
 
         if action in (DEPOSIT, WITHDRAW):
-            if not self._has_managed_portfolio_instrument(investment.id):
+            if not (
+                self._has_managed_portfolio_instrument(investment.id)
+                or self.investment_repository.has_group_members(investment.id)
+            ):
                 raise ValueError("DEPOSIT_MANAGED_ONLY")
 
         if action in (BUY, SELL) and given_amount is not None and (quantity is None) != (price is None):
             divisor = price if quantity is None else quantity
             commission = fees or Decimal(0)
-            gross = given_amount - commission if action == BUY else given_amount + commission
+            gross = given_amount - commission
             if divisor is None or divisor <= 0 or gross <= 0:
                 raise ValueError("INVALID_TRADE_AMOUNT")
             value = gross / divisor

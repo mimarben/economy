@@ -18,4 +18,5 @@ export interface InvestmentBase {
   isin?: string | null;
   account_id: number;
   category_id: number;
+  net_contributed?: number;
 }
