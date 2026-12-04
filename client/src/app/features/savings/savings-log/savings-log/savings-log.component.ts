@@ -33,6 +33,8 @@ export class SavingsLogComponent implements OnInit {
   isFormValid = false;
   readonly columns = signal<DataTableColumn<SavingLog>[]>([]);
   savingMap: Record<number, string> = {};
+  savingCurrencyMap: Record<number, string> = {};
+  sourceMap: Record<number, string> = {};
 
   constructor(
     private savinglogService: SavingLogService,
@@ -63,16 +65,31 @@ export class SavingsLogComponent implements OnInit {
         this.savingMap = Object.fromEntries(
           savings.response.map((s: Saving) => [s.id as number, s.description || ''])
         );
+        this.savingCurrencyMap = Object.fromEntries(
+          savings.response.map((s: Saving) => [s.id as number, s.currency])
+        );
+        this.sourceMap = Object.fromEntries(
+          sources.response.map((s: Source) => [s.id as number, s.name])
+        );
 
         const relationOptions = {
           saving: savings.response.map((s: Saving) => ({ value: s.id as number, label: s.description || '' })),
           source: sources.response.map((s: Source) => ({ value: s.id as number, label: s.name })),
         };
 
-        this.formFields = this.formFactory.enrichMetadataFields(meta.fields, relationOptions);
-        const baseCols = this.buildColumns(this.formFields);
+        const enrichedFields = this.formFactory.enrichMetadataFields(meta.fields, relationOptions);
+        this.formFields = enrichedFields.filter(field => field.key !== 'total_amount');
+        const baseCols = this.buildColumns(enrichedFields);
         this.columns.set(baseCols.map((col) => {
           if (col.field === 'saving_id') return { ...col, formatter: (value: unknown) => this.savingMap[value as number] ?? String(value) };
+          if (col.field === 'source_id') return { ...col, formatter: (value: unknown) => this.sourceMap[value as number] ?? String(value) };
+          if (col.field === 'amount' || col.field === 'total_amount') {
+            return {
+              ...col,
+              formatter: (value: unknown, row: SavingLog) => this.formatAmount(value, row),
+              footer: 'none' as const,
+            };
+          }
           if (col.field === 'date') return { ...col, formatter: (value: unknown) => this.utilsService.formatDateShortStr(value as string) };
           return col;
         }));
@@ -143,6 +160,18 @@ export class SavingsLogComponent implements OnInit {
     });
   }
 
+  deleteSavingLog(savinglog: SavingLog): void {
+    this.savinglogService.delete(savinglog.id!).subscribe({
+      next: (response: ApiResponse<SavingLog>) => {
+        this.savinglogs.update(items => items.filter(item => item.id !== savinglog.id));
+        this.toastService.showToast(response, environment.toastType.Success, {});
+      },
+      error: (err) => {
+        this.toastService.showError(err);
+      },
+    });
+  }
+
   private buildColumns(fields: FormFieldConfig[]): DataTableColumn<SavingLog>[] {
     return fields.map(field => ({
       field: field.key,
@@ -155,8 +184,23 @@ export class SavingsLogComponent implements OnInit {
   private columnType(field: FormFieldConfig): DataTableColumn<SavingLog>['type'] {
     if (field.type === 'date') return 'date';
     if (field.type === 'checkbox') return 'category';
+    if (field.key === 'amount' || field.key === 'total_amount') return 'amount';
     if (field.type === 'number') return 'text';
     if (field.type === 'select' && field.options?.length) return 'category';
     return 'text';
+  }
+
+  private formatAmount(value: unknown, row: SavingLog): string {
+    const amount = Number(value);
+    if (!Number.isFinite(amount)) {
+      return String(value ?? '—');
+    }
+    const currency = this.savingCurrencyMap[row.saving_id] ?? 'EUR';
+    return new Intl.NumberFormat('es-ES', {
+      style: 'currency',
+      currency,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(amount);
   }
 }

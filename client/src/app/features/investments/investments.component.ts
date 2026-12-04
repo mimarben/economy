@@ -27,6 +27,7 @@ import { InvestmentInstrumentService } from '@investments_services/investment-in
 import { PositionService } from '@investments_services/position.service';
 import { Instrument, InstrumentOption, toInstrumentOption } from '@investments_models/Instrument';
 import { InvestmentInstrument } from '@investments_models/InvestmentInstrument';
+import { InvestmentInstrumentDialogComponent } from './investment-instrument-dialog.component';
 
 @Component({
   selector: 'app-investments',
@@ -189,6 +190,10 @@ export class InvestmentsComponent implements OnInit {
   }
 
   availableInstrumentOptions(investmentId: number, existing?: InvestmentInstrument): InstrumentOption[] {
+    return this.availableInstruments(investmentId, existing).map(toInstrumentOption);
+  }
+
+  availableInstruments(investmentId: number, existing?: InvestmentInstrument): Instrument[] {
     const unavailableIds = new Set(
       this.getInstruments(investmentId)
         .map(instrument => instrument.instrument_id)
@@ -199,8 +204,7 @@ export class InvestmentsComponent implements OnInit {
     return Object.values(this.instrumentMap)
       .filter((instrument): instrument is Instrument & { id: number } =>
         instrument.id != null && !unavailableIds.has(instrument.id),
-      )
-      .map(toInstrumentOption);
+      );
   }
 
   getCatalogInstrument(investmentInstrument: InvestmentInstrument): Instrument | undefined {
@@ -229,23 +233,15 @@ export class InvestmentsComponent implements OnInit {
   }
 
   private openInstrumentDialog(investment: Investment, existing?: InvestmentInstrument): void {
-    const fields: FormFieldConfig[] = [
-      {
-        key: 'instrument_id',
-        type: 'select',
-        label: 'investments_instrument.catalog_instrument',
-        required: true,
-        options: this.availableInstrumentOptions(investment.id!, existing),
-      },
-    ];
-
-    const dialogRef = this.dialog.open(GenericDialogComponent, {
+    const dialogRef = this.dialog.open(InvestmentInstrumentDialogComponent, {
+      width: 'min(760px, calc(100vw - 32px))',
+      maxWidth: '760px',
       data: {
         title: existing ? 'dialogs.edit_investment_instrument' : 'dialogs.new_investment_instrument',
-        fields,
-        initialData: {
-          instrument_id: existing?.instrument_id ?? null,
-        },
+        action: existing ? 'common.save' : 'investments_instrument.add',
+        instruments: [...this.availableInstruments(investment.id!, existing)]
+          .sort((left, right) => left.name.localeCompare(right.name)),
+        selectedInstrumentId: existing?.instrument_id ?? null,
       },
     });
 

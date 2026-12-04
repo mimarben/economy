@@ -123,12 +123,8 @@
   "home": {
     "title": "Inicio",
     "month_summary": "Resumen del periodo",
-    "month": "Mes",
-    "start_date": "Fecha de inicio",
-    "end_date": "Fecha de fin",
-    "apply": "Aplicar fechas",
-    "dates_required": "Selecciona la fecha de inicio y la de fin.",
-    "invalid_date_range": "La fecha de inicio no puede ser posterior a la fecha de fin.",
+    "intro": "Controla tus ingresos, gastos, ahorro e inversiones desde un único panel. Selecciona un mes para analizar la evolución de tu economía personal y tomar mejores decisiones.",
+    "month": "Mes de {{year}}",
     "load_error": "No se pudo cargar el resumen del periodo seleccionado.",
     "language": "Idioma",
     "kpi": {
@@ -1061,6 +1057,15 @@
     "title": "Instrumentos de la inversión",
     "add": "Añadir instrumento",
     "catalog_instrument": "Instrumento del catálogo",
+    "picker": {
+      "search": "Buscar instrumento",
+      "placeholder": "Nombre o ISIN",
+      "results": "{{count}} instrumentos encontrados",
+      "table_caption": "Instrumentos disponibles para vincular a la inversión",
+      "select": "Seleccionar",
+      "select_name": "Seleccionar {{name}}",
+      "no_results": "No hay instrumentos que coincidan con la búsqueda."
+    },
     "log_note": "La asociación no registra unidades ni precio. Añade esos datos como movimientos en el Registro de Inversiones.",
     "market_note": "Precio y total usan la última cotización cuando está disponible; si no, se muestran los datos derivados de los movimientos. El porcentaje de mercado requiere cotización para todos los instrumentos con unidades; si falta, se muestra el porcentaje derivado de movimientos. Actualiza las cotizaciones desde el panel de inversiones.",
     "no_available_instruments": "No hay instrumentos disponibles. Crea uno primero en el catálogo de instrumentos.",

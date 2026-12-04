@@ -123,12 +123,8 @@
   "home": {
     "title": "Home",
     "month_summary": "Period summary",
-    "month": "Month",
-    "start_date": "Start date",
-    "end_date": "End date",
-    "apply": "Apply dates",
-    "dates_required": "Select both a start and an end date.",
-    "invalid_date_range": "The start date cannot be after the end date.",
+    "intro": "Track your income, expenses, savings, and investments from one dashboard. Select a month to understand your personal finances and make better decisions.",
+    "month": "Month of {{year}}",
     "load_error": "Could not load the summary for the selected period.",
     "language": "Language",
     "kpi": {
@@ -1061,6 +1057,15 @@
     "title": "Investment instruments",
     "add": "Add instrument",
     "catalog_instrument": "Catalog instrument",
+    "picker": {
+      "search": "Search instrument",
+      "placeholder": "Name or ISIN",
+      "results": "{{count}} instruments found",
+      "table_caption": "Instruments available to link to the investment",
+      "select": "Select",
+      "select_name": "Select {{name}}",
+      "no_results": "No instruments match your search."
+    },
     "log_note": "Associating an instrument does not record units or price. Add those details as movements in Investments Log.",
     "market_note": "Price and total use the latest quote when available; otherwise, movement-derived values are shown. Market percentages require quotes for all instruments with units; if one is missing, the movement-derived percentage is shown. Refresh quotes from the investments dashboard.",
     "no_available_instruments": "No instruments are available. Create one in the instrument catalog first.",

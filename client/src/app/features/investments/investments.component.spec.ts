@@ -11,6 +11,7 @@ import { Instrument } from '@investments_models/Instrument';
 import { InvestmentBase as Investment } from '@investments_models/InvestmentBase';
 import { InvestmentInstrument } from '@investments_models/InvestmentInstrument';
 import { InvestmentsComponent } from './investments.component';
+import { InvestmentInstrumentDialogComponent } from './investment-instrument-dialog.component';
 
 describe('InvestmentsComponent', () => {
   let fixture: ComponentFixture<InvestmentsComponent>;
@@ -119,12 +120,13 @@ describe('InvestmentsComponent', () => {
 
     component.addInstrument({ id: 7 } as Investment);
 
-    const dialogData = open.calls.mostRecent().args[1]?.data as {
-      fields: { key: string }[];
-      initialData: Record<string, unknown>;
-    };
-    expect(dialogData.fields.map(field => field.key)).toEqual(['instrument_id']);
-    expect(dialogData.initialData).toEqual({ instrument_id: null });
+    const [dialogComponent, dialogConfig] = open.calls.mostRecent().args;
+    expect(dialogComponent).toBe(InvestmentInstrumentDialogComponent);
+    expect(dialogConfig?.data).toEqual(jasmine.objectContaining({
+      title: 'dialogs.new_investment_instrument',
+      selectedInstrumentId: null,
+      instruments: [],
+    }));
   });
 
   it('saves the selected catalog instrument and reloads the assignment', () => {

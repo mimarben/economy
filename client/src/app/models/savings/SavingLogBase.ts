@@ -7,17 +7,19 @@
 
 export type Date = string;
 export type Amount = number;
-export type TotalAmount = number;
-export type Note = string;
+export type TotalAmount = number | null;
+export type Note = string | null;
 export type SavingId = number;
+export type SourceId = number;
 
 export interface SavingLogBase {
   id?: number;
   date: Date;
   amount: Amount;
-  total_amount: TotalAmount;
-  note: Note;
+  total_amount?: TotalAmount;
+  note?: Note;
   saving_id: SavingId;
+  source_id: SourceId;
   created_at?: string;
   updated_at?: string;
   deleted_at?: string | null;

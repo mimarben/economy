@@ -1,6 +1,5 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MATERIAL_IMPORTS } from '@app/utils/material.imports';
 import { AppTranslateService } from '@app/utils/app-translate.service';
 import { LanguageBase as Language } from '@core_models/LanguageBase';
@@ -24,7 +23,6 @@ interface MonthOption {
   imports: [
     ...MATERIAL_IMPORTS,
     CommonModule,
-    ReactiveFormsModule,
     TranslateModule,
     IncomeVsExpenseChartComponent,
     ExpenseChartComponent,
@@ -42,7 +40,7 @@ export class HomeComponent implements OnInit, OnDestroy {
 
   currentLanguage: string;
   readonly today: Date;
-  readonly filterForm: FormGroup;
+  readonly currentYear: number;
   monthOptions: MonthOption[] = [];
   selectedMonthKey: string | null = null;
   summary: SummaryResponse | null = null;
@@ -52,19 +50,13 @@ export class HomeComponent implements OnInit, OnDestroy {
   private summarySubscription?: Subscription;
 
   constructor(
-    private formBuilder: FormBuilder,
     private translateService: AppTranslateService,
     private summaryService: SummaryService
   ) {
     this.currentLanguage = translateService.getCurrentLanguage();
     this.today = new Date();
     this.today.setHours(0, 0, 0, 0);
-
-    const monthStart = new Date(this.today.getFullYear(), this.today.getMonth(), 1);
-    this.filterForm = this.formBuilder.group({
-      startDate: [monthStart, Validators.required],
-      endDate: [this.today, Validators.required]
-    });
+    this.currentYear = this.today.getFullYear();
 
     this.buildMonthOptions();
     this.selectedMonthKey = this.monthOptions.at(-1)?.key ?? null;
@@ -76,8 +68,9 @@ export class HomeComponent implements OnInit, OnDestroy {
       availableLanguages.includes(lang.code)
     );
 
-    const startDate = this.filterForm.get('startDate')?.value as Date;
-    this.loadSummary(startDate, this.today);
+    if (this.selectedMonthKey) {
+      this.onMonthSelected(this.selectedMonthKey);
+    }
   }
 
   ngOnDestroy(): void {
@@ -95,29 +88,7 @@ export class HomeComponent implements OnInit, OnDestroy {
     );
     const endDate = monthEnd > this.today ? this.today : monthEnd;
     this.selectedMonthKey = month.key;
-    this.filterForm.setValue({ startDate: month.startDate, endDate });
     this.loadSummary(month.startDate, endDate);
-  }
-
-  onCustomDateChanged(): void {
-    this.selectedMonthKey = null;
-    this.error = '';
-  }
-
-  applyCustomRange(): void {
-    const { startDate, endDate } = this.filterForm.value;
-    if (!(startDate instanceof Date) || !(endDate instanceof Date)) {
-      this.error = 'home.dates_required';
-      return;
-    }
-
-    if (startDate > endDate) {
-      this.error = 'home.invalid_date_range';
-      return;
-    }
-
-    this.selectedMonthKey = null;
-    this.loadSummary(startDate, endDate);
   }
 
   changeLanguage(langCode: string): void {
@@ -126,15 +97,10 @@ export class HomeComponent implements OnInit, OnDestroy {
     this.buildMonthOptions();
   }
 
-  isDateRangeInvalid(): boolean {
-    const { startDate, endDate } = this.filterForm.value;
-    return startDate instanceof Date && endDate instanceof Date && startDate > endDate;
-  }
-
   private buildMonthOptions(): void {
     const locale = this.currentLanguage === 'es' ? 'es-ES' : 'en-US';
     this.monthOptions = Array.from({ length: this.today.getMonth() + 1 }, (_, index) => {
-      const startDate = new Date(this.today.getFullYear(), index, 1);
+      const startDate = new Date(this.currentYear, index, 1);
       return {
         key: `${startDate.getFullYear()}-${String(index + 1).padStart(2, '0')}`,
         label: new Intl.DateTimeFormat(locale, { month: 'long' }).format(startDate),

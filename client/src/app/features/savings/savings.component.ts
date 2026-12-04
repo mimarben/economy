@@ -138,18 +138,32 @@ export class SavingsComponent implements OnInit {
     });
   }
 
+  deleteSaving(saving: Saving): void {
+    this.savingService.delete(saving.id!).subscribe({
+      next: (response: ApiResponse<Saving>) => {
+        this.savings.update(items => items.filter(item => item.id !== saving.id));
+        this.toastService.showToast(response, environment.toastType.Success, {});
+      },
+      error: (err: any) => {
+        this.toastService.showError(err);
+      },
+    });
+  }
+
   private buildColumns(fields: FormFieldConfig[]): DataTableColumn<Saving>[] {
     return fields.map(field => ({
       field: field.key,
       header: field.label,
       type: this.columnType(field),
       sortable: true,
+      ...(field.key === 'amount' ? { currencyField: 'currency', footer: 'none' as const } : {}),
     })) as DataTableColumn<Saving>[];
   }
 
   private columnType(field: FormFieldConfig): DataTableColumn<Saving>['type'] {
     if (field.type === 'date') return 'date';
     if (field.type === 'checkbox') return 'category';
+    if (field.key === 'amount') return 'amount';
     if (field.type === 'number') return 'text';
     if (field.type === 'select' && field.options?.length) return 'category';
     return 'text';
