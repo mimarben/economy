@@ -33,6 +33,24 @@ def create(payload: SavingCreate, db: Session = Depends(get_db)):
         service = _get_service(db)
         result = service.create(data)
         return Response.ok_data(result.model_dump(), _("SAVING_CREATED"), 201, NAME)
+    except ValueError as e:
+        return Response.error(_("INVALID_DATA"), str(e), 400, NAME)
+    except Exception as e:
+        return Response.error(_("DATABASE_ERROR"), str(e), 500, NAME)
+
+
+@router.post("/savings/process-matured")
+def process_matured(db: Session = Depends(get_db)):
+    try:
+        settled_ids = _get_service(db).process_matured()
+        return Response.ok_data(
+            {"settled_ids": settled_ids},
+            _("SAVINGS_SETTLED"),
+            200,
+            NAME,
+        )
+    except ValueError as e:
+        return Response.error(_("INVALID_DATA"), str(e), 400, NAME)
     except Exception as e:
         return Response.error(_("DATABASE_ERROR"), str(e), 500, NAME)
 
@@ -65,6 +83,8 @@ def update(saving_id: int, payload: SavingUpdate, db: Session = Depends(get_db))
         if not result:
             return Response.error(_("SAVING_NOT_FOUND"), _("NONE"), 404, NAME)
         return Response.ok_data(result.model_dump(), _("SAVING_UPDATED"), 200, NAME)
+    except ValueError as e:
+        return Response.error(_("INVALID_DATA"), str(e), 400, NAME)
     except Exception as e:
         return Response.error(_("DATABASE_ERROR"), str(e), 500, NAME)
 
@@ -77,6 +97,8 @@ def delete(saving_id: int, db: Session = Depends(get_db)):
         if not success:
             return Response.error(_("SAVING_NOT_FOUND"), _("NONE"), 404, NAME)
         return Response.ok_message(_("SAVING_DELETED"), 204, NAME)
+    except ValueError as e:
+        return Response.error(_("INVALID_DATA"), str(e), 400, NAME)
     except Exception as e:
         return Response.error(_("DATABASE_ERROR"), str(e), 500, NAME)
 

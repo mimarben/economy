@@ -181,6 +181,7 @@
   "SAVING_LOG_UPDATED": "Registro de ahorro actualizado correctamente.",
   "SAVING_NOT_FOUND": "No se encontró el ahorro.",
   "SAVING_UPDATED": "Ahorro actualizado correctamente.",
+  "SAVINGS_SETTLED": "Depósitos vencidos liquidados correctamente.",
   "SOURCE_CREATED": "Origen creado correctamente.",
   "SOURCE_DELETED": "Origen eliminado correctamente.",
   "SOURCE_FOUND": "Se encontró el origen.",

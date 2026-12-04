@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import asyncio
 from typing import AsyncIterator
 
 import uvicorn
@@ -8,14 +9,31 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import TimeoutError as SQLAlchemyTimeoutError
 
 from config import DevelopmentConfig, get_config
-from db.database import init_db
+from db.database import get_db_session, init_db
 from routers import register_routers
 from services.core.response_service import Response
 from services.logs.logger_service import setup_logger
+from services.savings.saving_service import SavingService
 from utils.i18n import reset_locale, set_locale
 
 
 logger = setup_logger("main")
+
+
+def _process_matured_deposits() -> int:
+    with get_db_session() as db:
+        return len(SavingService(db).process_matured())
+
+
+async def _deposit_settlement_loop() -> None:
+    while True:
+        try:
+            settled = await asyncio.to_thread(_process_matured_deposits)
+            if settled:
+                logger.info("Settled %s matured term deposits", settled)
+        except Exception:
+            logger.exception("Could not process matured term deposits")
+        await asyncio.sleep(3600)
 
 
 def create_app(config_class=None) -> FastAPI:
@@ -28,7 +46,15 @@ def create_app(config_class=None) -> FastAPI:
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         if getattr(config_class, "INIT_DB_ON_STARTUP", False):
             init_db()
-        yield
+        settlement_task = asyncio.create_task(_deposit_settlement_loop())
+        try:
+            yield
+        finally:
+            settlement_task.cancel()
+            try:
+                await settlement_task
+            except asyncio.CancelledError:
+                pass
 
     app = FastAPI(title="Economy API", lifespan=lifespan)
     cors = getattr(config_class, "CORS", DevelopmentConfig.CORS)

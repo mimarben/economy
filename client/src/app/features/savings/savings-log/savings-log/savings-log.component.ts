@@ -73,7 +73,9 @@ export class SavingsLogComponent implements OnInit {
         );
 
         const relationOptions = {
-          saving: savings.response.map((s: Saving) => ({ value: s.id as number, label: s.description || '' })),
+          saving: savings.response
+            .filter((s: Saving) => !s.is_term_deposit)
+            .map((s: Saving) => ({ value: s.id as number, label: s.description || '' })),
           source: sources.response.map((s: Source) => ({ value: s.id as number, label: s.name })),
         };
 

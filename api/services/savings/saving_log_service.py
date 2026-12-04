@@ -27,6 +27,7 @@ class SavingLogService(BaseService[SavingLog, SavingLogRead, SavingLogCreate, Sa
         with atomic(self.db):
             savings = self.saving_repository.lock_by_ids({data.saving_id})
             saving = self._require_saving(savings, data.saving_id)
+            self._ensure_loggable(saving)
             opening_balance = self._opening_balance(saving)
 
             obj = SavingLog(**data.model_dump(exclude={"total_amount"}))
@@ -49,6 +50,8 @@ class SavingLogService(BaseService[SavingLog, SavingLogRead, SavingLogCreate, Sa
             )
             affected = {saving_id: self._require_saving(savings, saving_id)
                         for saving_id in (current.saving_id, target_saving_id)}
+            for saving in affected.values():
+                self._ensure_loggable(saving)
             opening_balances = {
                 saving_id: self._opening_balance(saving)
                 for saving_id, saving in affected.items()
@@ -92,6 +95,11 @@ class SavingLogService(BaseService[SavingLog, SavingLogRead, SavingLogCreate, Sa
             Decimal("0"),
         )
         return current_balance - deposited
+
+    @staticmethod
+    def _ensure_loggable(saving: Saving) -> None:
+        if saving.is_term_deposit:
+            raise ValueError("TERM_DEPOSIT_LOGS_NOT_SUPPORTED")
 
     def _recalculate_saving(self, saving: Saving, opening_balance: Decimal) -> None:
         balance = opening_balance

@@ -7,6 +7,7 @@ import pytest
 
 from services.investments.position_calculator import (
     Movement,
+    PositionMetrics,
     calculate,
     movement_amount,
     validate_movement,
@@ -16,6 +17,26 @@ D1 = date(2026, 1, 10)
 D2 = date(2026, 2, 10)
 D3 = date(2026, 3, 10)
 D4 = date(2026, 4, 10)
+
+
+def test_hold_nav_derives_known_units_and_manual_value():
+    from services.investments.investment_log_service import InvestmentLogService
+
+    service = object.__new__(InvestmentLogService)
+    values = service._movement_values(
+        {
+            "date": D2,
+            "action": "hold",
+            "investment_id": 1,
+            "investment_instrument_id": 2,
+            "price_per_unit": Decimal("27.152345"),
+        },
+        SimpleNamespace(currency="EUR"),
+        before=PositionMetrics(units=Decimal("189.150046")),
+    )
+
+    assert values["quantity"] == Decimal("189.150046")
+    assert values["current_value"] == Decimal("5135.87")
 
 
 def _log(

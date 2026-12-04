@@ -530,6 +530,9 @@ msgstr "Saving not found."
 msgid "SAVING_UPDATED"
 msgstr "Saving updated successfully."
 
+msgid "SAVINGS_SETTLED"
+msgstr "Matured deposits settled successfully."
+
 msgid "SOURCE_CREATED"
 msgstr "Source created successfully."
 

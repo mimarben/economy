@@ -67,8 +67,17 @@ h2, h3 {
   text-align: end;
 }
 
+.mat-mdc-header-cell.numeric .mat-sort-header-container {
+  justify-content: flex-end;
+}
+
 td small {
   display: block;
+}
+
+.quote-fallback {
+  max-width: 12rem;
+  white-space: normal;
 }
 
 .purchase-link {

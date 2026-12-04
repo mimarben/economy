@@ -22,7 +22,7 @@ import { InvestmentInstrumentService } from '@investments_services/investment-in
 import { FormFactoryService } from '@app/core/factories/form-factory.service';
 import { MetaService } from '@core_services/meta.service';
 import { UtilsService } from '@app/utils/utils.service';
-import { calculateTradeTotal, withTradeCalculation } from './trade-calculation';
+import { calculateTradeTotal, withTradeCalculation, withValuationCalculation } from './trade-calculation';
 
 @Component({
   selector: 'app-investments-log',
@@ -235,11 +235,21 @@ export class InvestmentsLogComponent implements OnInit {
     const instrumentField = fields.find(field => field.key === 'investment_instrument_id');
     const actionField = fields.find(field => field.key === 'action');
     const currentValueField = fields.find(field => field.key === 'current_value');
+    const feesField = fields.find(field => field.key === 'fees');
+    const amountField = fields.find(field => field.key === 'invested_amount');
     if (instrumentField) {
       instrumentField.fullWidth = true;
     }
     if (currentValueField) {
       currentValueField.visibleWhen = form => form.get('action')?.value === 'hold';
+      currentValueField.requiredWhen = form => form.get('action')?.value === 'hold'
+        && !(form.get('quantity')?.value && form.get('price_per_unit')?.value);
+    }
+    if (feesField) {
+      feesField.visibleWhen = form => form.get('action')?.value !== 'hold';
+    }
+    if (amountField) {
+      amountField.visibleWhen = form => form.get('action')?.value !== 'hold';
     }
     if (actionField) {
       const onActionChange = actionField.onChange;
@@ -247,6 +257,20 @@ export class InvestmentsLogComponent implements OnInit {
         onActionChange?.(value, form);
         if (value !== 'hold') {
           form?.get('current_value')?.setValue(null, { emitEvent: false });
+          return;
+        }
+        if (form) {
+          const investmentId = Number(form.get('investment_id')?.value);
+          const legs = this.instrumentLegsFor(investmentId);
+          let selectedLeg = Number(form.get('investment_instrument_id')?.value);
+          if (!selectedLeg && legs.length === 1 && legs[0].id != null) {
+            selectedLeg = legs[0].id;
+            form.get('investment_instrument_id')?.setValue(selectedLeg, { emitEvent: false });
+          }
+          const units = this.instrumentLegById[selectedLeg]?.units;
+          if (units != null && !form.get('quantity')?.value) {
+            form.get('quantity')?.setValue(units, { emitEvent: false });
+          }
         }
       };
     }
@@ -281,7 +305,7 @@ export class InvestmentsLogComponent implements OnInit {
       data: {
         title: data?.id ? 'dialogs.edit_investment_log' : 'dialogs.new_investment_log',
         description: 'investments_log.trade_calculation_hint',
-        fields: withTradeCalculation(fields, data),
+        fields: withValuationCalculation(withTradeCalculation(fields, data)),
         initialData: data
           ? { ...data, investment_id: selectedInvestmentId ?? data.investment_id }
           : { date: new Date(), fees: 0 },

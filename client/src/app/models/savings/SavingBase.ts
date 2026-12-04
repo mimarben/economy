@@ -9,6 +9,11 @@ export type Amount = number;
 export type Date = string;
 import { CurrencyEnum } from '@core/const/Currency.enum';
 export type AccountId = number;
+export type IsTermDeposit = boolean;
+export type TermMonths = number | null;
+export type MaturityDate = string | null;
+export type AnnualInterestRate = number;
+export type TaxRate = number;
 
 export interface SavingBase {
   id?: number;
@@ -17,6 +22,17 @@ export interface SavingBase {
   date: Date;
   currency: CurrencyEnum;
   account_id: AccountId;
+  is_term_deposit: IsTermDeposit;
+  term_months?: TermMonths;
+  maturity_date?: MaturityDate;
+  annual_interest_rate: AnnualInterestRate;
+  tax_rate: TaxRate;
+  gross_interest?: number | null;
+  tax_amount?: number | null;
+  net_interest?: number | null;
+  maturity_amount?: number | null;
+  status?: 'active' | 'matured';
+  settled_at?: string | null;
   created_at?: string;
   updated_at?: string;
   deleted_at?: string | null;

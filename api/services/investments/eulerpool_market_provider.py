@@ -95,7 +95,7 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
         # For BTC, ETH etc. we need the EUR pair so the dashboard prices in EUR
         isin_upper = (isin or "").strip().upper()
         ticker_upper = (ticker or "").strip().upper()
-        if (asset_class or "").upper() in {"FUND", "MUTUALFUND"} and isin_upper and not ticker_upper:
+        if (asset_class or "").upper() in {"FUND", "MUTUALFUND"} and isin_upper:
             profile = self._resolve_profile(isin_upper, asset_class)
             if (
                 profile is None or (profile.isin or "").upper() != isin_upper
@@ -111,8 +111,9 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
         currency_pair = self._currency_for_identifier(isin_upper)
         # Listing chosen by the user (ticker + market): quote it or give up,
         # the same ISIN trades in several currencies.
-        listing = listing_symbol(ticker_upper, exchange) if not currency_pair else None
-        if ticker_upper and not currency_pair and not listing:
+        has_distinct_listing = bool(ticker_upper and ticker_upper != isin_upper)
+        listing = listing_symbol(ticker_upper, exchange) if has_distinct_listing and not currency_pair else None
+        if has_distinct_listing and not currency_pair and not listing:
             logger.info("Eulerpool: unknown market %s for ticker %s", exchange, ticker)
             return None
         identifier = currency_pair or listing or isin_upper
@@ -194,14 +195,13 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
     ) -> Optional[List[HistoryPoint]]:
         """Historical quote series for an identifier (ISIN or ticker)."""
         profile = None
-        if ticker:
+        if ticker and ticker.strip().upper() != identifier.strip().upper():
             listing = listing_symbol(ticker, exchange)
             if listing is None:
                 return None
-            if identifier.upper() != ticker.strip().upper():
-                profile = self._verified_listing(listing, identifier, asset_class)
-                if profile is None:
-                    return None
+            profile = self._verified_listing(listing, identifier, asset_class)
+            if profile is None:
+                return None
             identifier = listing
         endpoints = self._quote_endpoints(asset_class)
         if not endpoints:
@@ -280,38 +280,41 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
         self, identifier: str, asset_class: Optional[str]
     ) -> Optional[_Profile]:
         """Best-effort profile lookup for display metadata."""
-        endpoint = self._profile_endpoint(asset_class)
-        if endpoint is None:
-            return None
-        payload = self._get_json(
-            self._build_url(endpoint, identifier=identifier.upper())
-        )
-        if not isinstance(payload, dict):
-            return None
-        name = payload.get("name")
-        if not name:
-            return None
         is_fund = (asset_class or "").upper() in {"FUND", "MUTUALFUND"}
-        nav = _to_decimal(payload.get("nav")) if is_fund else None
-        return _Profile(
-            isin=payload.get("isin"),
-            ticker=(
-                payload.get("ticker")
-                or payload.get("symbol")
-                or payload.get("identifier")
-            ),
-            name=name,
-            currency=payload.get("currency"),
-            instrument_type=normalize_instrument_type(
-                payload.get("type") or payload.get("quoteType") or asset_class
-            ),
-            last_price=nav if nav is not None else _to_decimal(
-                payload.get("latestQuotes")
-                or payload.get("nav")
-                or payload.get("currentQuote")
-            ),
-            nav_at=_parse_timestamp(payload.get("navDate")) if nav is not None else None,
-        )
+        for endpoint in self._profile_endpoints(asset_class):
+            payload = self._get_json(
+                self._build_url(endpoint, identifier=identifier.upper())
+            )
+            if not isinstance(payload, dict):
+                continue
+            name = payload.get("name")
+            if not name:
+                continue
+            nav = _to_decimal(payload.get("nav")) if is_fund else None
+            return _Profile(
+                isin=payload.get("isin"),
+                ticker=(
+                    payload.get("ticker")
+                    or payload.get("symbol")
+                    or payload.get("identifier")
+                ),
+                name=name,
+                currency=payload.get("currency"),
+                instrument_type=normalize_instrument_type(
+                    payload.get("type") or payload.get("quoteType") or asset_class
+                ),
+                last_price=nav if nav is not None else _to_decimal(
+                    payload.get("latestQuotes")
+                    or payload.get("nav")
+                    or payload.get("currentQuote")
+                ),
+                nav_at=(
+                    _parse_timestamp(payload.get("navDate"))
+                    if nav is not None
+                    else None
+                ),
+            )
+        return None
 
     @staticmethod
     def _quote_endpoints(asset_class: Optional[str]) -> tuple[str, ...]:
@@ -360,6 +363,13 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
             "MUTUALFUND": _FUND_PROFILE_ENDPOINT,
         }
         return endpoints.get((asset_class or "").upper())
+
+    @classmethod
+    def _profile_endpoints(cls, asset_class: Optional[str]) -> tuple[str, ...]:
+        if (asset_class or "").upper() in {"FUND", "MUTUALFUND"}:
+            return (_FUND_PROFILE_ENDPOINT, _ETF_PROFILE_ENDPOINT)
+        endpoint = cls._profile_endpoint(asset_class)
+        return (endpoint,) if endpoint else ()
 
     @staticmethod
     def _quote_from_profile(profile: _Profile) -> Optional[ProviderQuote]:

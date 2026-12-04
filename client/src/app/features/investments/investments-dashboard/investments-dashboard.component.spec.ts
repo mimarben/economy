@@ -47,4 +47,59 @@ describe(InvestmentsDashboardComponent.name, () => {
     expect(group.textContent).not.toContain('%');
     http.verify();
   });
+
+  it('aligns numeric headers and shows an unsupported product manual valuation as its main value', async () => {
+    TestBed.configureTestingModule({
+      imports: [InvestmentsDashboardComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideTranslateService()],
+    });
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('en', {
+      investments_dashboard: {
+        latest_price: 'Latest quote',
+        kpi: { market_value: 'Market value', manual_value: 'Recorded value' },
+        col: { units: 'Units', contributed: 'Contributed', unrealized_pl: 'Unrealized P/L' },
+        status: { unavailable: 'No quote' },
+        manual_quote_required: 'No online coverage. Record a manual valuation in movements.',
+      },
+    });
+    translate.use('en');
+    const fixture = TestBed.createComponent(InvestmentsDashboardComponent);
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/positions').flush({
+      response: {
+        totals: [],
+        positions: [{
+          investment_id: 35,
+          name: 'Plan NARANJA 2040',
+          currency: 'EUR',
+          position_status: 'ACTIVE',
+          composition: [],
+          valuation_source: 'bank',
+          value: 5200,
+          bank_value: 5200,
+          bank_date: '2026-12-01',
+          quote_status: 'unavailable',
+          cash_in: 5000,
+          cash_out: 0,
+          net_contributed: 5000,
+          last_price: null,
+          units: 190,
+          avg_price: 26.3158,
+        }],
+      },
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const view: HTMLElement = fixture.nativeElement;
+    const numericHeaders = Array.from(view.querySelectorAll('th.numeric'));
+    const row = view.querySelector('tr.mat-mdc-row')!;
+    expect(numericHeaders.length).toBe(6);
+    expect(row.textContent).toContain('5,200.00 EUR');
+    expect(row.textContent).toContain('Recorded value');
+    expect(row.textContent).toContain('No online coverage');
+    http.verify();
+  });
 });

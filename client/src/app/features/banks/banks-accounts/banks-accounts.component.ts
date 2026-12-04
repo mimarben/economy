@@ -87,6 +87,15 @@ export class BanksAccountsComponent implements OnInit {
         .filter((field) => field.key !== 'user_id')
         .map((field) => {
           if (field.key !== 'user_ids') {
+            if (field.key === 'initial_balance') {
+              return { ...field, label: 'fields.opening_balance' };
+            }
+            if (field.key === 'balance') {
+              return { ...field, label: 'fields.current_balance_absolute' };
+            }
+            if (field.key === 'balance_date') {
+              return { ...field, defaultValue: new Date() };
+            }
             return field;
           }
           return {
@@ -126,7 +135,7 @@ export class BanksAccountsComponent implements OnInit {
 
   private buildColumns(fields: FormFieldConfig[]): DataTableColumn<Account>[] {
     return fields
-      .filter(column => !['balance', 'import_origin_id', 'import_profile_id', 'description'].includes(column.key))
+      .filter(column => !['balance', 'balance_date', 'balance_note', 'import_origin_id', 'import_profile_id', 'description'].includes(column.key))
       .map((field) => {
         const rawKey: string = field.key;
         const key = rawKey as Extract<keyof Account, string>;
@@ -192,7 +201,10 @@ export class BanksAccountsComponent implements OnInit {
     const dialogRef = this.dialog.open(GenericDialogComponent, {
       data: {
         title: data ? 'dialogs.edit_account' : 'dialogs.new_account',
-        fields: this.formFields,
+        description: data ? 'dialogs.edit_account_balance_help' : 'dialogs.new_account_balance_help',
+        fields: this.formFields.filter((field) =>
+          data ? field.key !== 'initial_balance' : field.key !== 'balance',
+        ),
         initialData,
       }
     });

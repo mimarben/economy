@@ -1,10 +1,16 @@
 """Service for Account implementing CRUD operations."""
+from datetime import date
+from decimal import Decimal
+
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
+
+from db.database import atomic
 from repositories.finance.account_repository import AccountRepository
 from schemas.finance.account_schema import AccountBase, AccountCreate, AccountRead, AccountUpdate
 from models import Account, AccountUser, User
 from services.core.base_service import BaseService
+from services.finance.account_balance_service import AccountBalanceService
 
 
 class AccountService(BaseService[Account, AccountRead, AccountCreate, AccountUpdate]):
@@ -17,6 +23,7 @@ class AccountService(BaseService[Account, AccountRead, AccountCreate, AccountUpd
             repository=AccountRepository(db),
             read_schema=AccountRead
         )
+        self.balance_service = AccountBalanceService(db)
 
     @staticmethod
     def _normalize_iban(iban: str | None) -> str | None:
@@ -35,48 +42,74 @@ class AccountService(BaseService[Account, AccountRead, AccountCreate, AccountUpd
         user_ids = data.user_ids
         initial_balance = data.initial_balance
 
-        account_data = data.model_dump(exclude={'user_ids', 'initial_balance'})
-        # Use initial_balance as balance if balance not explicitly provided
+        balance_date = data.balance_date
+        balance_note = data.balance_note
+        account_data = data.model_dump(
+            exclude={'user_ids', 'initial_balance', 'balance_date', 'balance_note'}
+        )
         if account_data.get('balance') is None and initial_balance is not None:
             account_data['balance'] = initial_balance
 
-        created_account = super().create(AccountBase.model_validate(account_data))
-        
-        # Now add the user associations
-        if user_ids:
-            self._set_account_users(created_account.id, user_ids)
-            created_account = AccountRead.model_validate(self.repository.get_by_id(created_account.id))
-        
-        return created_account
+        with atomic(self.db):
+            created_account = self.repository.create(Account(**account_data))
+            if user_ids:
+                self._set_account_users(created_account.id, user_ids)
+                self.db.expire(created_account, ["users"])
+            if created_account.balance is not None:
+                self.balance_service.record(
+                    created_account,
+                    None,
+                    balance_date,
+                    "opening_balance",
+                    balance_note or "Saldo inicial de la cuenta",
+                )
+            self.db.refresh(created_account)
+            return self.read_schema.model_validate(created_account)
 
     def update(self, id: int, data: AccountUpdate) -> AccountRead:
-        existing = self.repository.get_by_id(id)
-        if not existing:
-            return None
+        with atomic(self.db):
+            accounts = self.repository.lock_by_ids({id})
+            existing = accounts.get(id)
+            if not existing:
+                return None
 
-        if data.iban is not None:
-            normalized = self._normalize_iban(data.iban)
-            conflict = self.repository.find_by_iban(normalized)
-            if conflict and conflict.id != id:
-                raise ValueError('Another account with this IBAN already exists')
-            data.iban = normalized
+            if data.iban is not None:
+                normalized = self._normalize_iban(data.iban)
+                conflict = self.repository.find_by_iban(normalized)
+                if conflict and conflict.id != id:
+                    raise ValueError('Another account with this IBAN already exists')
 
-        # Extract user_ids if provided
-        user_ids = data.user_ids
-        
-        # Remove user_ids from data dict before updating the account
-        if user_ids is not None:
-            update_data = data.model_dump(exclude={'user_ids'})
-            updated_account = super().update(id, AccountUpdate.model_validate(update_data))
-            
-            # Update user associations
-            self._set_account_users(id, user_ids)
-            
-            updated_account = AccountRead.model_validate(self.repository.get_by_id(id))
-        else:
-            updated_account = super().update(id, data)
+            user_ids = data.user_ids
+            balance_before = (
+                Decimal(str(existing.balance))
+                if existing.balance is not None
+                else None
+            )
+            update_data = data.model_dump(
+                exclude={'user_ids', 'balance_date', 'balance_note'},
+                exclude_unset=True,
+            )
+            if data.iban is not None:
+                update_data['iban'] = normalized
 
-        return updated_account
+            for key, value in update_data.items():
+                setattr(existing, key, value)
+            self.db.flush()
+
+            if 'balance' in update_data and balance_before != existing.balance:
+                self.balance_service.record(
+                    existing,
+                    balance_before,
+                    data.balance_date or date.today(),
+                    "manual_adjustment",
+                    data.balance_note or "Ajuste manual del saldo",
+                )
+            if user_ids is not None:
+                self._set_account_users(id, user_ids)
+                self.db.expire(existing, ["users"])
+
+            self.db.refresh(existing)
+            return self.read_schema.model_validate(existing)
 
     def _set_account_users(self, account_id: int, user_ids: list[int]) -> None:
         """Set users for an account (replaces existing associations)."""
@@ -97,8 +130,6 @@ class AccountService(BaseService[Account, AccountRead, AccountCreate, AccountUpd
             account_user = AccountUser(account_id=account_id, user_id=user_id)
             self.db.add(account_user)
         
-        self.db.commit()
-
     # ISearchService
     def search(self, **filters) -> list[AccountRead]:
         """Search accounts by filters."""

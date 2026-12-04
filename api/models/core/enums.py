@@ -61,6 +61,12 @@ class TransactionEnum(str, enum.Enum):
     INCOME = "income"
     INVESTMENT = "investment"
 
+
+class SavingStatusEnum(str, enum.Enum):
+    ACTIVE = "active"
+    MATURED = "matured"
+
+
 class CardTypeEnum(str, enum.Enum):
     CREDIT = "credit"
     DEBIT = "debit"

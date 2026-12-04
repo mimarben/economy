@@ -22,3 +22,17 @@ class AccountRepository(BaseRepository[Account]):
     def find_by_iban(self, iban: str):
         stmt = self._base_query().where(Account.iban == iban)
         return self.db.execute(stmt).scalar_one_or_none()
+
+    def lock_by_ids(self, account_ids: set[int]) -> dict[int, Account]:
+        if not account_ids:
+            return {}
+        stmt = (
+            self._base_query()
+            .where(Account.id.in_(account_ids))
+            .order_by(Account.id)
+            .with_for_update()
+        )
+        return {
+            account.id: account
+            for account in self.db.execute(stmt).scalars().all()
+        }

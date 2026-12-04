@@ -128,30 +128,39 @@
               <td mat-cell *matCellDef="let row">{{ row.category_name || '—' }}</td>
             </ng-container>
             <ng-container matColumnDef="units">
-              <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col">{{ 'investments_dashboard.col.units' | translate }}</th>
+              <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col" class="numeric">{{ 'investments_dashboard.col.units' | translate }}</th>
               <td mat-cell *matCellDef="let row" class="numeric">
                 {{ (row.units | number:'1.0-8') ?? '—' }}
                 @if (row.incomplete_count) { <small>{{ 'investments_dashboard.incomplete' | translate }}</small> }
               </td>
             </ng-container>
             <ng-container matColumnDef="avg_price">
-              <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col">{{ 'investments_dashboard.avg_price' | translate }}</th>
+              <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col" class="numeric">{{ 'investments_dashboard.avg_price' | translate }}</th>
               <td mat-cell *matCellDef="let row" class="numeric">
                 @if (row.avg_price != null) { {{ row.avg_price | number:'1.2-8' }} {{ row.currency }} } @else { — }
               </td>
             </ng-container>
             <ng-container matColumnDef="last_price">
-              <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col">{{ 'investments_dashboard.latest_price' | translate }}</th>
+              <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col" class="numeric">{{ 'investments_dashboard.latest_price' | translate }}</th>
               <td mat-cell *matCellDef="let row" class="numeric">
                 @if (row.last_price != null) {
                   {{ row.last_price | number:'1.2-8' }} {{ row.quote_currency }}
                   <small>{{ row.quoted_at | date:'mediumDate':'+0000' }} {{ row.quote_source }} {{ row.price_type }}</small>
+                } @else if (row.bank_price != null) {
+                  {{ row.bank_price | number:'1.2-8' }} {{ row.currency }}
+                  <small>{{ 'investments_dashboard.manual_nav' | translate }}</small>
+                  <small>{{ row.bank_date | date:'mediumDate':'+0000' }}</small>
                 }
-                @if (row.quote_status !== 'ok') { <small>{{ 'investments_dashboard.status.' + row.quote_status | translate }}</small> }
+                @if (row.quote_status !== 'ok' && row.bank_price == null) {
+                  <small>{{ 'investments_dashboard.status.' + row.quote_status | translate }}</small>
+                }
+                @if (row.last_price == null && row.bank_price == null && row.bank_value == null && !row.has_members) {
+                  <small class="quote-fallback">{{ 'investments_dashboard.manual_quote_required' | translate }}</small>
+                }
               </td>
             </ng-container>
             <ng-container matColumnDef="value">
-              <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col">{{ 'investments_dashboard.kpi.market_value' | translate }}</th>
+              <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col" class="numeric">{{ 'investments_dashboard.kpi.market_value' | translate }}</th>
               <td mat-cell *matCellDef="let row" class="numeric">
                 @if (row.has_members && row.value != null) {
                   {{ row.value | currency:row.currency:'symbol':'1.2-2':(translate.getCurrentLang() === 'es' ? 'es' : 'en') }}
@@ -166,15 +175,19 @@
                 } @else if (row.estimated_market_value != null) {
                   {{ row.estimated_market_value | number:'1.2-2' }} {{ row.currency }}
                   <small>{{ 'investments_dashboard.composition.market_estimate' | translate }} · {{ row.estimated_market_date | date:'mediumDate' }}</small>
+                } @else if (row.valuation_source === 'bank' && row.value != null) {
+                  {{ row.value | number:'1.2-2' }} {{ row.currency }}
+                  <small>{{ 'investments_dashboard.kpi.manual_value' | translate }}</small>
+                  <small>{{ row.bank_date | date:'mediumDate' }}</small>
                 } @else { — }
-                @if (row.bank_value != null) {
+                @if (row.bank_value != null && row.valuation_source !== 'bank') {
                   <small>{{ 'investments_dashboard.kpi.manual_value' | translate }}: {{ row.bank_value | number:'1.2-2' }} {{ row.currency }}</small>
                   <small>{{ row.bank_date | date:'mediumDate' }}</small>
                 }
               </td>
             </ng-container>
             <ng-container matColumnDef="net_contributed">
-              <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col">{{ 'investments_dashboard.col.contributed' | translate }}</th>
+              <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col" class="numeric">{{ 'investments_dashboard.col.contributed' | translate }}</th>
               <td mat-cell *matCellDef="let row" class="numeric">
                 @if (row.has_members) {
                   {{ row.net_contributed | currency:row.currency:'symbol':'1.2-2':(translate.getCurrentLang() === 'es' ? 'es' : 'en') }}
@@ -185,7 +198,7 @@
               </td>
             </ng-container>
             <ng-container matColumnDef="unrealized_pl">
-              <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col">{{ 'investments_dashboard.kpi.unrealized_pl' | translate }}</th>
+              <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col" class="numeric">{{ 'investments_dashboard.kpi.unrealized_pl' | translate }}</th>
               <td mat-cell *matCellDef="let row" class="numeric" [class.positive]="row.unrealized_pl > 0" [class.negative]="row.unrealized_pl < 0">
                 @if (row.managed_portfolio; as ledger) {
                   {{ (ledger.gain | number:'1.2-2') ?? '—' }} {{ row.currency }}

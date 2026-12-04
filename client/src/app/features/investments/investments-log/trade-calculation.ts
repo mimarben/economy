@@ -59,6 +59,55 @@ export function calculateTradeTotal(
   });
 }
 
+export function calculateValuationTotal(
+  quantity: unknown,
+  nav: unknown,
+): number | null {
+  return calculate('invested_amount', {
+    quantity,
+    price_per_unit: nav,
+    fees: 0,
+  });
+}
+
+export function withValuationCalculation(
+  fields: FormFieldConfig[],
+): FormFieldConfig[] {
+  let valueWasDerived = false;
+
+  return fields.map(field => {
+    if (!['action', 'quantity', 'price_per_unit', 'current_value'].includes(field.key)) {
+      return field;
+    }
+    return {
+      ...field,
+      onChange: (value: unknown, form: FormGroup) => {
+        field.onChange?.(value, form);
+        const action = form.get('action')?.value;
+        if (action !== 'hold') {
+          if (valueWasDerived) {
+            form.get('current_value')?.setValue(null, { emitEvent: false });
+          }
+          valueWasDerived = false;
+          return;
+        }
+        if (field.key === 'current_value' && !isEmpty(value)) {
+          valueWasDerived = false;
+          return;
+        }
+        const total = calculateValuationTotal(
+          form.get('quantity')?.value,
+          form.get('price_per_unit')?.value,
+        );
+        if (total != null) {
+          valueWasDerived = true;
+          form.get('current_value')?.setValue(total, { emitEvent: false });
+        }
+      },
+    };
+  });
+}
+
 export function withTradeCalculation(
   fields: FormFieldConfig[],
   initial?: Partial<InvestmentLogBase>,

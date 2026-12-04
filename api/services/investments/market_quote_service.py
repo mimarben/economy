@@ -133,8 +133,13 @@ class MarketQuoteService:
         isin = instrument.isin
         ticker = getattr(instrument, "ticker", None)
         exchange = getattr(instrument, "exchange", None)
+        expected_symbol = (
+            listing_symbol(ticker, exchange)
+            if ticker and ticker.strip().upper() != (isin or "").strip().upper()
+            else None
+        )
         if cached and (
-            cached.isin != isin or (ticker and cached.symbol != listing_symbol(ticker, exchange))
+            cached.isin != isin or (expected_symbol and cached.symbol != expected_symbol)
         ):
             cached = None
         if not force_refresh:
@@ -705,8 +710,8 @@ def _daily_listing(instrument: Instrument) -> Optional[str]:
 def verified_close_key(instrument: Instrument) -> Optional[str]:
     isin = instrument.isin or ""
     if (
-        _enum_value(instrument.asset_class) == "FUND" and not instrument.ticker
-        and not instrument.exchange and re.fullmatch(ISIN_PATTERN, isin)
+        _enum_value(instrument.asset_class) == "FUND"
+        and re.fullmatch(ISIN_PATTERN, isin)
     ):
         return f"NAV:{isin}"
     return _daily_listing(instrument)

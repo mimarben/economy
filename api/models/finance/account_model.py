@@ -33,3 +33,8 @@ class Account(TimestampMixin, Base):
     cards = relationship('Card', back_populates='account')
     import_origin = relationship("ImportOrigin", back_populates="accounts")
     import_profile = relationship("ImportProfile")
+    balance_logs = relationship(
+        "AccountBalanceLog",
+        back_populates="account",
+        cascade="all, delete-orphan",
+    )

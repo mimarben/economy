@@ -11,6 +11,7 @@ from schemas.finance.account_schema import AccountBase, AccountCreate, AccountUp
 from schemas.core.export_schema import export_schema
 
 from services.finance.account_service import AccountService
+from services.finance.account_balance_service import AccountBalanceService
 from services.core.response_service import Response
 from services.logs.logger_service import setup_logger
 
@@ -108,6 +109,19 @@ def update(id_account: int, payload: AccountUpdate, db: Session = Depends(get_db
         logger = setup_logger(NAME or "default_error_source")
         logger.exception("Unhandled error in create %s: %s", NAME, str(e))
         return Response.error(_("INTERNAL_ERROR"), _("UNEXPECTED_ERROR"), 500, NAME)
+
+
+@router.get("/accounts/{id_account:int}/balance-history")
+def balance_history(id_account: int, db: Session = Depends(get_db)):
+    if not AccountService(db).get_by_id(id_account):
+        return Response.error(_("ACCOUNT_NOT_FOUND"), _("NONE"), 404, NAME)
+    history = AccountBalanceService(db).history(id_account)
+    return Response.ok_data(
+        [entry.model_dump() for entry in history],
+        _("ACCOUNT_FOUND"),
+        200,
+        NAME,
+    )
 
 
 @router.delete("/accounts/{id_account:int}")

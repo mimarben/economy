@@ -1,4 +1,6 @@
 """Repository for Saving entity following segregated interfaces."""
+from datetime import date
+
 from sqlalchemy import select
 
 from repositories.core.base_repository import BaseRepository
@@ -22,3 +24,17 @@ class SavingRepository(BaseRepository[Saving]):
             .with_for_update()
         )
         return {saving.id: saving for saving in self.db.execute(stmt).scalars().all()}
+
+    def matured_for_update(self, cutoff: date) -> list[Saving]:
+        stmt = (
+            self._base_query()
+            .where(
+                Saving.is_term_deposit.is_(True),
+                Saving.status == "active",
+                Saving.maturity_date.is_not(None),
+                Saving.maturity_date <= cutoff,
+            )
+            .order_by(Saving.id)
+            .with_for_update()
+        )
+        return list(self.db.execute(stmt).scalars().all())

@@ -30,4 +30,6 @@ export interface AccountBase {
   import_profile_id?: ImportProfileId;
   users?: { id: number; name: string; surname1: string; surname2?: string; email?: string }[];
   user_ids?: number[];
+  balance_date?: string;
+  balance_note?: string | null;
 }

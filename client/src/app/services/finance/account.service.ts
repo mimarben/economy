@@ -8,7 +8,9 @@
 
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
+import { Observable } from 'rxjs';
 import { AccountBase as Account } from '@finance_models/AccountBase';
+import { ApiResponse } from '@app/models/core/APIResponse';
 import { BaseCrudService } from '@core_services/base-crud.service';
 
 @Injectable({
@@ -22,4 +24,22 @@ export class AccountService extends BaseCrudService<Account> {
   constructor(protected override http: HttpClient) {
     super(http, 'accounts');
   }
+
+  getBalanceHistory(accountId: number): Observable<ApiResponse<AccountBalanceLog[]>> {
+    return this.http.get<ApiResponse<AccountBalanceLog[]>>(
+      `${this.getUrl()}/${accountId}/balance-history`,
+    );
+  }
+}
+
+export interface AccountBalanceLog {
+  id: number;
+  date: string;
+  balance_before: number | null;
+  amount: number;
+  balance_after: number;
+  source: string;
+  reference_id: number | null;
+  note: string | null;
+  account_id: number;
 }

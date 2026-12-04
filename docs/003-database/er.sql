@@ -149,6 +149,23 @@ CREATE TABLE IF NOT EXISTS account_users (
     CONSTRAINT account_users_user_id_fkey FOREIGN KEY (user_id) REFERENCES users (id)
 );
 
+CREATE TABLE IF NOT EXISTS account_balance_logs (
+    id SERIAL NOT NULL,
+    date DATE NOT NULL,
+    balance_before NUMERIC(20, 10),
+    amount NUMERIC(20, 10) NOT NULL,
+    balance_after NUMERIC(20, 10) NOT NULL,
+    source VARCHAR(32) NOT NULL,
+    reference_id INTEGER,
+    note VARCHAR,
+    account_id INTEGER NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT now(),
+    updated_at TIMESTAMP NOT NULL DEFAULT now(),
+    deleted_at TIMESTAMP,
+    PRIMARY KEY (id),
+    CONSTRAINT fk_account_balance_logs_account_id FOREIGN KEY (account_id) REFERENCES accounts (id)
+);
+
 -- ======================
 -- FINANCIAL TRANSACTIONS
 -- ======================
@@ -205,6 +222,17 @@ CREATE TABLE IF NOT EXISTS savings (
     currency VARCHAR(9) NOT NULL,
     user_id INTEGER NOT NULL,
     account_id INTEGER NOT NULL,
+    is_term_deposit BOOLEAN NOT NULL DEFAULT false,
+    term_months INTEGER,
+    maturity_date DATE,
+    annual_interest_rate NUMERIC(6, 4) NOT NULL DEFAULT 0,
+    tax_rate NUMERIC(6, 4) NOT NULL DEFAULT 19,
+    gross_interest NUMERIC(12, 2),
+    tax_amount NUMERIC(12, 2),
+    net_interest NUMERIC(12, 2),
+    maturity_amount NUMERIC(12, 2),
+    status VARCHAR(16) NOT NULL DEFAULT 'active',
+    settled_at TIMESTAMP,
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     updated_at TIMESTAMP NOT NULL DEFAULT now(),
     deleted_at TIMESTAMP,

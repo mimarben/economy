@@ -337,6 +337,22 @@ class InvestmentLogService(BaseService[InvestmentLog, InvestmentLogRead, Investm
             amount=given_amount,
             current_value=current_value,
         )
+        if action == HOLD and price is not None:
+            if quantity is None and before.units is not None and before.units > 0:
+                quantity = before.units
+            if current_value is None and quantity is not None:
+                current_value = (quantity * price).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
+                movement = Movement(
+                    date=payload.get("date"),
+                    action=action,
+                    quantity=quantity,
+                    price_per_unit=price,
+                    fees=fees,
+                    amount=given_amount,
+                    current_value=current_value,
+                )
         validate_movement(movement, before)
 
         amount = None

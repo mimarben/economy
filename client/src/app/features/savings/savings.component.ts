@@ -1,6 +1,8 @@
 import { Component, ChangeDetectionStrategy, OnInit, signal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
-import { forkJoin } from 'rxjs';
+import { FormGroup } from '@angular/forms';
+import { forkJoin, switchMap } from 'rxjs';
+import { addMonths } from 'date-fns';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
 import { DataTableComponent } from '@shared/data-table/data-table.component';
 import { DataTableColumn } from '@shared/data-table/data-table.types';
@@ -15,6 +17,7 @@ import { SavingService } from '@savings_services/saving.service';
 import { AccountService } from '@finance_services/account.service';
 import { MetaService } from '@core_services/meta.service';
 import { UtilsService } from '@app/utils/utils.service';
+import { TranslateService } from '@ngx-translate/core';
 
 @Component({
   selector: 'app-savings',
@@ -40,6 +43,7 @@ export class SavingsComponent implements OnInit {
     private dialog: MatDialog,
     private toastService: ToastService,
     private formFactory: FormFactoryService,
+    private translate: TranslateService,
   ) {}
 
   ngOnInit(): void {
@@ -48,11 +52,13 @@ export class SavingsComponent implements OnInit {
 
   private loadInitialData(): void {
     this.isLoading.set(true);
-    forkJoin({
-      savings: this.savingService.getAll(),
-      meta: this.metaService.getMeta('saving'),
-      accounts: this.accountService.getAll(),
-    }).subscribe({
+    this.savingService.processMatured().pipe(
+      switchMap(() => forkJoin({
+        savings: this.savingService.getAll(),
+        meta: this.metaService.getMeta('saving'),
+        accounts: this.accountService.getAll(),
+      })),
+    ).subscribe({
       next: ({ savings, meta, accounts }) => {
         this.savings.set(savings.response);
 
@@ -64,13 +70,18 @@ export class SavingsComponent implements OnInit {
           account: accounts.response.map((a: Account) => ({ value: a.id as number, label: a.name })),
         };
 
-        this.formFields = this.formFactory.enrichMetadataFields(meta.fields, relationOptions);
+        this.formFields = this.configureDepositFields(
+          this.formFactory.enrichMetadataFields(meta.fields, relationOptions),
+        );
         const baseCols = this.buildColumns(this.formFields);
-        this.columns.set(baseCols.map((col) => {
+        const formattedColumns = baseCols.map((col) => {
           if (col.field === 'account_id') return { ...col, formatter: (value: unknown) => this.accountsMap[value as number] ?? String(value) };
-          if (col.field === 'date') return { ...col, formatter: (value: unknown) => this.utilsService.formatDateLong(value as string) };
+          if (col.field === 'date') return { ...col, formatter: (value: unknown) => this.utilsService.formatDateShortStr(value as string) };
+          if (col.field === 'maturity_date') return { ...col, formatter: (value: unknown) => value ? this.utilsService.formatDateShortStr(value as string) : '—' };
+          if (col.field === 'annual_interest_rate' || col.field === 'tax_rate') return { ...col, type: 'percentage' as const };
           return col;
-        }));
+        });
+        this.columns.set([...formattedColumns, ...this.depositSummaryColumns()]);
 
         this.isLoading.set(false);
       },
@@ -93,6 +104,7 @@ export class SavingsComponent implements OnInit {
     const dialogRef = this.dialog.open(GenericDialogComponent, {
       data: {
         title: data ? 'dialogs.edit_saving' : 'dialogs.new_saving',
+        description: data ? undefined : 'dialogs.deposit_help',
         fields: this.formFields,
         initialData: data || {},
       },
@@ -167,5 +179,100 @@ export class SavingsComponent implements OnInit {
     if (field.type === 'number') return 'text';
     if (field.type === 'select' && field.options?.length) return 'category';
     return 'text';
+  }
+
+  private configureDepositFields(fields: FormFieldConfig[]): FormFieldConfig[] {
+    return fields.map((field) => {
+      if (field.key === 'is_term_deposit') {
+        return { ...field, defaultValue: false };
+      }
+      if (field.key === 'term_months') {
+        return {
+          ...field,
+          defaultValue: 3,
+          min: 1,
+          max: 120,
+          visibleWhen: (form) => form.get('is_term_deposit')?.value === true,
+          requiredWhen: (form) => form.get('is_term_deposit')?.value === true,
+          onChange: (months, form) => this.updateMaturityDate(form, months),
+        };
+      }
+      if (field.key === 'maturity_date') {
+        return {
+          ...field,
+          defaultValue: addMonths(new Date(), 3),
+          visibleWhen: (form) => form.get('is_term_deposit')?.value === true,
+        };
+      }
+      if (field.key === 'annual_interest_rate' || field.key === 'tax_rate') {
+        return {
+          ...field,
+          min: 0,
+          max: 100,
+          defaultValue: field.key === 'tax_rate' ? 19 : 0,
+          visibleWhen: (form) => form.get('is_term_deposit')?.value === true,
+          requiredWhen: (form) => form.get('is_term_deposit')?.value === true,
+        };
+      }
+      if (field.key === 'date') {
+        return {
+          ...field,
+          onChange: (_value, form) =>
+            this.updateMaturityDate(form, form.get('term_months')?.value),
+        };
+      }
+      return field;
+    });
+  }
+
+  private updateMaturityDate(form: FormGroup | undefined, months: unknown): void {
+    const openingDate = form?.get('date')?.value;
+    const parsedMonths = Number(months);
+    if (!(openingDate instanceof Date) || !Number.isInteger(parsedMonths) || parsedMonths < 1) {
+      return;
+    }
+    form?.get('maturity_date')?.setValue(addMonths(openingDate, parsedMonths), { emitEvent: false });
+  }
+
+  private depositSummaryColumns(): DataTableColumn<Saving>[] {
+    return [
+      {
+        field: 'gross_interest',
+        header: 'fields.gross_interest',
+        type: 'amount',
+        currencyField: 'currency',
+        footer: 'none',
+      },
+      {
+        field: 'tax_amount',
+        header: 'fields.tax_amount',
+        type: 'amount',
+        currencyField: 'currency',
+        tone: 'negative',
+        footer: 'none',
+      },
+      {
+        field: 'net_interest',
+        header: 'fields.net_interest',
+        type: 'amount',
+        currencyField: 'currency',
+        tone: 'positive',
+        footer: 'none',
+      },
+      {
+        field: 'maturity_amount',
+        header: 'fields.maturity_amount',
+        type: 'amount',
+        currencyField: 'currency',
+        footer: 'none',
+      },
+      {
+        field: 'status',
+        header: 'fields.status',
+        type: 'category',
+        formatter: (value) =>
+          this.translate.instant(`enum.saving_status.${String(value)}`),
+      },
+    ];
   }
 }

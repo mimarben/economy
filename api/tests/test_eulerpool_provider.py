@@ -41,6 +41,24 @@ def test_history_uses_verified_listing_and_normalizes_timestamp():
     assert request.call_count == 1
 
 
+def test_history_uses_isin_when_ticker_repeats_it():
+    provider = EulerpoolMarketProvider()
+    isin = "IE000N51F726"
+    start, end = date(2026, 3, 1), date(2026, 3, 3)
+    with patch.object(
+        provider,
+        "_get_json",
+        return_value=[[1732000000000, 124.43]],
+    ) as request:
+        points = provider.fetch_history(
+            isin, start, end, asset_class="ETF", ticker=isin, exchange="XETR"
+        )
+
+    assert points is not None
+    assert f"/etf/quotes/{isin}?" in request.call_args.args[0]
+    assert f"{isin}.DE" not in request.call_args.args[0]
+
+
 class TestFetchQuote:
     """Tests for fetch_quote method."""
 
@@ -98,6 +116,38 @@ class TestFetchQuote:
         assert quote is not None
         assert quote.isin == isin
         assert quote.instrument_type == "ETF"
+
+    def test_fund_uses_profile_by_isin_and_falls_back_to_etf_coverage(self):
+        provider = EulerpoolMarketProvider()
+        isin = "IE00B83YJG36"
+        calls = []
+
+        def tracking_get_json(url):
+            calls.append(url)
+            if "/mutual-fund/" in url:
+                return None
+            return {
+                "isin": isin,
+                "symbol": "0P0000Y354.F",
+                "name": "iShares Developed Real Estate",
+                "currency": "EUR",
+                "nav": "20.601",
+                "navDate": "2026-12-03T08:00:00Z",
+            }
+
+        provider._get_json = tracking_get_json
+
+        quote = provider.fetch_quote(
+            isin, asset_class="FUND", ticker="BRREEIA", exchange="XNAV"
+        )
+
+        assert quote is not None
+        assert quote.last_price == Decimal("20.601")
+        assert quote.currency == "EUR"
+        assert quote.price_type == "NAV"
+        assert quote.quoted_at == datetime(2026, 12, 3, 8, 0, 0)
+        assert calls[0].endswith(f"/mutual-fund/profile/{isin}")
+        assert calls[1].endswith(f"/etf/profile/{isin}")
 
     def test_fetch_crypto_quote_success(self):
         """Successfully fetch quote for cryptocurrency."""
@@ -266,6 +316,34 @@ class TestFetchQuote:
 
         assert provider.fetch_quote("IE00B579F325", asset_class="ETF", ticker="8PSG", exchange="XETR") is None
         assert all("8PSG.DE" in url for url in calls), "the ISIN must not be quoted instead"
+
+    def test_ticker_equal_to_isin_is_not_treated_as_an_exchange_listing(self):
+        provider = EulerpoolMarketProvider()
+        isin = "IE000N51F726"
+        calls = []
+        series = [[1732000000000, 124.0], [1732086400000, 124.43]]
+
+        def tracking_get_json(url):
+            calls.append(url)
+            if "/profile/" in url:
+                return {
+                    "name": "Fund",
+                    "isin": isin,
+                    "symbol": "FUND.DE",
+                    "currency": "EUR",
+                }
+            return series
+
+        provider._get_json = tracking_get_json
+
+        quote = provider.fetch_quote(
+            isin, asset_class="ETF", ticker=isin, exchange="XETR"
+        )
+
+        assert quote is not None
+        assert quote.last_price == Decimal("124.43")
+        assert f"/etf/quotes/{isin}?" in calls[0]
+        assert all(f"{isin}.DE" not in url for url in calls)
 
 
 class TestSearchInstruments:

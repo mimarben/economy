@@ -1,4 +1,5 @@
 from __future__ import annotations
+from datetime import date as DateType
 from typing import List, Optional
 from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -45,6 +46,8 @@ class AccountRead(AccountBase, AuditFields):
 
 class AccountCreate(AccountBase):
     initial_balance: Decimal = Field(default=0, max_digits=20, decimal_places=10)
+    balance_date: DateType = Field(default_factory=DateType.today)
+    balance_note: Optional[str] = Field(None, max_length=500)
     user_ids: List[int] = Field(..., min_length=1, json_schema_extra={"ui_type": "multi-select", "relation": "user"})
 
 
@@ -59,6 +62,8 @@ class AccountUpdate(BaseModel):
     import_origin_id: Optional[int] = Field(None, gt=0)
     import_profile_id: Optional[int] = Field(None, gt=0)
     user_ids: Optional[List[int]] = Field(None, json_schema_extra={"ui_type": "multi-select", "relation": "user"})
+    balance_date: Optional[DateType] = None
+    balance_note: Optional[str] = Field(None, max_length=500)
 class AccountCompact(BaseModel):
     id: int
     name: str

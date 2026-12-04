@@ -530,6 +530,9 @@ msgstr "No se encontró el ahorro."
 msgid "SAVING_UPDATED"
 msgstr "Ahorro actualizado correctamente."
 
+msgid "SAVINGS_SETTLED"
+msgstr "Depósitos vencidos liquidados correctamente."
+
 msgid "SOURCE_CREATED"
 msgstr "Origen creado correctamente."
 

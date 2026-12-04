@@ -4,7 +4,9 @@
   [loading]="isLoading()"
   [errorMessage]="errorMessage()"
   [showAdd]="true"
+  [showRefresh]="true"
   (edit)="editSaving($event)"
   (add)="addSaving()"
+  (refresh)="ngOnInit()"
   (delete)="deleteSaving($event)"
 ></app-data-table>

@@ -228,11 +228,11 @@ class PositionService:
                 parts.append(CompositionPart(
                     instrument_id=leg.instrument_id or 0,
                     name=instrument.name if instrument else (leg.isin or leg.ticker or "—"),
-                    isin=leg.isin,
+                    isin=instrument.isin if instrument and instrument.isin else leg.isin,
                     asset_class=str(instrument.asset_class.value) if instrument and instrument.asset_class else None,
                     currency=currency,
                     weight=pct,
-                    note=leg.ticker,
+                    note=instrument.ticker if instrument and instrument.ticker else leg.ticker,
                     units=units,
                     avg_price=avg_price,
                     estimated_value=leg_value,
@@ -274,6 +274,18 @@ class PositionService:
             position_avg_price = metrics.avg_price
             is_closed = metrics.units is not None and metrics.units <= ZERO
 
+        position_quote = (
+            quotes.get(legs[0].instrument_id)
+            if len(legs) == 1 and legs[0].instrument_id
+            else None
+        )
+        position_instrument = (
+            instruments.get(legs[0].instrument_id)
+            if len(legs) == 1 and legs[0].instrument_id
+            else None
+        )
+        position_quote_status = _quote_status(position_quote, currency)
+
         return PositionDetailOut(
             investment_id=row.id,
             name=row.description,
@@ -287,8 +299,26 @@ class PositionService:
             position_status="CLOSED" if is_closed else "ACTIVE",
             instrument_id=legs[0].instrument_id if len(legs) == 1 else None,
             instrument_name=parts[0].name if len(parts) == 1 else None,
-            isin=legs[0].isin if len(legs) == 1 else None,
-            ticker=legs[0].ticker if len(legs) == 1 else None,
+            isin=(
+                position_instrument.isin
+                if position_instrument and position_instrument.isin
+                else legs[0].isin if len(legs) == 1 else None
+            ),
+            ticker=(
+                position_instrument.ticker
+                if position_instrument and position_instrument.ticker
+                else legs[0].ticker if len(legs) == 1 else None
+            ),
+            exchange=(
+                position_instrument.exchange
+                if position_instrument and position_instrument.exchange
+                else _enum_value(legs[0].market) if len(legs) == 1 and legs[0].market else None
+            ),
+            asset_class=(
+                str(position_instrument.asset_class.value)
+                if position_instrument and position_instrument.asset_class
+                else None
+            ),
             units=position_units,
             avg_price=position_avg_price,
             cash_in=metrics.cash_in,
@@ -306,19 +336,27 @@ class PositionService:
             last_movement_date=metrics.last_movement_date,
             value=value,
             valuation_source=valuation_source,
-            unrealized_pl=None,
-            total_pl=None,
-            pl_pct=None,
+            unrealized_pl=metrics.unrealized_pl(value),
+            total_pl=metrics.total_pl(value),
+            pl_pct=metrics.pl_pct(value),
             bank_value=metrics.bank_value,
             bank_units=metrics.bank_units,
             bank_price=metrics.bank_price,
             bank_date=metrics.bank_date,
+            incomplete_count=metrics.incomplete_count,
             has_composition=len(parts) > 0,
             composition=parts,
-            last_price=None,
-            quote_currency=None,
-            quote_symbol=None,
-            quote_status=STATUS_UNAVAILABLE,
+            last_price=position_quote.last_price if position_quote else None,
+            quote_currency=position_quote.currency if position_quote else None,
+            quote_symbol=position_quote.symbol if position_quote else None,
+            previous_close=position_quote.previous_close if position_quote else None,
+            change_abs=position_quote.change_abs if position_quote else None,
+            change_pct=position_quote.change_pct if position_quote else None,
+            quote_source=position_quote.source if position_quote else None,
+            fetched_at=position_quote.fetched_at if position_quote else None,
+            quoted_at=position_quote.quoted_at if position_quote else None,
+            price_type=position_quote.price_type if position_quote else None,
+            quote_status=position_quote_status,
             movements=[
                 MovementOut(
                     id=l.movement.id,

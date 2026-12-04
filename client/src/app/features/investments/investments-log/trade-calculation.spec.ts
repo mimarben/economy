@@ -13,7 +13,7 @@ import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { ToastService } from '@core_services/toast.service';
 import { FormFieldConfig } from '@shared/generic-form/form-config';
 import { InvestmentsLogComponent } from './investments-log.component';
-import { withTradeCalculation } from './trade-calculation';
+import { withTradeCalculation, withValuationCalculation } from './trade-calculation';
 
 describe('Investment log calculation', () => {
   function createForm(action = 'buy') {
@@ -31,6 +31,25 @@ describe('Investment log calculation', () => {
     for (const field of withTradeCalculation(fields)) {
       form.get(field.key)?.valueChanges.subscribe(value => field.onChange?.(value, form));
     }
+
+    it('calculates the position value from units and a manual NAV', () => {
+      const form = new FormGroup({
+        action: new FormControl('hold'),
+        quantity: new FormControl<number | null>(189.150046),
+        price_per_unit: new FormControl<number | null>(null),
+        current_value: new FormControl<number | null>(null),
+      });
+      const fields: FormFieldConfig[] = Object.keys(form.controls).map(key => ({
+        key, label: key, type: key === 'action' ? 'select' : 'number',
+      }));
+      for (const field of withValuationCalculation(fields)) {
+        form.get(field.key)?.valueChanges.subscribe(value => field.onChange?.(value, form));
+      }
+
+      form.get('price_per_unit')?.setValue(27.152345);
+
+      expect(form.get('current_value')?.value).toBe(5135.87);
+    });
     return form.controls;
   }
 
