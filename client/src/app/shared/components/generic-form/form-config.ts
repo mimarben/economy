@@ -8,6 +8,7 @@ export interface FormFieldConfig {
   type: 'text' | 'number' | 'email' | 'select' | 'checkbox'| 'date';
   required?: boolean;
   requiredWhen?: (form: FormGroup) => boolean;
+  visibleWhen?: (form: FormGroup) => boolean;
   validators?: ValidatorFn[];
   options?: { value: any; label: string }[]; // For select fields
   onChange?: (value: any, form?: any) => void;
@@ -20,5 +21,6 @@ export interface FormFieldConfig {
   ui_type?: 'select' | string; // For custom UI components
   multiple?: boolean; // Enables multi-select values (array)
   defaultValue?: any; // Default value when creating a new record (no initialData)
+  fullWidth?: boolean; // Spans every column in a multi-column form
 }
 

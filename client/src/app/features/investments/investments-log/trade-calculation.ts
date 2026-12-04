@@ -47,6 +47,18 @@ function calculate(field: TradeField, values: TradeValues, legacySale = false): 
   return rounded > 0n ? Number(rounded) / (field === 'invested_amount' ? 100 : UNIT_SCALE) : null;
 }
 
+export function calculateTradeTotal(
+  quantity: unknown,
+  pricePerUnit: unknown,
+  fees: unknown = 0,
+): number | null {
+  return calculate('invested_amount', {
+    quantity,
+    price_per_unit: pricePerUnit,
+    fees,
+  });
+}
+
 export function withTradeCalculation(
   fields: FormFieldConfig[],
   initial?: Partial<InvestmentLogBase>,
@@ -87,6 +99,13 @@ export function withTradeCalculation(
           invested_amount: form.get('invested_amount')?.value,
           fees: form.get('fees')?.value,
         };
+        if ((tradeField === 'quantity' || tradeField === 'price_per_unit')
+            && (derived == null || derived === 'invested_amount')
+            && !isEmpty(values.quantity) && !isEmpty(values.price_per_unit)) {
+          derived = 'invested_amount';
+          form.get('invested_amount')?.setValue(calculate('invested_amount', values), { emitEvent: false });
+          return;
+        }
         const missing = TRADE_FIELDS.filter(key => isEmpty(values[key]));
         derived ??= missing.length === 1 ? missing[0] : undefined;
         if (!derived && field.key === 'fees' && !isEmpty(values.quantity) && !isEmpty(values.price_per_unit)) {

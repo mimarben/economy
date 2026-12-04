@@ -48,6 +48,21 @@ describe('Investment log calculation', () => {
     expect(fields.invested_amount.value).toBe(2.02);
   });
 
+  it('always recalculates the total after units or price change', () => {
+    const fields = createForm();
+    fields.quantity.setValue(2);
+    fields.price_per_unit.setValue(10);
+    expect(fields.invested_amount.value).toBe(20);
+
+    fields.invested_amount.setValue(25);
+    fields.quantity.setValue(3);
+    expect(fields.invested_amount.value).toBe(30);
+
+    fields.invested_amount.setValue(50);
+    fields.price_per_unit.setValue(12);
+    expect(fields.invested_amount.value).toBe(36);
+  });
+
   it('derives price from the purchase total less fees and clears the result for an impossible total', () => {
     const fields = createForm();
     fields.fees.setValue(1);
@@ -90,6 +105,7 @@ describe('Investment log calculation', () => {
     investments: object[] = [],
     instruments: object[] = [],
     legs: Record<string, object[]> = {},
+    logs: object[] = [],
   ) {
     TestBed.configureTestingModule({
       imports: [InvestmentsLogComponent],
@@ -108,14 +124,19 @@ describe('Investment log calculation', () => {
     const fixture = TestBed.createComponent(InvestmentsLogComponent);
     fixture.detectChanges();
     const http = TestBed.inject(HttpTestingController);
-    http.expectOne('/api/investment_logs').flush({ response: [] });
+    http.expectOne('/api/investment_logs').flush({ response: logs });
     http.expectOne('/api/investments').flush({ response: investments });
     http.expectOne('/api/instruments').flush({ response: instruments });
     http.expectOne('/api/meta/investment-log').flush({
       fields: [
         ...(investments.length ? [{ key: 'investment_id', type: 'select', relation: 'investment', required: true }] : []),
-        { key: 'action', type: 'select', required: true, options: [{ value: 'buy' }, { value: 'deposit' }] },
-        ...['quantity', 'price_per_unit', 'fees', 'invested_amount'].map(key => ({ key, type: 'number' })),
+        ...(Object.values(legs).some(rows => rows.length)
+          ? [{ key: 'investment_instrument_id', type: 'select', relation: 'investment-instrument' }]
+          : []),
+        { key: 'action', type: 'select', required: true, options: [
+          { value: 'buy' }, { value: 'deposit' }, { value: 'hold' },
+        ] },
+        ...['quantity', 'price_per_unit', 'fees', 'invested_amount', 'current_value'].map(key => ({ key, type: 'number' })),
       ],
     });
     if (investments.length) {
@@ -135,11 +156,20 @@ describe('Investment log calculation', () => {
     const { fixture, http } = createLogFixture([
       { id: 23, description: 'Cartera de prueba' },
       { id: 24, description: 'Fondo de prueba', parent_investment_id: 23, isin: 'IE0032126645' },
-    ]);
+    ], [
+      { id: 31, name: 'Fondo de prueba', isin: 'IE0032126645' },
+    ], {
+      24: [{ id: 41, investment_id: 24, instrument_id: 31, units: 0 }],
+    });
     fixture.componentInstance.add();
     const dialog = await TestbedHarnessEnvironment.documentRootLoader(fixture).getHarness(MatDialogHarness);
-    await (await dialog.getHarness(MatSelectHarness.with({ selector: '#investment_id' }))).clickOptions({
-      text: 'Cartera de prueba · Fondo de prueba · IE0032126645',
+    const investmentSelect = await dialog.getHarness(MatSelectHarness.with({ selector: '#investment_id' }));
+    await investmentSelect.open();
+    expect(await Promise.all((await investmentSelect.getOptions()).map(option => option.getText())))
+      .toEqual(['Cartera de prueba']);
+    await investmentSelect.clickOptions({ text: 'Cartera de prueba' });
+    await (await dialog.getHarness(MatSelectHarness.with({ selector: '#investment_instrument_id' }))).clickOptions({
+      text: 'Fondo de prueba · IE0032126645',
     });
     await (await dialog.getHarness(MatSelectHarness.with({ selector: '#action' }))).clickOptions({ text: 'enum.action.buy' });
     await (await dialog.getHarness(MatInputHarness.with({ selector: '#quantity' }))).setValue('2.125');
@@ -147,10 +177,42 @@ describe('Investment log calculation', () => {
     await (await dialog.getHarness(MatButtonHarness.with({ text: 'common.save' }))).click();
     const request = http.expectOne({ method: 'POST', url: '/api/investment_logs' });
     expect(request.request.body).toEqual(jasmine.objectContaining({
-      investment_id: 24, action: 'buy', invested_amount: 22.31,
+      investment_id: 24, investment_instrument_id: 41, action: 'buy', invested_amount: 22.31,
     }));
     request.flush({ response: { ...request.request.body, id: 1 } });
     http.verify();
+  });
+
+  it('only shows the current value field for a valuation movement', async () => {
+    const { root } = openLogDialog();
+    const dialog = await root.getHarness(MatDialogHarness);
+    expect(document.querySelector('#current_value')?.closest('.field-container')?.hasAttribute('hidden')).toBeTrue();
+    await (await dialog.getHarness(MatSelectHarness.with({ selector: '#action' })))
+      .clickOptions({ text: 'enum.action.hold' });
+    expect(document.querySelector('#current_value')?.closest('.field-container')?.hasAttribute('hidden')).toBeFalse();
+  });
+
+  it('shows the calculated purchase total in the table for legacy logs', () => {
+    const { fixture } = createLogFixture([], [], {}, [{
+      id: 1,
+      date: '2026-12-04',
+      action: 'buy',
+      investment_id: 7,
+      quantity: 3,
+      price_per_unit: 10.25,
+      fees: 1,
+      invested_amount: null,
+      currency: 'EUR',
+    }]);
+    const component = fixture.componentInstance;
+
+    expect(component.columns().find(column => column.field === 'invested_amount'))
+      .toEqual(jasmine.objectContaining({
+        header: 'investments_log.trade_total',
+        type: 'amount',
+        footer: 'sum',
+      }));
+    expect(component.investmentlogs()[0].invested_amount).toBe(31.75);
   });
 
   it('uses the localized title and updates the amount in the actual new movement dialog', async () => {

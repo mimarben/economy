@@ -24,6 +24,7 @@ export class GenericDialogComponent {
       description?: string;
       fields: FormFieldConfig[];
       initialData: any;
+      wide?: boolean;
     }
   ) {}
   ngAfterViewInit(): void {

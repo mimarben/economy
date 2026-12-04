@@ -26,7 +26,10 @@ describe(InstrumentsComponent.name, () => {
     http.expectOne('/api/instruments').flush({
       response: [{
         id: 8, name: 'Instrument before edit', category_id: categoryId,
-        ...(full ? { currency: 'EUR', exchange: 'XFRA', quote_currency: 'GBP', is_active: true } : {}),
+        ...(full ? {
+          asset_class: 'ETF', currency: 'EUR', exchange: 'XFRA',
+          quote_currency: 'GBP', is_active: true,
+        } : {}),
       }],
     });
     http.expectOne('/api/investment_categories').flush({
@@ -37,6 +40,8 @@ describe(InstrumentsComponent.name, () => {
         { key: 'name', type: 'text', required: true },
         { key: 'category_id', type: 'select', relation: 'investment-category' },
         ...(full ? [
+          { key: 'asset_class', type: 'select', required: true, options: [{ value: 'ETF' }] },
+          { key: 'instrument_type', type: 'text' },
           { key: 'currency', type: 'select', required: true, options: [] },
           { key: 'exchange', type: 'text' },
           { key: 'quote_currency', type: 'text' },
@@ -89,6 +94,8 @@ describe(InstrumentsComponent.name, () => {
 
   it('edits market, currencies and active state while preserving legacy codes', async () => {
     loadInstrument(null, true);
+    expect(fixture.componentInstance.formFields.map(field => field.key)).toContain('asset_class');
+    expect(fixture.componentInstance.formFields.map(field => field.key)).not.toContain('instrument_type');
     await (await root.getHarness(MatButtonHarness.with({ selector: '[aria-label="Edit"]' }))).click();
     const dialog = await root.getHarness(MatDialogHarness);
     const market = await dialog.getHarness(MatSelectHarness.with({ selector: '#exchange' }));

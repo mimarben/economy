@@ -71,7 +71,10 @@ export class InstrumentsComponent implements OnInit {
 
         const currencyOptions = this.formFactory.getCurrencyOptions();
         const marketOptions = Object.values(MarketEnum).map(value => ({ value, label: value }));
-        this.formFields = this.formFactory.enrichMetadataFields(meta.fields, relationOptions)
+        this.formFields = this.formFactory.enrichMetadataFields(
+          meta.fields.filter((field: FormFieldConfig) => field.key !== 'instrument_type'),
+          relationOptions,
+        )
           .map(field => {
             if (field.key === 'is_active') return { ...field, defaultValue: true };
             if (field.key === 'currency') return { ...field, type: 'select', options: currencyOptions };

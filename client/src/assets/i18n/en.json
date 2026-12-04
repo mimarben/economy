@@ -225,6 +225,7 @@
   "investments_log": {
     "title": "Investments Log",
     "contribution": "Contribution",
+    "trade_total": "Total",
     "transfer_title": "Transfer between instruments",
     "transfer_source": "Source instrument",
     "transfer_target": "Destination instrument",
@@ -232,7 +233,7 @@
     "transfer_target_quantity": "Units received",
     "transfer_hint": "Enter the units for both instruments. The transferred acquisition cost will be preserved.",
     "transfer_edit_unsupported": "A transfer leg cannot be edited or duplicated separately. Delete the transfer and record it again.",
-    "trade_calculation_hint": "For buys and sells, enter two values (units, price, or total) to calculate the third. Fees are also added to sales, so the calculated amount may differ from net proceeds. Changing fees recalculates the total unless another value is being calculated. If the investment has associated instruments, link each buy, sell, or transfer to its instrument. For a managed portfolio, use Contribution with the invested amount, without units or price. Record the bank balance separately with Hold, under Current value."
+    "trade_calculation_hint": "For buys and sells, enter units, price, or total. Entering or changing units and price automatically recalculates the total. Fees are also added to sales, so the calculated amount may differ from net proceeds. If the investment has associated instruments, link each buy, sell, or transfer to its instrument. For a managed portfolio, use Contribution with the invested amount, without units or price. Record the bank balance separately with Hold, under Current value."
   },
   "instruments": {
     "title": "Instruments",

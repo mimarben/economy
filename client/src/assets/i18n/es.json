@@ -225,6 +225,7 @@
   "investments_log": {
     "title": "Registro de Inversiones",
     "contribution": "Aportación",
+    "trade_total": "Total",
     "transfer_title": "Transferir entre instrumentos",
     "transfer_source": "Instrumento de origen",
     "transfer_target": "Instrumento de destino",
@@ -232,7 +233,7 @@
     "transfer_target_quantity": "Unidades de entrada",
     "transfer_hint": "Indica las unidades de ambos instrumentos. Se conservará el coste de adquisición trasladado.",
     "transfer_edit_unsupported": "No se puede editar ni duplicar una parte de la transferencia. Elimínala y vuelve a registrarla.",
-    "trade_calculation_hint": "En compras y ventas, rellena dos datos (unidades, precio o importe) y se calculará el tercero. Las comisiones se suman también en ventas, por lo que el importe calculado puede diferir del ingreso neto. Al cambiar las comisiones se recalcula el importe, salvo que se esté calculando otro dato. Si la inversión tiene instrumentos asociados, vincula cada compra, venta o transferencia con su instrumento. En una cartera gestionada, usa Aportación con el importe invertido, sin unidades ni precio. Registra el saldo del banco por separado con Mantener, en Valor actual."
+    "trade_calculation_hint": "En compras y ventas, rellena unidades, precio o importe. Al introducir o cambiar unidades y precio, el total se recalcula automáticamente. Las comisiones se suman también en ventas, por lo que el importe calculado puede diferir del ingreso neto. Si la inversión tiene instrumentos asociados, vincula cada compra, venta o transferencia con su instrumento. En una cartera gestionada, usa Aportación con el importe invertido, sin unidades ni precio. Registra el saldo del banco por separado con Mantener, en Valor actual."
   },
   "instruments": {
     "title": "Instrumentos",

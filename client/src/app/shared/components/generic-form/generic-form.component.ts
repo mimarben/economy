@@ -28,6 +28,7 @@ export class GenericFormComponent implements OnChanges, AfterViewInit, OnDestroy
   @Input() fields: FormFieldConfig[] = [];
   @Input() initialData: Record<string, any> = {};
   @Input() twoColumnLayout = false;
+  @Input() wide = false;
   @Output() formSubmit = new EventEmitter<Record<string, any>>();
   @Output() formValidity = new EventEmitter<boolean>();
   @Output() formDirty = new EventEmitter<boolean>();
@@ -221,6 +222,10 @@ export class GenericFormComponent implements OnChanges, AfterViewInit, OnDestroy
 
   isFieldRequired(field: FormFieldConfig): boolean {
     return Boolean(field.required || field.requiredWhen?.(this.form));
+  }
+
+  isFieldVisible(field: FormFieldConfig): boolean {
+    return field.visibleWhen?.(this.form) ?? true;
   }
 
   private refreshConditionalValidators(): void {

@@ -1,5 +1,14 @@
-<form [formGroup]="form" (ngSubmit)="submitForm()" novalidate [class.two-column-layout]="twoColumnLayout">
-  <div *ngFor="let field of fields" class="field-container" [class.wide-field]="isColumnsField(field)">
+<form
+  [formGroup]="form"
+  (ngSubmit)="submitForm()"
+  novalidate
+  [class.two-column-layout]="twoColumnLayout"
+  [class.wide-layout]="wide">
+  <div
+    *ngFor="let field of fields"
+    class="field-container"
+    [class.wide-field]="isColumnsField(field) || field.fullWidth"
+    [hidden]="!isFieldVisible(field)">
 
     <!-- Text, Number, or Email Field -->
     <mat-form-field

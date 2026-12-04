@@ -22,7 +22,7 @@ import { InvestmentInstrumentService } from '@investments_services/investment-in
 import { FormFactoryService } from '@app/core/factories/form-factory.service';
 import { MetaService } from '@core_services/meta.service';
 import { UtilsService } from '@app/utils/utils.service';
-import { withTradeCalculation } from './trade-calculation';
+import { calculateTradeTotal, withTradeCalculation } from './trade-calculation';
 
 @Component({
   selector: 'app-investments-log',
@@ -41,7 +41,9 @@ export class InvestmentsLogComponent implements OnInit {
   readonly columns = signal<DataTableColumn<InvestmentLog>[]>([]);
   investmentMap: Record<number, string> = {};
   instrumentLegMap: Record<number, string> = {};
+  private investmentById: Record<number, Investment> = {};
   private instrumentsByInvestment: Record<number, InvestmentInstrument[]> = {};
+  private instrumentLegById: Record<number, InvestmentInstrument> = {};
   private instrumentMap: Record<number, Instrument> = {};
   transferOptions: { value: number; label: string }[] = [];
 
@@ -70,9 +72,10 @@ export class InvestmentsLogComponent implements OnInit {
       instruments: this.instrumentService.getAll(),
     }).subscribe({
       next: ({ logs, meta, investments, instruments }) => {
-        this.investmentlogs.set((logs.response as InvestmentLog[]).sort(
-          (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
-        ));
+        this.investmentlogs.set((logs.response as InvestmentLog[])
+          .map(log => this.withCalculatedTotal(log))
+          .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+        );
 
         this.instrumentMap = Object.fromEntries(
           instruments.response
@@ -80,6 +83,12 @@ export class InvestmentsLogComponent implements OnInit {
             .map((instrument: Instrument) => [instrument.id as number, instrument]),
         );
         const names = new Map(investments.response.map(i => [i.id, i.description]));
+        this.investmentById = Object.fromEntries(
+          investments.response.map((investment: Investment) => [
+            investment.id as number,
+            investment,
+          ]),
+        );
         this.investmentMap = Object.fromEntries(investments.response.map((i: Investment) => [
           i.id, [
             i.parent_investment_id ? names.get(i.parent_investment_id) : null,
@@ -116,6 +125,7 @@ export class InvestmentsLogComponent implements OnInit {
     legsByInvestment: Record<string, InvestmentInstrument[]>,
   ): void {
     this.instrumentsByInvestment = {};
+    this.instrumentLegById = {};
     this.instrumentLegMap = {};
     investments.forEach(investment => {
       const investmentId = investment.id as number;
@@ -123,6 +133,7 @@ export class InvestmentsLogComponent implements OnInit {
       this.instrumentsByInvestment[investmentId] = legs;
       legs.forEach(leg => {
         if (leg.id == null) return;
+        this.instrumentLegById[leg.id] = leg;
         const catalogInstrument = leg.instrument_id == null
           ? undefined
           : this.instrumentMap[leg.instrument_id];
@@ -150,9 +161,9 @@ export class InvestmentsLogComponent implements OnInit {
     });
 
     const relationOptions = {
-      investment: investments.map(investment => ({
+      investment: investments.filter(investment => investment.parent_investment_id == null).map(investment => ({
         value: investment.id as number,
-        label: this.investmentMap[investment.id as number],
+        label: investment.description,
       })),
       'investment-instrument': Object.entries(this.instrumentLegMap).map(([id, label]) => ({
         value: Number(id),
@@ -175,7 +186,7 @@ export class InvestmentsLogComponent implements OnInit {
         const investmentId = Number(form.get('investment_id')?.value);
         const action = form.get('action')?.value;
         return ['buy', 'sell', 'transfer'].includes(action)
-          && (this.instrumentsByInvestment[investmentId]?.length ?? 0) > 0;
+          && this.instrumentLegsFor(investmentId).length > 0;
       };
     }
 
@@ -187,7 +198,16 @@ export class InvestmentsLogComponent implements OnInit {
         formatter: (value: unknown) => value == null ? '—' : this.instrumentLegMap[value as number] ?? String(value),
       };
       if (col.field === 'date') return { ...col, formatter: (value: unknown) => this.utilsService.formatDateShortStr(value as string) };
-      if (col.field === 'quantity' || col.field === 'price_per_unit' || col.field === 'invested_amount') {
+      if (col.field === 'invested_amount') {
+        return {
+          ...col,
+          header: 'investments_log.trade_total',
+          type: 'amount' as const,
+          currencyField: 'currency' as const,
+          footer: 'sum' as const,
+        };
+      }
+      if (col.field === 'quantity' || col.field === 'price_per_unit') {
         return {
           ...col,
           formatter: (value: unknown, _row: InvestmentLog) => value == null ? '—' : new Intl.NumberFormat(
@@ -213,18 +233,38 @@ export class InvestmentsLogComponent implements OnInit {
     }));
     const investmentField = fields.find(field => field.key === 'investment_id');
     const instrumentField = fields.find(field => field.key === 'investment_instrument_id');
+    const actionField = fields.find(field => field.key === 'action');
+    const currentValueField = fields.find(field => field.key === 'current_value');
+    if (instrumentField) {
+      instrumentField.fullWidth = true;
+    }
+    if (currentValueField) {
+      currentValueField.visibleWhen = form => form.get('action')?.value === 'hold';
+    }
+    if (actionField) {
+      const onActionChange = actionField.onChange;
+      actionField.onChange = (value, form) => {
+        onActionChange?.(value, form);
+        if (value !== 'hold') {
+          form?.get('current_value')?.setValue(null, { emitEvent: false });
+        }
+      };
+    }
+    const selectedInvestmentId = data?.investment_id == null
+      ? null
+      : this.rootInvestmentId(Number(data.investment_id));
     const setInstrumentOptions = (investmentId: number | null) => {
-      const legs = investmentId == null ? [] : this.instrumentsByInvestment[investmentId] ?? [];
+      const legs = investmentId == null ? [] : this.instrumentLegsFor(investmentId);
       if (instrumentField) {
         instrumentField.options = legs
           .filter(leg => leg.id != null)
           .map(leg => ({
             value: leg.id as number,
-            label: this.instrumentLegMap[leg.id as number] ?? String(leg.id),
+            label: this.instrumentLegOptionLabel(leg),
           }));
       }
     };
-    setInstrumentOptions(data?.investment_id ?? null);
+    setInstrumentOptions(selectedInvestmentId);
     if (investmentField) {
       investmentField.onChange = (value, form) => {
         const selectedId = value == null || value === '' ? null : Number(value);
@@ -236,19 +276,68 @@ export class InvestmentsLogComponent implements OnInit {
       };
     }
     const dialogRef = this.dialog.open(GenericDialogComponent, {
+      width: 'min(960px, calc(100vw - 32px))',
+      maxWidth: '960px',
       data: {
         title: data?.id ? 'dialogs.edit_investment_log' : 'dialogs.new_investment_log',
         description: 'investments_log.trade_calculation_hint',
         fields: withTradeCalculation(fields, data),
-        initialData: data?.id ? data : { date: new Date(), ...data, fees: data?.fees ?? 0 },
+        initialData: data
+          ? { ...data, investment_id: selectedInvestmentId ?? data.investment_id }
+          : { date: new Date(), fees: 0 },
+        wide: true,
       },
     });
 
     dialogRef.afterClosed().subscribe((result) => {
       if (result) {
-        result.id ? this.update(result) : this.create(result);
+        const resolved = this.resolveLogInvestment(result);
+        resolved.id ? this.update(resolved) : this.create(resolved);
       }
     });
+  }
+
+  private rootInvestmentId(investmentId: number): number {
+    return this.investmentById[investmentId]?.parent_investment_id ?? investmentId;
+  }
+
+  private instrumentLegsFor(investmentId: number): InvestmentInstrument[] {
+    const rootId = this.rootInvestmentId(investmentId);
+    const memberIds = Object.values(this.investmentById)
+      .filter(investment => investment.parent_investment_id === rootId)
+      .map(investment => investment.id as number);
+    const investmentIds = memberIds.length ? memberIds : [rootId];
+    return investmentIds.flatMap(id => this.instrumentsByInvestment[id] ?? []);
+  }
+
+  private instrumentLegOptionLabel(leg: InvestmentInstrument): string {
+    const investment = this.investmentById[leg.investment_id];
+    const catalogInstrument = leg.instrument_id == null
+      ? undefined
+      : this.instrumentMap[leg.instrument_id];
+    const instrumentName = catalogInstrument?.name
+      ?? catalogInstrument?.ticker
+      ?? leg.ticker
+      ?? catalogInstrument?.isin
+      ?? leg.isin;
+    return [instrumentName ?? investment?.description, catalogInstrument?.isin ?? leg.isin]
+      .filter((value, index, values) => value && values.indexOf(value) === index)
+      .join(' · ');
+  }
+
+  private resolveLogInvestment(log: InvestmentLog): InvestmentLog {
+    const leg = log.investment_instrument_id == null
+      ? undefined
+      : this.instrumentLegById[log.investment_instrument_id];
+    return leg ? { ...log, investment_id: leg.investment_id } : log;
+  }
+
+  private withCalculatedTotal(log: InvestmentLog): InvestmentLog {
+    if (log.invested_amount != null || !['buy', 'sell'].includes(log.action)) {
+      return log;
+    }
+    const total = calculateTradeTotal(log.quantity, log.price_per_unit, log.fees ?? 0);
+    return total == null ? log : { ...log, invested_amount: total };
   }
 
   edit(investmentlog: InvestmentLog): void {
@@ -290,18 +379,21 @@ export class InvestmentsLogComponent implements OnInit {
   openTransferDialog(): void {
     const fields: FormFieldConfig[] = [
       { key: 'date', label: 'fields.date', type: 'date', required: true },
-      { key: 'source_leg_id', label: 'investments_log.transfer_source', type: 'select', required: true, options: this.transferOptions },
+      { key: 'source_leg_id', label: 'investments_log.transfer_source', type: 'select', required: true, options: this.transferOptions, fullWidth: true },
       { key: 'source_quantity', label: 'investments_log.transfer_source_quantity', type: 'number', required: true, min: 0.00000001 },
-      { key: 'target_leg_id', label: 'investments_log.transfer_target', type: 'select', required: true, options: this.transferOptions },
+      { key: 'target_leg_id', label: 'investments_log.transfer_target', type: 'select', required: true, options: this.transferOptions, fullWidth: true },
       { key: 'target_quantity', label: 'investments_log.transfer_target_quantity', type: 'number', required: true, min: 0.00000001 },
       { key: 'note', label: 'fields.note', type: 'text' },
     ];
     this.dialog.open(GenericDialogComponent, {
+      width: 'min(960px, calc(100vw - 32px))',
+      maxWidth: '960px',
       data: {
         title: 'investments_log.transfer_title',
         description: 'investments_log.transfer_hint',
         fields,
         initialData: { date: new Date() },
+        wide: true,
       },
     }).afterClosed().subscribe((result: InvestmentTransfer | undefined) => {
       if (!result) return;
@@ -318,7 +410,7 @@ export class InvestmentsLogComponent implements OnInit {
   update(investmentlog: InvestmentLog): void {
     this.investmentlogService.update(investmentlog.id!, investmentlog).subscribe({
       next: (response: ApiResponse<InvestmentLog>) => {
-        const updated = response.response;
+        const updated = this.withCalculatedTotal(response.response);
         this.investmentlogs.update(arr => {
           const index = arr.findIndex((h) => h.id === updated.id);
           if (index !== -1) {
@@ -339,7 +431,7 @@ export class InvestmentsLogComponent implements OnInit {
   create(investmentlog: InvestmentLog): void {
     this.investmentlogService.create(investmentlog).subscribe({
       next: (response: ApiResponse<InvestmentLog>) => {
-        this.investmentlogs.update(arr => [...arr, response.response]);
+        this.investmentlogs.update(arr => [...arr, this.withCalculatedTotal(response.response)]);
         this.toastService.showToast(response, environment.toastType.Success, {});
       },
       error: (err) => {

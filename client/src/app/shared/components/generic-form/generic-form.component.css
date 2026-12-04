@@ -19,6 +19,10 @@ form.two-column-layout {
   max-width: 720px;
 }
 
+form.wide-layout {
+  max-width: none;
+}
+
 form.two-column-layout .field-container {
   min-width: 0;
   margin-bottom: 0;
