@@ -15,6 +15,7 @@
     "esModuleInterop": true,
     "experimentalDecorators": true,
     "moduleResolution": "bundler",
+    "ignoreDeprecations": "6.0",
     "importHelpers": true,
     "lib": ["ES2023", "DOM"],
     "target": "ES2022",
