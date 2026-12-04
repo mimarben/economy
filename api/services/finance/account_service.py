@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from db.database import atomic
 from repositories.finance.account_repository import AccountRepository
-from schemas.finance.account_schema import AccountBase, AccountCreate, AccountRead, AccountUpdate
+from schemas.finance.account_schema import AccountCreate, AccountRead, AccountReconcile, AccountUpdate
 from models import Account, AccountUser, User
 from services.core.base_service import BaseService
 from services.finance.account_balance_service import AccountBalanceService
@@ -52,6 +52,7 @@ class AccountService(BaseService[Account, AccountRead, AccountCreate, AccountUpd
 
         with atomic(self.db):
             created_account = self.repository.create(Account(**account_data))
+            created_account.balance_reconciled = created_account.balance is not None
             if user_ids:
                 self._set_account_users(created_account.id, user_ids)
                 self.db.expire(created_account, ["users"])
@@ -96,20 +97,56 @@ class AccountService(BaseService[Account, AccountRead, AccountCreate, AccountUpd
                 setattr(existing, key, value)
             self.db.flush()
 
-            if 'balance' in update_data and balance_before != existing.balance:
-                self.balance_service.record(
-                    existing,
-                    balance_before,
-                    data.balance_date or date.today(),
-                    "manual_adjustment",
-                    data.balance_note or "Ajuste manual del saldo",
-                )
+            if 'balance' in update_data:
+                balance_changed = balance_before != existing.balance
+                if balance_changed:
+                    self.balance_service.validate_checkpoint_date(
+                        id,
+                        data.balance_date or date.today(),
+                    )
+                    existing.balance_reconciled = existing.balance is not None
+                    if existing.balance is not None:
+                        self.balance_service.record(
+                            existing,
+                            balance_before,
+                            data.balance_date or date.today(),
+                            "manual_adjustment",
+                            data.balance_note or "Ajuste manual del saldo",
+                        )
             if user_ids is not None:
                 self._set_account_users(id, user_ids)
                 self.db.expire(existing, ["users"])
 
             self.db.refresh(existing)
             return self.read_schema.model_validate(existing)
+
+    def reconcile(self, id: int, data: AccountReconcile) -> AccountRead | None:
+        with atomic(self.db):
+            account = self.repository.lock_by_ids({id}).get(id)
+            if account is None:
+                return None
+
+            self.balance_service.validate_checkpoint_date(
+                id,
+                data.balance_date,
+            )
+            balance_before = (
+                Decimal(str(account.balance))
+                if account.balance is not None
+                else None
+            )
+            account.balance = Decimal(str(data.balance))
+            account.balance_reconciled = True
+            self.db.flush()
+            self.balance_service.record(
+                account,
+                balance_before,
+                data.balance_date,
+                "statement_balance",
+                data.balance_note or "Saldo confirmado por extracto",
+            )
+            self.db.refresh(account)
+            return self.read_schema.model_validate(account)
 
     def _set_account_users(self, account_id: int, user_ids: list[int]) -> None:
         """Set users for an account (replaces existing associations)."""

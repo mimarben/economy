@@ -23,13 +23,12 @@ def _compile_jsonb_sqlite(type_, compiler, **kw):
     return "JSON"
 
 from models import Base, User, Account, AccountUser, Investment, InvestmentLog, \
-    InvestmentsCategory, Household, HouseholdMember, Saving, SavingLog, \
+    InvestmentsCategory, Household, HouseholdMember, Saving, \
     IncomesCategory, Bank, Source, UserRoleEnum, CurrencyEnum
 from services.investments.investment_service import InvestmentService
 from services.investments.investment_log_service import InvestmentLogService
 from services.investments.investment_category_service import InvestmentsCategoryService
 from services.households.household_service import HouseholdService
-from services.savings.saving_log_service import SavingLogService
 from services.incomes.income_category_service import IncomesCategoryService
 from services.households.household_member_service import HouseholdMemberService
 from services.core.security_service import hash_password
@@ -208,54 +207,6 @@ class TestDeleteRouterFix:
 
         assert result is True
         stmt = select(Household).where(Household.id == hh.id)
-        obj = db_session.execute(stmt).scalars().one_or_none()
-        assert obj is not None
-        assert obj.deleted_at is not None
-
-    def test_saving_log_delete_via_service(self, db_session):
-        """SavingLogService.delete() works (saving_log_router.delete calls it)."""
-        data = _seed_basic_data(db_session)
-
-        bank = db_session.query(Bank).first()
-
-        account = Account(
-            name="Saving Account", iban="ES3333333333333333333333",
-            currency=CurrencyEnum.EUR, active=True, bank_id=bank.id
-        )
-        db_session.add(account)
-        db_session.commit()
-
-        saving = Saving(
-            description="Test Saving",
-            date=date(2026, 1, 1),
-            currency="EUR",
-            amount="500.00",
-            account_id=account.id,
-        )
-        db_session.add(saving)
-        db_session.commit()
-
-        # Need source for saving_log
-        source = db_session.query(Source).first()
-        if not source:
-            source = Source(name="Test Source", description="Test", active=True, type="expense")
-            db_session.add(source)
-            db_session.commit()
-
-        slog = SavingLog(
-            saving_id=saving.id,
-            date=date(2026, 1, 2),
-            amount="50.00",
-            source_id=source.id,
-        )
-        db_session.add(slog)
-        db_session.commit()
-
-        service = SavingLogService(db_session)
-        result = service.delete(slog.id)
-
-        assert result is True
-        stmt = select(SavingLog).where(SavingLog.id == slog.id)
         obj = db_session.execute(stmt).scalars().one_or_none()
         assert obj is not None
         assert obj.deleted_at is not None

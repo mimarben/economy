@@ -24,7 +24,7 @@ from .incomes import Income, IncomesCategory
 from .expenses import Expense, ExpensesCategory
 
 # Savings
-from .savings import Saving, SavingLog
+from .savings import Saving
 
 # Investments
 from .investments import (
@@ -71,7 +71,6 @@ __all__ = [
     'Expense',
     'ExpensesCategory',
     'Saving',
-    'SavingLog',
     'Investment',
     'InvestmentInstrument',
     'InvestmentLog',

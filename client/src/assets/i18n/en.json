@@ -149,9 +149,6 @@
   "savings": {
     "title": "Savings"
   },
-  "savings_log": {
-    "title": "Savings Log"
-  },
   "sources": {
     "title": "Sources"
   },
@@ -804,8 +801,11 @@
     "type": "Type",
     "amount": "Amount",
     "balance": "Balance",
-    "balance_date": "Balance effective date",
+    "balance_date": "Statement closing date",
     "balance_note": "Adjustment reason",
+    "balance_reconciliation": "Reconciliation",
+    "reconciled": "Reconciled",
+    "not_reconciled": "Not reconciled",
     "opening_balance": "Opening balance",
     "current_balance_absolute": "Current total balance",
     "date": "Date",
@@ -872,8 +872,8 @@
     "edit_source_rule": "Edit source rule",
     "new_saving": "New saving",
     "edit_saving": "Edit saving",
-    "edit_account_balance_help": "This is the account's current total balance: it replaces the previous balance and records the difference in history. To add €2,000, enter the new total, not 2,000.",
-    "new_account_balance_help": "Enter the account's total balance on the selected date. This value creates the first history point.",
+    "edit_account_balance_help": "Enter the statement closing balance for this date. Economy recalculates from movements created after the checkpoint, including same-day movements. If the amount is unchanged, add a reason to explicitly confirm the checkpoint.",
+    "new_account_balance_help": "Enter the account cash at the statement closing date. This value becomes the first calculation checkpoint.",
     "deposit_help": "Enable “Term deposit” to deduct the principal from the account. At maturity, principal and net interest are returned automatically.",
     "new_saving_log": "New savings entry",
     "edit_saving_log": "Edit savings entry",
@@ -921,7 +921,6 @@
     "update_rule": "Could not update the rule.",
     "delete_rule": "Could not delete the rule.",
     "load_savings": "Could not load savings.",
-    "load_savings_log": "Could not load savings entries.",
     "load_income": "Could not load income.",
     "load_expenses": "Could not load expenses or related data.",
     "load_data": "Could not load data.",

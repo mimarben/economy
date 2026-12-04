@@ -38,3 +38,11 @@ class SavingRepository(BaseRepository[Saving]):
             .with_for_update()
         )
         return list(self.db.execute(stmt).scalars().all())
+
+    def by_account_including_deleted(self, account_id: int) -> list[Saving]:
+        stmt = (
+            select(Saving)
+            .where(Saving.account_id == account_id)
+            .order_by(Saving.date, Saving.id)
+        )
+        return list(self.db.execute(stmt).scalars().all())

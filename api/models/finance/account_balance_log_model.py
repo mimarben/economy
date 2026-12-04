@@ -5,6 +5,8 @@ from ..core.base import Base, TimestampMixin
 
 
 class AccountBalanceLog(TimestampMixin, Base):
+    """One trusted statement or adjustment checkpoint, not a cash movement log."""
+
     __tablename__ = "account_balance_logs"
 
     id = Column(Integer, primary_key=True, nullable=False, autoincrement=True)

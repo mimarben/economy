@@ -16,6 +16,7 @@ class Account(TimestampMixin, Base):
     currency = Column(SQLEnum(CurrencyEnum), nullable=False)
     active = Column(Boolean, default=True, nullable=False)
     balance = Column(Numeric(20, 10), nullable=True)
+    balance_reconciled = Column(Boolean, default=False, nullable=False)
     
     # Foreign Keys
     bank_id = Column(Integer, ForeignKey('banks.id'), nullable=False, index=True)

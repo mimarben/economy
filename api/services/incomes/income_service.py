@@ -8,6 +8,7 @@ from schemas.incomes.income_schema import IncomeCreate, IncomeRead, IncomeUpdate
 from models import Income, CategoryRule, TransactionEnum
 from services.core.base_service import BaseService
 from services.core.dedup_service import generate_dedup_hash
+from services.finance.account_balance_service import AccountBalanceService
 from services.logs.logger_service import setup_logger
 
 logger = setup_logger("income_service")
@@ -23,6 +24,7 @@ class IncomeService(BaseService[Income, IncomeRead, IncomeCreate, IncomeUpdate])
             repository=IncomeRepository(db),
             read_schema=IncomeRead
         )
+        self.balance_service = AccountBalanceService(db)
 
     @staticmethod
     def _to_income_model_kwargs(data: IncomeCreate) -> dict:
@@ -55,6 +57,10 @@ class IncomeService(BaseService[Income, IncomeRead, IncomeCreate, IncomeUpdate])
         try:
             with self.db.begin_nested():
                 obj = self.repository.create(obj)
+            self.balance_service.recalculate_many(
+                {data.account_id},
+                forced_income_ids={obj.id},
+            )
             self.db.commit()
         except IntegrityError as e:
             self.db.rollback()
@@ -70,17 +76,25 @@ class IncomeService(BaseService[Income, IncomeRead, IncomeCreate, IncomeUpdate])
         rule covers the description, learn a low-priority rule so future
         imports categorize this description automatically.
         """
-        existing = self.repository.get_by_id(id)
-        if not existing:
-            return None
+        with self.db.begin_nested():
+            existing = self.repository.get_by_id(id)
+            if not existing:
+                return None
 
-        # Capture BEFORE the update: the ORM identity map means `existing` is
-        # the very object super().update() mutates, so comparing afterwards
-        # would always see the new value and never trigger learning.
-        previous_category_id = existing.category_id
-        previous_description = existing.description
-
-        result = super().update(id, data)
+            previous_category_id = existing.category_id
+            previous_description = existing.description
+            affected_accounts = {existing.account_id}
+            for key, value in data.model_dump(exclude_unset=True).items():
+                if hasattr(existing, key):
+                    setattr(existing, key, value)
+            affected_accounts.add(existing.account_id)
+            self.db.flush()
+            self.balance_service.recalculate_many(
+                affected_accounts,
+                forced_income_ids={existing.id},
+            )
+            result = self.read_schema.model_validate(existing)
+        self.db.commit()
 
         if result is not None:
             update_data = data.model_dump(exclude_unset=True)
@@ -97,6 +111,18 @@ class IncomeService(BaseService[Income, IncomeRead, IncomeCreate, IncomeUpdate])
                 )
 
         return result
+
+    def delete(self, id: int) -> bool:
+        existing = self.repository.get_by_id(id)
+        if existing is None:
+            return False
+
+        account_id = existing.account_id
+        if not self.repository.delete(id):
+            return False
+        self.balance_service.recalculate_many({account_id})
+        self.db.commit()
+        return True
 
     def _learn_category_rule(
         self, description: str, category_id: int, transaction_type
@@ -175,5 +201,9 @@ class IncomeService(BaseService[Income, IncomeRead, IncomeCreate, IncomeUpdate])
             except IntegrityError:
                 continue
 
+        self.balance_service.recalculate_many(
+            {obj.account_id for obj in created_objects},
+            forced_income_ids={obj.id for obj in created_objects},
+        )
         self.db.commit()
         return [IncomeRead.model_validate(obj) for obj in created_objects]

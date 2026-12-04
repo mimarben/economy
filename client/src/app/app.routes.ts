@@ -23,7 +23,6 @@ export const routes: Routes = [
       { path: 'households', loadComponent: () => import('./features/households/households.component').then((m) => m.HouseholdsComponent), data: { title: 'households.title' } },
       { path: 'household-members', loadComponent: () => import('./features/households/household-members/household-members.component').then((m) => m.HouseholdmembersComponent), data: { title: 'households_members.title' } },
       { path: 'savings', loadComponent: () => import('./features/savings/savings.component').then((m) => m.SavingsComponent), data: { title: 'savings.title' } },
-      { path: 'savings_log', loadComponent: () => import('./features/savings/savings-log/savings-log/savings-log.component').then((m) => m.SavingsLogComponent), data: { title: 'savings_log.title' } },
       { path: 'sources', loadComponent: () => import('./features/sources/sources.component').then((m) => m.SourcesComponent), data: { title: 'sources.title' } },
       { path: 'expenses', loadComponent: () => import('./features/expenses/expenses.component').then((m) => m.ExpensesComponent), data: { title: 'expenses.title' } },
       { path: 'expenses_categories', loadComponent: () => import('./features/expenses/expenses-categories/expenses-categories.component').then((m) => m.ExpensesCategoriesComponent), data: { title: 'expenses_categories.title' } },

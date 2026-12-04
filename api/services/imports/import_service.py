@@ -1,4 +1,4 @@
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 from datetime import datetime
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -10,6 +10,7 @@ from services.rules.categorization_service import CategorizationService
 from services.core.dedup_service import generate_dedup_hash, generate_ordinal_dedup_hash
 from schemas.imports.import_schema import BulkImportRequest
 from db.database import atomic
+from services.finance.account_balance_service import AccountBalanceService
 from services.logs.logger_service import setup_logger
 
 logger = setup_logger("import_service")
@@ -31,6 +32,7 @@ class ImportService:
         self.expense_repo = ExpenseRepository(db)
         self.income_repo = IncomeRepository(db)
         self.categorization_service = CategorizationService(db)
+        self.balance_service = AccountBalanceService(db)
 
     def import_transactions_atomic(self, data: BulkImportRequest) -> Dict[str, Any]:
         """
@@ -120,6 +122,9 @@ class ImportService:
             duplicates = 0
             expense_family_positions: Dict[Any, int] = {}
             income_family_positions: Dict[Any, int] = {}
+            affected_accounts: set[int] = set()
+            affected_expense_ids: set[int] = set()
+            affected_income_ids: set[int] = set()
 
             for item in data.expenses:
                 date = item.date
@@ -156,6 +161,8 @@ class ImportService:
                         existing.card_id = item.card_id
                         existing.ignore_in_analysis = bool(item.ignore_in_analysis)
                         inserted_expenses += 1
+                        affected_accounts.add(existing.account_id)
+                        affected_expense_ids.add(existing.id)
                     else:
                         duplicates += 1
                     continue
@@ -180,6 +187,8 @@ class ImportService:
                         self.db.add(obj)
                         self.db.flush()
                     inserted_expenses += 1
+                    affected_accounts.add(obj.account_id)
+                    affected_expense_ids.add(obj.id)
                 except IntegrityError as e:
                     if 'uq_expenses_account_dedup_hash' in str(e.orig):
                         duplicates += 1
@@ -220,6 +229,8 @@ class ImportService:
                         existing.category_id = item.category_id
                         existing.ignore_in_analysis = bool(item.ignore_in_analysis)
                         inserted_incomes += 1
+                        affected_accounts.add(existing.account_id)
+                        affected_income_ids.add(existing.id)
                     else:
                         duplicates += 1
                     continue
@@ -241,6 +252,8 @@ class ImportService:
                         self.db.add(obj)
                         self.db.flush()
                     inserted_incomes += 1
+                    affected_accounts.add(obj.account_id)
+                    affected_income_ids.add(obj.id)
                 except IntegrityError as e:
                     if 'uq_incomes_account_dedup_hash' in str(e.orig):
                         duplicates += 1
@@ -249,6 +262,11 @@ class ImportService:
                         # not be silently counted as a duplicate.
                         raise ValueError(f"Income constraint error: {e.orig}")
 
+            self.balance_service.recalculate_many(
+                affected_accounts,
+                forced_expense_ids=affected_expense_ids,
+                forced_income_ids=affected_income_ids,
+            )
             total = len(data.expenses) + len(data.incomes)
             logger.info(f"Import complete: {inserted_expenses + inserted_incomes} inserted, {duplicates} duplicates")
 

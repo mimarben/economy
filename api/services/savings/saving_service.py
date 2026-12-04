@@ -11,7 +11,6 @@ from repositories.finance.account_repository import AccountRepository
 from repositories.savings.saving_repository import SavingRepository
 from schemas.savings.saving_schema import SavingCreate, SavingRead, SavingUpdate
 from services.core.base_service import BaseService
-from services.finance.account_balance_service import AccountBalanceService
 from services.savings.saving_calculator import add_months, calculate_deposit
 
 
@@ -26,7 +25,6 @@ class SavingService(BaseService[Saving, SavingRead, SavingCreate, SavingUpdate])
             read_schema=SavingRead
         )
         self.account_repository = AccountRepository(db)
-        self.balance_service = AccountBalanceService(db)
 
     def create(self, data: SavingCreate) -> SavingRead:
         with atomic(self.db):
@@ -45,16 +43,7 @@ class SavingService(BaseService[Saving, SavingRead, SavingCreate, SavingUpdate])
                     )
                 )
                 saving = self.repository.create(Saving(**values))
-                balance_before = Decimal(str(account.balance))
                 self._move_from_account(account, data.amount)
-                self.balance_service.record(
-                    account,
-                    balance_before,
-                    data.date,
-                    "term_deposit_open",
-                    f"Apertura de {data.description}",
-                    saving.id,
-                )
             else:
                 values.update(
                     term_months=None,
@@ -143,16 +132,7 @@ class SavingService(BaseService[Saving, SavingRead, SavingCreate, SavingUpdate])
                 return False
             if saving.is_term_deposit and saving.status == "active":
                 account = self._get_account_for_update(saving.account_id)
-                balance_before = Decimal(str(account.balance))
                 self._move_to_account(account, Decimal(str(saving.amount)))
-                self.balance_service.record(
-                    account,
-                    balance_before,
-                    date.today(),
-                    "term_deposit_cancel",
-                    f"Cancelación de {saving.description}",
-                    saving.id,
-                )
             return self.repository.delete(id)
 
     def get_all(self, page: int = 1, per_page: int = 50) -> list[SavingRead]:
@@ -187,16 +167,7 @@ class SavingService(BaseService[Saving, SavingRead, SavingCreate, SavingUpdate])
                 )
                 for key, value in values.items():
                     setattr(saving, key, value)
-                balance_before = Decimal(str(account.balance))
                 self._move_to_account(account, values["maturity_amount"])
-                self.balance_service.record(
-                    account,
-                    balance_before,
-                    saving.maturity_date,
-                    "term_deposit_maturity",
-                    f"Vencimiento de {saving.description}",
-                    saving.id,
-                )
                 saving.status = "matured"
                 saving.settled_at = datetime.now(UTC).replace(tzinfo=None)
                 settled_ids.append(saving.id)

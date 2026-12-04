@@ -122,6 +122,7 @@ CREATE TABLE IF NOT EXISTS accounts (
     description VARCHAR,
     iban VARCHAR NOT NULL,
     balance NUMERIC(20, 10),
+    balance_reconciled BOOLEAN NOT NULL DEFAULT false,
     active BOOLEAN NOT NULL,
     bank_id INTEGER NOT NULL,
     import_origin_id INTEGER,
@@ -149,6 +150,7 @@ CREATE TABLE IF NOT EXISTS account_users (
     CONSTRAINT account_users_user_id_fkey FOREIGN KEY (user_id) REFERENCES users (id)
 );
 
+-- Conciliation checkpoints only. Cash movements remain in expenses/incomes/savings.
 CREATE TABLE IF NOT EXISTS account_balance_logs (
     id SERIAL NOT NULL,
     date DATE NOT NULL,
@@ -239,22 +241,6 @@ CREATE TABLE IF NOT EXISTS savings (
     PRIMARY KEY (id),
     CONSTRAINT fk_savings_user_id FOREIGN KEY (user_id) REFERENCES users (id),
     CONSTRAINT fk_savings_account_id FOREIGN KEY (account_id) REFERENCES accounts (id)
-);
-
-CREATE TABLE IF NOT EXISTS savings_logs (
-    id SERIAL NOT NULL,
-    date DATE NOT NULL,
-    amount NUMERIC(12, 2) NOT NULL,
-    total_amount NUMERIC(12, 2),
-    note VARCHAR,
-    saving_id INTEGER NOT NULL,
-    source_id INTEGER NOT NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT now(),
-    updated_at TIMESTAMP NOT NULL DEFAULT now(),
-    deleted_at TIMESTAMP,
-    PRIMARY KEY (id),
-    CONSTRAINT fk_savings_logs_saving_id FOREIGN KEY (saving_id) REFERENCES savings (id),
-    CONSTRAINT fk_savings_logs_source_id FOREIGN KEY (source_id) REFERENCES sources (id)
 );
 
 -- ======================

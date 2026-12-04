@@ -6,7 +6,7 @@ from pydantic import ValidationError
 from utils.i18n import _
 
 from models.finance.account_model import Account
-from schemas.finance.account_schema import AccountBase, AccountCreate, AccountUpdate
+from schemas.finance.account_schema import AccountCreate, AccountReconcile, AccountUpdate
 
 from schemas.core.export_schema import export_schema
 
@@ -105,6 +105,8 @@ def update(id_account: int, payload: AccountUpdate, db: Session = Depends(get_db
             return Response.error(_("ACCOUNT_NOT_FOUND"), _("NONE"), 404, NAME)
 
         return Response.ok_data(result.model_dump(), _("ACCOUNT_UPDATED"), 200, NAME)
+    except ValueError as e:
+        return Response.error(_("INVALID_DATA"), str(e), 400, NAME)
     except Exception as e:
         logger = setup_logger(NAME or "default_error_source")
         logger.exception("Unhandled error in create %s: %s", NAME, str(e))
@@ -122,6 +124,26 @@ def balance_history(id_account: int, db: Session = Depends(get_db)):
         200,
         NAME,
     )
+
+
+@router.post("/accounts/{id_account:int}/reconcile-balance")
+def reconcile_balance(
+    id_account: int,
+    payload: AccountReconcile,
+    db: Session = Depends(get_db),
+):
+    try:
+        data = AccountReconcile.model_validate(payload)
+    except ValidationError as e:
+        return Response.error(_("VALIDATION_ERROR"), e.errors(), 400, NAME)
+
+    try:
+        result = AccountService(db).reconcile(id_account, data)
+    except ValueError as e:
+        return Response.error(_("INVALID_DATA"), str(e), 400, NAME)
+    if not result:
+        return Response.error(_("ACCOUNT_NOT_FOUND"), _("NONE"), 404, NAME)
+    return Response.ok_data(result.model_dump(), _("ACCOUNT_UPDATED"), 200, NAME)
 
 
 @router.delete("/accounts/{id_account:int}")

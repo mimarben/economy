@@ -26,7 +26,6 @@ from routers.investments.market_quote_router import router as market_quote_route
 from routers.investments.instrument_router import router as instrument_router
 from routers.investments.investment_instrument_router import router as investment_instrument_router
 from routers.investments.position_router import router as position_router
-from routers.savings.saving_log_router import router as saving_log_router
 from routers.savings.saving_router import router as saving_router
 from routers.summaries.summary_router import router as summary_router
 from routers.users.user_router import router as user_router
@@ -47,7 +46,6 @@ _protected_routers: tuple[APIRouter, ...] = (
     investment_router,
     investment_category_router,
     bank_router,
-    saving_log_router,
     investment_log_router,
     market_quote_router,
     instrument_router,

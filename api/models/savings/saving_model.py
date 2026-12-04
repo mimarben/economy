@@ -29,4 +29,3 @@ class Saving(TimestampMixin, Base):
 
     # Relationships
     account = relationship('Account', back_populates='savings')
-    savings_logs = relationship("SavingLog", back_populates="saving")

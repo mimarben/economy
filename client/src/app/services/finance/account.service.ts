@@ -30,6 +30,22 @@ export class AccountService extends BaseCrudService<Account> {
       `${this.getUrl()}/${accountId}/balance-history`,
     );
   }
+
+  reconcileBalance(
+    accountId: number,
+    balance: number,
+    balanceDate: string,
+    balanceNote?: string | null,
+  ): Observable<ApiResponse<Account>> {
+    return this.http.post<ApiResponse<Account>>(
+      `${this.getUrl()}/${accountId}/reconcile-balance`,
+      {
+        balance,
+        balance_date: balanceDate,
+        balance_note: balanceNote,
+      },
+    );
+  }
 }
 
 export interface AccountBalanceLog {

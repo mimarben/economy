@@ -38,6 +38,7 @@ class AccountBase(BaseModel):
 
 class AccountRead(AccountBase, AuditFields):
     id: int
+    balance_reconciled: bool = False
     cards: List[CardRead] = Field(default_factory=list)
     users: List[UserCompact] = Field(default_factory=list)
     class Config:
@@ -64,6 +65,14 @@ class AccountUpdate(BaseModel):
     user_ids: Optional[List[int]] = Field(None, json_schema_extra={"ui_type": "multi-select", "relation": "user"})
     balance_date: Optional[DateType] = None
     balance_note: Optional[str] = Field(None, max_length=500)
+
+
+class AccountReconcile(BaseModel):
+    balance: Decimal = Field(..., max_digits=20, decimal_places=10)
+    balance_date: DateType = Field(default_factory=DateType.today)
+    balance_note: Optional[str] = Field(None, max_length=500)
+
+
 class AccountCompact(BaseModel):
     id: int
     name: str

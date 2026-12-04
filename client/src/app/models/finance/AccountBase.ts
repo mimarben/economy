@@ -23,6 +23,7 @@ export interface AccountBase {
   description?: Description;
   iban?: Iban;
   balance?: Balance;
+  balance_reconciled?: boolean;
   currency: string;
   active?: Active;
   bank_id: BankId;

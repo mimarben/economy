@@ -79,7 +79,6 @@ const SECTIONS: MenuSection[] = [
     icon: 'savings',
     links: [
       { label: 'savings.title',     route: '/savings' },
-      { label: 'savings_log.title', route: '/savings_log' },
       { label: 'sources.title',     route: '/sources' }
     ]
   },

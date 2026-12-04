@@ -1,6 +1,7 @@
 """Repository for Income entity following segregated interfaces."""
+from decimal import Decimal
 from typing import Optional
-from sqlalchemy import select
+from sqlalchemy import and_, func, or_, select
 from repositories.core.base_repository import BaseRepository
 from models import Income, Source, IncomesCategory, Account
 
@@ -43,6 +44,47 @@ class IncomeRepository(BaseRepository[Income]):
             Income.dedup_hash == dedup_hash
         )
         return self.db.execute(stmt).scalars().one_or_none()
+
+    def total_after_checkpoint(
+        self,
+        account_id: int,
+        checkpoint_date,
+        checkpoint_created_at,
+        excluded_ids: set[int] | None = None,
+    ):
+        stmt = (
+            select(func.coalesce(func.sum(Income.amount), 0))
+            .where(
+                Income.account_id == account_id,
+                Income.deleted_at.is_(None),
+                or_(
+                    Income.date > checkpoint_date,
+                    and_(
+                        Income.date == checkpoint_date,
+                        Income.created_at >= checkpoint_created_at,
+                    ),
+                ),
+            )
+        )
+        if excluded_ids:
+            stmt = stmt.where(Income.id.notin_(excluded_ids))
+        return Decimal(str(self.db.execute(stmt).scalar_one()))
+
+    def total_forced_after_checkpoint(
+        self,
+        account_id: int,
+        checkpoint_date,
+        transaction_ids: set[int],
+    ):
+        if not transaction_ids:
+            return Decimal("0")
+        stmt = select(func.coalesce(func.sum(Income.amount), 0)).where(
+            Income.id.in_(transaction_ids),
+            Income.account_id == account_id,
+            Income.deleted_at.is_(None),
+            Income.date >= checkpoint_date,
+        )
+        return Decimal(str(self.db.execute(stmt).scalar_one()))
 
     def validate_foreign_keys(
         self,

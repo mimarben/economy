@@ -19,6 +19,7 @@ import { MetaService } from '@core_services/meta.service';
 import { ImportOriginBase as ImportOrigin } from '@import_models/import-originBase';
 import { ImportProfileBase as ImportProfile } from '@import_models/import-profileBase';
 import { ImportOriginsService, ImportProfilesService } from '@import_services/import-profiles.service';
+import { TranslateService } from '@ngx-translate/core';
 
 @Component({
   selector: 'app-banks-accounts',
@@ -48,6 +49,7 @@ export class BanksAccountsComponent implements OnInit {
     private metaService: MetaService,
     private importOriginsService: ImportOriginsService,
     private importProfilesService: ImportProfilesService,
+    private translate: TranslateService,
   ) {}
 
   ngOnInit() {
@@ -105,7 +107,18 @@ export class BanksAccountsComponent implements OnInit {
           };
         });
 
-        this.columns.set(this.buildColumns(this.formFields));
+        this.columns.set([
+          ...this.buildColumns(this.formFields),
+          {
+            field: 'balance_reconciled',
+            header: 'labels.balance_reconciliation',
+            type: 'category',
+            sortable: true,
+            formatter: (value: unknown) => this.translate.instant(
+              value === true ? 'labels.reconciled' : 'labels.not_reconciled',
+            ),
+          },
+        ]);
 
         this.isLoading.set(false);
       },
@@ -212,10 +225,40 @@ export class BanksAccountsComponent implements OnInit {
     dialogRef.afterClosed().subscribe(result => {
       if (result) {
         const payload = this.normalizeAccountPayload(result);
-        payload.id ? this.updateAccount(payload) : this.createAccount(payload);
+        const isSameBalance =
+          data?.id != null
+          && Number(data.balance) === Number(payload.balance)
+          && Boolean(payload.balance_note);
+        if (isSameBalance) {
+          this.reconcileAccount(payload);
+        } else {
+          payload.id ? this.updateAccount(payload) : this.createAccount(payload);
+        }
       }
     });
   }
+
+  reconcileAccount(account: Account): void {
+    this.accountService.reconcileBalance(
+      account.id!,
+      Number(account.balance),
+      account.balance_date ?? new Date().toISOString().slice(0, 10),
+      account.balance_note,
+    ).subscribe({
+      next: (response: ApiResponse<Account>) => {
+        this.toastService.showToast(response, environment.toastType.Success, {});
+        const updated = response.response;
+        this.accounts.update(arr =>
+          arr.map(acc => acc.id === updated.id ? updated : acc)
+        );
+      },
+      error: (error) => {
+        console.error('Error reconciling account:', error.error);
+        this.toastService.showError(error);
+      },
+    });
+  }
+
   updateAccount(account: Account): void {
     this.accountService.update(account.id!, account).subscribe({
       next: (response: ApiResponse<Account>) => {

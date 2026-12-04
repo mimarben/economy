@@ -2,6 +2,10 @@
 
 ## 0. Alcance, método y criterio de evidencia
 
+> **Estado posterior a este análisis:** se implementó la fase 1 de saldos. `account_balance_logs` queda reservado a checkpoints (`opening_balance`, `statement_balance`, `manual_adjustment`). Los ingresos, gastos y depósitos no crean nuevos logs; se recalculan desde sus tablas después del último checkpoint. Las cifras históricas de este documento describen la BD antes de esa implementación y no han sido reescritas.
+>
+> **Decisión posterior:** la tabla `savings_logs`, su API y su pantalla se retiraron por redundantes. Los depósitos a plazo se mantienen en `savings`; sus efectos de caja se recalculan desde apertura/vencimiento.
+
 Este documento analiza el estado real de Economy. No implementa cambios, no crea migraciones y no escribe en PostgreSQL.
 
 La evidencia procede de:
@@ -71,7 +75,7 @@ Estructura general observada en `api/models/finance/account_model.py:7`, `api/mo
 | `savings` ordinario | `amount`, `account_id`, `is_term_deposit=false` | Un importe objetivo/registrado por cuenta | `amount` se recalcula desde `savings_logs`, pero no altera cuenta | `api/services/savings/saving_log_service.py:26`, `api/services/savings/saving_log_service.py:104` |
 | `savings` depósito | principal, plazo, TAE, impuestos, vencimiento | Activo no líquido | Principal + vencimiento guardados/calculados | `api/models/savings/saving_model.py:8`; `api/services/savings/saving_service.py:166` |
 | `investments` | descripción, fecha, moneda, cuenta, categoría | Contenedor lógico de una posición | No guarda unidades ni dinero | `api/models/investments/investment_model.py:8` |
-| `investment_instruments` | inversión, instrumento, unidades/precio heredados | Patas del producto | Las nuevas unidades se derivan de logs | `investment_instruments.units`; `docs/er-inversiones.md:68` |
+| `investment_instruments` | inversión, instrumento, unidades/precio heredados | Patas del producto | Las nuevas unidades se derivan de logs | `investment_instruments.units`; `docs/er-inversiones.md:56`, `docs/er-inversiones.md:123` |
 | `investments_logs` | acción, unidades, precio, comisión, `invested_amount`, `current_value`, `external_ref` | Compra, venta, depósito, traspaso de unidades, valoración | Unidades y métricas se calculan de estos logs | `api/models/investments/investment_log_model.py:19`; `api/services/investments/position_calculator.py:236` |
 | `market_quotes` | `last_price`, moneda, fuente, fecha | Cotización actual | Sí se usa como valor externo de mercado | `market_quotes.last_price`; `api/services/investments/position_service.py:204` |
 | `fx_rates` | divisa base/objetivo, tasa, fecha, fuente | Conversión a EUR | Existe la tabla, pero no contiene filas reales | `fx_rates.rate`; `SQL-R6` |
@@ -134,7 +138,7 @@ El importador acepta la bandera y la persiste (`api/services/imports/import_serv
 | Escenario | Situación actual | Efecto actual en saldo/ahorro/inversión/patrimonio | Efecto actual en mes | Acciones actuales | Propuesta sencilla |
 |---|---|---|---|---|---|
 | **a) ING 1.000 € → cuenta/hucha propia** | Si existe como cuenta, el extracto de ING crea un gasto; la entrada de la otra cuenta no se vincula. Si se usa `Saving`, el importe no mueve la cuenta (`api/services/savings/saving_service.py:31`). | ING puede no bajar si solo se usa ahorro; la hucha no recibe nada automático. Patrimonio se puede duplicar. | La salida se cuenta como gasto si `ignore_in_analysis=false`; el destino, si existe como ingreso, se cuenta como ingreso. | 2-4: importar, marcar ignorado, crear/confirmar contraparte, ajustar saldo. | 1 clic al detectar cuenta propia: crear/enlazar salida y entrada, ambas ignoradas y ambas incluidas en saldo. |
-| **b) ING 1.000 € → Trade Republic → ETF** | ING puede importarse, pero hoy no existe perfil Trade Republic (`SQL-R5`). La compra se registra aparte como `BUY` en `investments_logs` (`api/services/investments/investment_log_service.py:67`). | ING no cambia automáticamente; caja TR no recibe el traspaso; la compra aumenta posición, pero no descuenta caja TR. | La salida de ING puede figurar como gasto. La compra puede figurar en el total de inversión, no en gasto (`summary_repository.py:91`). | 3-4: importar ING, excluir, crear contraparte/ajustar TR, crear compra. | 2 como máximo: confirmar el traspaso; confirmar la compra/importación. Si ambas se detectan juntas, 0-1. |
+| **b) ING 1.000 € → Trade Republic → ETF** | ING puede importarse, pero hoy no existe perfil Trade Republic (`SQL-R5`). La compra se registra aparte como `BUY` en `investments_logs` (`api/services/investments/investment_log_service.py:67`). | ING no cambia automáticamente; caja TR no recibe el traspaso; la compra aumenta posición, pero no descuenta caja TR. | La salida de ING puede figurar como gasto. La compra puede figurar en el total de inversión, no en gasto (`api/repositories/summaries/summary_repository.py:91`). | 3-4: importar ING, excluir, crear contraparte/ajustar TR, crear compra. | 2 como máximo: confirmar el traspaso; confirmar la compra/importación. Si ambas se detectan juntas, 0-1. |
 | **c) Abrir depósito 1.000 € y vencer con interés** | Un diálogo de ahorro con `is_term_deposit=true` descuenta la cuenta y calcula capital/intereses; al vencer, agrega principal + neto (`api/services/savings/saving_service.py:31`, `api/services/savings/saving_service.py:166`). | Apertura: caja -1.000 €, depósito +1.000 €, patrimonio estable. Vencimiento: depósito 0, caja + principal+neto, patrimonio aumenta por interés. | El vencimiento no crea hoy un `income`; el interés queda en `savings.net_interest`. | 1 al abrir; 0 al cobrar si se procesa. | Mantener el flujo. Mostrar el interés como rendimiento recibido al vencer, enlazado al depósito. |
 | **d) Dividendo o interés** | El cálculo Python soporta `DIVIDEND`, y la ORM tiene `DIVIDEND`/`INTEREST`, pero PostgreSQL solo admite BUY/SELL/TRANSFER/DEPOSIT/WITHDRAW/HOLD (`api/models/core/enums.py:44`; `SQL-R6`). Un ingreso bancario sí puede entrar en `incomes`. | Puede aumentar caja si se importa, pero no enlazarse con posición. Un `DIVIDEND` standalone no está verificado como persistible. | Puede contarse como ingreso bancario; puede faltar en rentabilidad de inversión. | 1-2, según origen. | 1 clic al detectar ingreso del bróker: entrada en caja + log de inversión enlazados, sin duplicar. |
 | **e) Comisión de bróker** | Se admite `fees` dentro de BUY/SELL y afecta coste/rentabilidad (`api/services/investments/position_calculator.py:272`). `FEE` standalone tiene la misma incompatibilidad de enum (`SQL-R6`). Caja no cambia automáticamente. | Posición/coste sí registra comisión; caja del bróker puede quedar incorrecta. | Si se importa como gasto, cuenta en gasto y posiblemente duplica el coste de la compra. | 1-2. | Si acompaña compra/venta, forma parte de esa acción. Si es autónoma, 1 movimiento de caja/inversión enlazado. |
@@ -203,7 +207,7 @@ Así no tienes que mantener “saldo Trade Republic”, “dinero transferido”
 | Principal en depósitos activos | 17.610,69 € | `SQL-R2` |
 | Interés neto previsto | 96,29 € | `SQL-R2` |
 | Logs de ahorro | 0 | `SQL-R1` |
-| Posiciones | 20 | `SQL-R1` |
+| Posiciones activas | 18 (20 filas totales) | `SQL-R1` |
 | Patas | 30 | `SQL-R1` |
 | Logs de inversión | 39 | `SQL-R1` |
 | Patas con cotización compatible | 6/30, 38.834,75 € | `SQL-R6` |
@@ -472,7 +476,7 @@ Un traspaso o compra no cambia el total, salvo comisión, precio de mercado o im
 ## 7. Plan de migración reversible de datos existentes
 
 1. **Inventario de lectura, sin modificar**
-   - exportar/marcar el mapeo de 19 cuentas, 626 movimientos, 5 ahorros y 20 posiciones.
+   - exportar/marcar el mapeo de 19 cuentas, 626 movimientos, 5 ahorros y 18 posiciones activas (20 filas totales).
    - no borrar ni fusionar filas.
 2. **Clasificar las 19 cuentas**
    - decidir qué `accounts.balance` representa caja y cuáles no;
@@ -554,7 +558,7 @@ UNION ALL
 SELECT 'investments_logs', count(*) FROM investments_logs WHERE deleted_at IS NULL;
 ```
 
-Resultado: 19, 533, 93, 5, 0, 20, 30 y 39 respectivamente. Una consulta separada confirmó 0 movimientos con `ignore_in_analysis=true`.
+Resultado: 19, 533, 93, 5, 0, 18, 30 y 39 respectivamente. Hay 20 filas totales en `investments`, 2 de ellas borradas. Una consulta separada confirmó 0 movimientos con `ignore_in_analysis=true`.
 
 ### SQL-R2. Saldos, ahorro y depósitos
 

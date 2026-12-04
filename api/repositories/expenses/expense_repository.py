@@ -1,6 +1,7 @@
 """Expense-specific repository with business logic for expense access."""
+from decimal import Decimal
 from typing import Optional, List
-from sqlalchemy import select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 from models import Expense, Source, ExpensesCategory, Account, User
 from repositories.core.base_repository import BaseRepository
@@ -77,6 +78,47 @@ class ExpenseRepository(BaseRepository[Expense]):
             Expense.dedup_hash == dedup_hash
         )
         return self.db.execute(stmt).scalars().one_or_none()
+
+    def total_after_checkpoint(
+        self,
+        account_id: int,
+        checkpoint_date,
+        checkpoint_created_at,
+        excluded_ids: set[int] | None = None,
+    ):
+        stmt = (
+            select(func.coalesce(func.sum(Expense.amount), 0))
+            .where(
+                Expense.account_id == account_id,
+                Expense.deleted_at.is_(None),
+                or_(
+                    Expense.date > checkpoint_date,
+                    and_(
+                        Expense.date == checkpoint_date,
+                        Expense.created_at >= checkpoint_created_at,
+                    ),
+                ),
+            )
+        )
+        if excluded_ids:
+            stmt = stmt.where(Expense.id.notin_(excluded_ids))
+        return Decimal(str(self.db.execute(stmt).scalar_one()))
+
+    def total_forced_after_checkpoint(
+        self,
+        account_id: int,
+        checkpoint_date,
+        transaction_ids: set[int],
+    ):
+        if not transaction_ids:
+            return Decimal("0")
+        stmt = select(func.coalesce(func.sum(Expense.amount), 0)).where(
+            Expense.id.in_(transaction_ids),
+            Expense.account_id == account_id,
+            Expense.deleted_at.is_(None),
+            Expense.date >= checkpoint_date,
+        )
+        return Decimal(str(self.db.execute(stmt).scalar_one()))
 
     def validate_foreign_keys(self, source_id: int, category_id: Optional[int], account_id: int, user_id: Optional[int] = None) -> tuple[bool, Optional[str]]:
         """

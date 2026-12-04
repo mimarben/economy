@@ -13,7 +13,6 @@ ENTITIES = [
     {"class": "IncomesCategory", "singular": "income_category", "plural": "income_categories"},
     {"class": "Income", "singular": "income", "plural": "incomes"},
     {"class": "Saving", "singular": "saving", "plural": "savings"},
-    {"class": "SavingLog", "singular": "saving_log", "plural": "saving_logs"},
     {"class": "InvestmentsCategory", "singular": "investment_category", "plural": "investment_categories"},
     {"class": "Investment", "singular": "investment", "plural": "investments"},
     {"class": "InvestmentLog", "singular": "investment_log", "plural": "investment_logs"},
