@@ -84,7 +84,13 @@ def create_app(config_class=None) -> FastAPI:
 
     @app.exception_handler(RequestValidationError)
     async def handle_validation_error(_request: Request, error: RequestValidationError):
-        return Response.error("VALIDATION_ERROR", error.errors(), 400, "main")
+        errors = error.errors()
+        body = getattr(error, 'body', None)
+        logger.error("RequestValidationError: %s", errors)
+        if body is not None:
+            logger.error("Request body: %s", body)
+        import json
+        return Response.error("VALIDATION_ERROR", json.dumps(errors, default=str), 400, "main")
 
     @app.exception_handler(HTTPException)
     async def handle_http_error(_request: Request, error: HTTPException):

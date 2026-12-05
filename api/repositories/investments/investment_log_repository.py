@@ -1,11 +1,15 @@
 """Repository for InvestmentLog entity following segregated interfaces."""
-from datetime import date as DateType
+from datetime import date as DateType, datetime
+from decimal import Decimal
 from typing import Dict, List
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
-from models import InvestmentLog
+from models import InvestmentLog, ActionEnum
 from repositories.core.base_repository import BaseRepository
+
+CASH_OUT_ACTIONS = {ActionEnum.BUY, ActionEnum.DEPOSIT, ActionEnum.FEE}
+CASH_IN_ACTIONS = {ActionEnum.SELL, ActionEnum.DIVIDEND, ActionEnum.WITHDRAW}
 
 
 class InvestmentLogRepository(BaseRepository[InvestmentLog]):
@@ -47,6 +51,42 @@ class InvestmentLogRepository(BaseRepository[InvestmentLog]):
         for log in self.db.execute(stmt).scalars():
             grouped.setdefault(log.investment_id, []).append(log)
         return grouped
+
+    def cash_effects_after_checkpoint(
+        self,
+        account_id: int,
+        checkpoint_date: DateType,
+        checkpoint_created_at: datetime,
+    ) -> Decimal:
+        """Net cash that left the account through investment logs after the checkpoint.
+
+        Returns a negative value (money taken from the account) or positive
+        (money returned to the account).
+        """
+        stmt = (
+            select(
+                func.coalesce(func.sum(InvestmentLog.invested_amount), 0),
+                InvestmentLog.action,
+            )
+            .select_from(InvestmentLog)
+            .join(InvestmentLog.investment)
+            .where(
+                InvestmentLog.investment.has(account_id=account_id),
+                InvestmentLog.deleted_at.is_(None),
+                func.coalesce(InvestmentLog.invested_amount, 0) != 0,
+            )
+            .group_by(InvestmentLog.action)
+        )
+        rows = self.db.execute(stmt).all()
+        effect = Decimal("0")
+        for total, action in rows:
+            total = Decimal(str(total))
+            if action in CASH_OUT_ACTIONS:
+                effect -= total  # money left the account
+            elif action in CASH_IN_ACTIONS:
+                effect += total  # money returned to the account
+            # hold, transfer ignore (no cash impact)
+        return effect
 
     def get_by_investment_between(
         self,

@@ -146,6 +146,40 @@ def reconcile_balance(
     return Response.ok_data(result.model_dump(), _("ACCOUNT_UPDATED"), 200, NAME)
 
 
+@router.post("/accounts/{id_account:int}/recalculate-balance")
+def recalculate_balance(
+    id_account: int,
+    db: Session = Depends(get_db),
+):
+    """Recalculate the account balance from its checkpoint + movements.
+
+    For investment accounts, this includes expenses, incomes, savings
+    (term deposits) and investment cash flows (buys, sells, dividends...).
+    """
+    from services.finance.account_balance_service import AccountBalanceService
+    try:
+        balance = AccountBalanceService(db).recalculate(id_account)
+        if balance is None:
+            return Response.error(
+                _("INVALID_DATA"),
+                "La cuenta no está reconciliada. Concilia primero el saldo.",
+                400,
+                NAME,
+            )
+        return Response.ok_data(
+            {"balance": float(balance)},
+            "Saldo recalculado correctamente.",
+            200,
+            NAME,
+        )
+    except ValueError as e:
+        return Response.error(_("INVALID_DATA"), str(e), 400, NAME)
+    except Exception as e:
+        logger = setup_logger(NAME or "default_error_source")
+        logger.exception("Error recalculating balance for account %s", id_account)
+        return Response.error(_("INTERNAL_ERROR"), str(e), 500, NAME)
+
+
 @router.delete("/accounts/{id_account:int}")
 def delete(id_account: int, db: Session = Depends(get_db)):
     """Delete an account."""

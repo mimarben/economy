@@ -11,6 +11,7 @@ from schemas.finance.account_balance_log_schema import AccountBalanceLogRead
 from repositories.finance.account_repository import AccountRepository
 from repositories.expenses.expense_repository import ExpenseRepository
 from repositories.incomes.income_repository import IncomeRepository
+from repositories.investments.investment_log_repository import InvestmentLogRepository
 from repositories.savings.saving_repository import SavingRepository
 
 
@@ -31,6 +32,7 @@ class AccountBalanceService:
         self.expense_repository = ExpenseRepository(db)
         self.income_repository = IncomeRepository(db)
         self.saving_repository = SavingRepository(db)
+        self.investment_log_repository = InvestmentLogRepository(db)
 
     def record(
         self,
@@ -119,11 +121,21 @@ class AccountBalanceService:
                 checkpoint.date,
                 checkpoint.created_at,
             )
+            # Investment cash effects: buys/deposits/fees → cash out,
+            # sells/dividends/withdrawals → cash in
+            investment_effects = (
+                self.investment_log_repository.cash_effects_after_checkpoint(
+                    account_id,
+                    checkpoint.date,
+                    checkpoint.created_at,
+                )
+            )
             account.balance = (
                 Decimal(str(checkpoint.balance_after))
                 + incomes
                 - expenses
                 + savings_cash_effects
+                + investment_effects
             )
             result[account_id] = account.balance
 

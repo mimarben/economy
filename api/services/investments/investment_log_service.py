@@ -14,6 +14,7 @@ from models import ActionEnum, Investment, InvestmentLog
 from models.investments.instrument_model import AssetClassEnum
 from models.investments.investment_log_model import LogOriginEnum
 from services.core.base_service import BaseService
+from services.finance.account_balance_service import AccountBalanceService
 from services.investments.market_quote_service import _currency_code
 from services.investments.position_calculator import (
     BUY,
@@ -91,6 +92,14 @@ class InvestmentLogService(BaseService[InvestmentLog, InvestmentLogRead, Investm
         obj = InvestmentLog(**values)
         obj = self.repository.create(obj)
         self.db.commit()
+        # Recalculate the account balance to reflect this investment movement
+        try:
+            AccountBalanceService(self.db).recalculate(investment.account_id)
+        except Exception:
+            logger.warning(
+                "Could not recalculate balance for account %s after creating log %s",
+                investment.account_id, obj.id,
+            )
         return self.read_schema.model_validate(obj)
 
     def update(self, id: int, data: InvestmentLogUpdate) -> Optional[InvestmentLogRead]:
@@ -212,6 +221,11 @@ class InvestmentLogService(BaseService[InvestmentLog, InvestmentLogRead, Investm
         current = self.repository.get_by_id(id)
         if current is None:
             return False
+        account_id: int | None = None
+        if current.investment_id is not None:
+            inv = self.investment_repository.get_by_id(current.investment_id)
+            if inv is not None:
+                account_id = inv.account_id
         reference = current.external_ref or ""
         if reference.startswith(_TRANSFER_PREFIX):
             pair = self.repository.get_by_external_ref(reference)
@@ -231,6 +245,14 @@ class InvestmentLogService(BaseService[InvestmentLog, InvestmentLogRead, Investm
                 self._ensure_no_later_transfer(current.investment_id, current.investment_instrument_id, current.date, current.id)
             self.repository.delete(id)
         self.db.commit()
+        if account_id is not None:
+            try:
+                AccountBalanceService(self.db).recalculate(account_id)
+            except Exception:
+                logger.warning(
+                    "Could not recalculate balance for account %s after deleting log %s",
+                    account_id, id,
+                )
         return True
 
     def _ensure_no_later_transfer(self, investment_id, leg_id, day, id=0) -> None:
