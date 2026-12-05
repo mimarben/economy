@@ -13,7 +13,7 @@ import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { ToastService } from '@core_services/toast.service';
 import { FormFieldConfig } from '@shared/generic-form/form-config';
 import { InvestmentsLogComponent } from './investments-log.component';
-import { withTradeCalculation, withValuationCalculation } from './trade-calculation';
+import { calculateTradeTotal, withTradeCalculation, withValuationCalculation } from './trade-calculation';
 
 describe('Investment log calculation', () => {
   function createForm(action = 'buy') {
@@ -32,39 +32,44 @@ describe('Investment log calculation', () => {
       form.get(field.key)?.valueChanges.subscribe(value => field.onChange?.(value, form));
     }
 
-    it('calculates the position value from units and a manual NAV', () => {
-      const form = new FormGroup({
-        action: new FormControl('hold'),
-        quantity: new FormControl<number | null>(189.150046),
-        price_per_unit: new FormControl<number | null>(null),
-        current_value: new FormControl<number | null>(null),
-      });
-      const fields: FormFieldConfig[] = Object.keys(form.controls).map(key => ({
-        key, label: key, type: key === 'action' ? 'select' : 'number',
-      }));
-      for (const field of withValuationCalculation(fields)) {
-        form.get(field.key)?.valueChanges.subscribe(value => field.onChange?.(value, form));
-      }
-
-      form.get('price_per_unit')?.setValue(27.152345);
-
-      expect(form.get('current_value')?.value).toBe(5135.87);
-    });
     return form.controls;
   }
 
-  it('calculates the total in cents and recalculates a manual total when fees change', () => {
+  it('calculates the position value from units and a manual NAV', () => {
+    const form = new FormGroup({
+      action: new FormControl('hold'),
+      quantity: new FormControl<number | null>(189.150046),
+      price_per_unit: new FormControl<number | null>(null),
+      current_value: new FormControl<number | null>(null),
+    });
+    const fields: FormFieldConfig[] = Object.keys(form.controls).map(key => ({
+      key, label: key, type: key === 'action' ? 'select' : 'number',
+    }));
+    for (const field of withValuationCalculation(fields)) {
+      form.get(field.key)?.valueChanges.subscribe(value => field.onChange?.(value, form));
+    }
+
+    form.get('price_per_unit')?.setValue(27.152345);
+
+    expect(form.get('current_value')?.value).toBe(5135.87);
+  });
+
+  it('calculates the total with three decimals and recalculates a manual total when fees change', () => {
     const fields = createForm();
     fields.quantity.setValue(3);
     fields.price_per_unit.setValue(0.335);
-    expect(fields.invested_amount.value).toBe(1.01);
+    expect(fields.invested_amount.value).toBe(1.005);
     fields.fees.setValue(1);
-    expect(fields.invested_amount.value).toBe(2.01);
+    expect(fields.invested_amount.value).toBe(2.005);
 
     fields.invested_amount.setValue(null);
     fields.invested_amount.setValue(2);
     fields.fees.setValue(1.01);
-    expect(fields.invested_amount.value).toBe(2.02);
+    expect(fields.invested_amount.value).toBe(2.015);
+  });
+
+  it('keeps the three decimals of a fund total instead of rounding to cents', () => {
+    expect(calculateTradeTotal(36.55114187, 36.124)).toBe(1320.373);
   });
 
   it('always recalculates the total after units or price change', () => {
@@ -125,6 +130,7 @@ describe('Investment log calculation', () => {
     instruments: object[] = [],
     legs: Record<string, object[]> = {},
     logs: object[] = [],
+    extraFields: object[] = [],
   ) {
     TestBed.configureTestingModule({
       imports: [InvestmentsLogComponent],
@@ -156,6 +162,7 @@ describe('Investment log calculation', () => {
           { value: 'buy' }, { value: 'deposit' }, { value: 'hold' },
         ] },
         ...['quantity', 'price_per_unit', 'fees', 'invested_amount', 'current_value'].map(key => ({ key, type: 'number' })),
+        ...extraFields,
       ],
     });
     if (investments.length) {
@@ -196,10 +203,22 @@ describe('Investment log calculation', () => {
     await (await dialog.getHarness(MatButtonHarness.with({ text: 'common.save' }))).click();
     const request = http.expectOne({ method: 'POST', url: '/api/investment_logs' });
     expect(request.request.body).toEqual(jasmine.objectContaining({
-      investment_id: 24, investment_instrument_id: 41, action: 'buy', invested_amount: 22.31,
+      investment_id: 24, investment_instrument_id: 41, action: 'buy', invested_amount: 22.313,
     }));
     request.flush({ response: { ...request.request.body, id: 1 } });
     http.verify();
+  });
+
+  it('opens a new movement ready to record a buy and without the origin field', async () => {
+    const { fixture } = createLogFixture([], [], {}, [], [
+      { key: 'origin', type: 'select', options: [{ value: 'manual' }, { value: 'provider' }] },
+    ]);
+    fixture.componentInstance.add();
+    const dialog = await TestbedHarnessEnvironment.documentRootLoader(fixture).getHarness(MatDialogHarness);
+
+    expect(await (await dialog.getHarness(MatSelectHarness.with({ selector: '#action' }))).getValueText())
+      .toBe('enum.action.buy');
+    expect(document.querySelector('#origin')).toBeNull();
   });
 
   it('only shows the current value field for a valuation movement', async () => {
@@ -230,6 +249,7 @@ describe('Investment log calculation', () => {
         header: 'investments_log.trade_total',
         type: 'amount',
         footer: 'sum',
+        decimals: 3,
       }));
     expect(component.investmentlogs()[0].invested_amount).toBe(31.75);
   });

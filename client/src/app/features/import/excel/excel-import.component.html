@@ -104,7 +104,7 @@
         <mat-icon aria-hidden="true">upload_file</mat-icon>
         {{ 'SELECT_EXCEL' | translate }}
       </button>
-      <input hidden #fileInput type="file" (change)="onFileChange($event)" accept=".xls,.xlsx" />
+      <input hidden #fileInput type="file" (change)="onFileChange($event)" accept=".xls,.xlsx,.csv" />
     </section>
   </mat-expansion-panel>
 

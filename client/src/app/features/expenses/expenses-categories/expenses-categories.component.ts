@@ -12,6 +12,7 @@ import { MetaService } from '@core_services/meta.service';
 import { ExpenseCategoryBase as ExpenseCategory } from '@expenses_models/ExpenseCategoryBase';
 import { ExpenseCategoryService } from '@expenses_services/expense-category.service';
 import { CommonModule } from '@angular/common';
+import { ConfirmDialogComponent, ConfirmDialogData } from '@shared/confirm-dialog/confirm-dialog.component';
 
 @Component({
   selector: 'app-expenses-categories',
@@ -102,6 +103,36 @@ export class ExpensesCategoriesComponent implements OnInit {
       dialogRef.afterClosed().subscribe((result) => {
         if (result) {
           result.id ? this.update(result) : this.create(result);
+        }
+      });
+    }
+
+    delete(expenseCategory: ExpenseCategory): void {
+      const options = this.expensesCategories()
+        .filter(category => category.id !== expenseCategory.id)
+        .map(category => ({ id: category.id!, name: category.name || '' }));
+
+      const dialogRef = this.dialog.open(ConfirmDialogComponent, {
+        data: {
+          title: 'category_delete.title',
+          message: 'category_delete.message',
+          confirmLabel: 'category_delete.confirm',
+          cancelLabel: 'common.cancel',
+          destructive: true,
+          replacementRequired: true,
+          replacementOptions: options,
+        } satisfies ConfirmDialogData,
+      });
+
+      dialogRef.afterClosed().subscribe((reassignToId: number | null) => {
+        if (typeof reassignToId === 'number') {
+          this.expenseCategoryService.deleteAndReassign(expenseCategory.id!, reassignToId).subscribe({
+            next: (response) => {
+              this.expensesCategories.update(rows => rows.filter(row => row.id !== expenseCategory.id));
+              this.toastService.showToast(response, environment.toastType.Success, {});
+            },
+            error: (error) => this.toastService.showError(error),
+          });
         }
       });
     }

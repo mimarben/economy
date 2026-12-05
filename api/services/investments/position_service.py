@@ -250,9 +250,18 @@ class PositionService:
             elif metrics.bank_value is not None:
                 last_value = metrics.bank_value
                 val_source = "bank"
+            elif total_value > ZERO:
+                # Fallback: use the sum of estimated values (cost) when
+                # neither market quotes nor bank valuations are available.
+                last_value = total_value
+                val_source = "bank"
 
         elif metrics.bank_value is not None:
             last_value = metrics.bank_value
+            val_source = "bank"
+        elif total_value > ZERO:
+            # Same fallback for single-leg positions with cost data.
+            last_value = total_value
             val_source = "bank"
 
         value = last_value

@@ -159,13 +159,13 @@ class TestInvestmentLogService:
                 quantity="2", invested_amount="1", fees="1",
             ))
 
-    def test_rounds_the_calculated_total_to_cents(self, db_session):
+    def test_keeps_three_decimals_in_the_calculated_total(self, db_session):
         position = make_position(db_session)
         log = InvestmentLogService(db_session).create(InvestmentLogCreate(
             date=D1, action="buy", investment_id=position.id, quantity="3", price_per_unit="0.335",
         ))
 
-        assert log.invested_amount == Decimal("1.01")
+        assert log.invested_amount == Decimal("1.005")
 
     def test_deposit_records_capital_without_units_and_requires_a_current_balance(self, db_session):
         instrument = make_instrument(db_session, "Managed portfolio", asset_class="MANAGED_PORTFOLIO")

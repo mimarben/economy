@@ -12,7 +12,9 @@ from services.investments.instrument_service import InstrumentInUseError, Instru
 from db.database import get_db
 from services.core.response_service import Response
 from services.auth.auth_dependencies import get_current_user_id
+from services.logs.logger_service import setup_logger
 
+_logger = setup_logger("debug_instrument")
 
 router = APIRouter()
 name = "instruments"
@@ -26,12 +28,8 @@ def _get_service(db: Session) -> InstrumentService:
 @router.post("/instruments")
 def create(payload: InstrumentCreate, db: Session = Depends(get_db)):
     try:
-        data = InstrumentCreate.model_validate(payload)
-    except ValidationError as e:
-        return Response.error(_("VALIDATION_ERROR"), e.errors(), 400, name)
-    try:
         service = _get_service(db)
-        result = service.create(data)
+        result = service.create(payload)
         return Response.ok_data(result.model_dump(), _("INSTRUMENT_CREATED"), 201, name)
     except ValueError as error:
         return Response.error(_("VALIDATION_ERROR"), str(error), 400, name)

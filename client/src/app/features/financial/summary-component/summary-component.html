@@ -48,7 +48,7 @@
           {{ 'summary.retry' | translate }}
         </button>
       </div>
-    } @else if (positions().length > 0) {
+    } @else if (groupedPositions().length > 0) {
       <div class="currency-total-grid">
         @for (total of positionTotals(); track total.currency) {
           <article class="currency-total-card">
@@ -115,6 +115,7 @@
             <caption class="sr-only">{{ 'summary.positions_table_caption' | translate }}</caption>
             <thead>
               <tr>
+                <th scope="col" class="expand-column"></th>
                 <th scope="col">{{ 'summary.position' | translate }}</th>
                 <th scope="col">{{ 'summary.currency' | translate }}</th>
                 <th scope="col" class="amount-column">{{ 'summary.invested' | translate }}</th>
@@ -123,9 +124,33 @@
               </tr>
             </thead>
             <tbody>
-              @for (position of positions(); track position.investment_id) {
-                <tr>
-                  <td>{{ position.name }}</td>
+              @for (position of groupedPositions(); track position.investment_id) {
+                @let hasDetail = position.children.length > 0 || (position.has_composition && position.composition.length > 0);
+                <!-- Parent row -->
+                <tr
+                  class="parent-row"
+                  [class.has-children]="hasDetail"
+                  [class.expanded]="isExpanded(position.investment_id)"
+                  (click)="hasDetail && toggleParent(position.investment_id)"
+                  tabindex="0"
+                  (keydown.enter)="hasDetail && toggleParent(position.investment_id)"
+                  role="button"
+                  [attr.aria-expanded]="hasDetail ? isExpanded(position.investment_id) : null">
+                  <td class="expand-column">
+                    @if (hasDetail) {
+                      <mat-icon aria-hidden="true" class="expand-icon">
+                        {{ isExpanded(position.investment_id) ? 'expand_more' : 'chevron_right' }}
+                      </mat-icon>
+                    }
+                  </td>
+                  <td>
+                    <strong>{{ position.name }}</strong>
+                    @if (hasDetail) {
+                      <span class="child-count">
+                        ({{ position.children.length + position.composition.length }})
+                      </span>
+                    }
+                  </td>
                   <td>{{ position.currency || 'EUR' }}</td>
                   <td class="amount-column">{{ position.net_contributed | number:'1.2-2' }} {{ position.currency || 'EUR' }}</td>
                   <td class="amount-column">
@@ -146,6 +171,88 @@
                     }
                   </td>
                 </tr>
+                <!-- Expansion: children (member investments) -->
+                @if (isExpanded(position.investment_id)) {
+                  @for (child of position.children; track child.investment_id) {
+                    <tr class="child-row">
+                      <td class="expand-column"></td>
+                      <td>
+                        <span class="child-bullet"></span>
+                        <span class="child-label">{{ 'summary.investment' | translate }}</span>
+                        {{ child.name }}
+                        @if (child.isin) {
+                          <span class="child-isin">{{ child.isin }}</span>
+                        }
+                      </td>
+                      <td>{{ child.currency || 'EUR' }}</td>
+                      <td class="amount-column">{{ child.net_contributed | number:'1.2-2' }} {{ child.currency || 'EUR' }}</td>
+                      <td class="amount-column">
+                        @if (child.value != null) {
+                          {{ child.value | number:'1.2-2' }} {{ child.currency || 'EUR' }}
+                        } @else {
+                          {{ 'summary.not_valued' | translate }}
+                        }
+                      </td>
+                      <td
+                        class="amount-column"
+                        [class.income-amount]="child.total_pl != null && child.total_pl >= 0"
+                        [class.negative]="child.total_pl != null && child.total_pl < 0">
+                        @if (child.total_pl != null) {
+                          {{ child.total_pl | number:'1.2-2' }} {{ child.currency || 'EUR' }}
+                        } @else {
+                          <span>{{ 'summary.not_available' | translate }}</span>
+                        }
+                      </td>
+                    </tr>
+                  }
+                  <!-- Expansion: composition parts (instruments) -->
+                  @if (position.has_composition && position.composition.length > 0) {
+                    @for (part of position.composition; track part.instrument_id) {
+                      <tr class="child-row">
+                        <td class="expand-column"></td>
+                        <td>
+                          <span class="child-bullet composition-bullet"></span>
+                          <span class="child-label">{{ 'summary.instrument' | translate }}</span>
+                          {{ part.name }}
+                          @if (part.isin) {
+                            <span class="child-isin">{{ part.isin }}</span>
+                          }
+                          @if (part.asset_class) {
+                            <span class="child-asset-class">{{ part.asset_class }}</span>
+                          }
+                          @if (part.weight != null) {
+                            <span class="child-weight">{{ part.weight | number:'1.1-1' }}%</span>
+                          }
+                        </td>
+                        <td>{{ part.currency || 'EUR' }}</td>
+                        <td class="amount-column">
+                          @if (part.estimated_value != null) {
+                            {{ part.estimated_value | number:'1.2-2' }} {{ part.currency || 'EUR' }}
+                          } @else {
+                            —
+                          }
+                        </td>
+                        <td class="amount-column">
+                          @if (part.estimated_market_value != null) {
+                            {{ part.estimated_market_value | number:'1.2-2' }} {{ part.currency || 'EUR' }}
+                          } @else {
+                            {{ 'summary.not_valued' | translate }}
+                          }
+                        </td>
+                        <td class="amount-column">
+                          @if (part.estimated_market_value != null && part.estimated_value != null) {
+                            @let diff = part.estimated_market_value - part.estimated_value;
+                            <span [class.income-amount]="diff >= 0" [class.negative]="diff < 0">
+                              {{ diff | number:'1.2-2' }} {{ part.currency || 'EUR' }}
+                            </span>
+                          } @else {
+                            <span>—</span>
+                          }
+                        </td>
+                      </tr>
+                    }
+                  }
+                }
               }
             </tbody>
           </table>

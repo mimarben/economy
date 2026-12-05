@@ -259,7 +259,7 @@
                   @case ('amount') {
                     @let amount = numberValue(row, column);
                     @if (amount !== null) {
-                      {{ amount | currency: currencyFor(row, column) : 'symbol' : '1.2-2' }}
+                      {{ amount | currency: currencyFor(row, column) : 'symbol' : digitsInfo(column) }}
                     } @else {
                       —
                     }
@@ -294,7 +294,7 @@
                     >—</span
                   >
                 } @else {
-                  {{ footerTotal(column) | currency: footerCurrency(column) : 'symbol' : '1.2-2' }}
+                  {{ footerTotal(column) | currency: footerCurrency(column) : 'symbol' : digitsInfo(column) }}
                 }
               } @else if (isTotalLabelColumn(column)) {
                 {{ 'table.total' | translate }}

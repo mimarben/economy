@@ -4,7 +4,9 @@
   [loading]="isLoading()"
   [errorMessage]="errorMessage()"
   [showAdd]="true"
+  [confirmDelete]="false"
   (edit)="editInvestmentCategory($event)"
+  (delete)="deleteInvestmentCategory($event)"
   (add)="addInvestmentInvestmentCategory()"
 >
   <!-- active: chip verde/rojo -->

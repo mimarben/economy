@@ -6,13 +6,18 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { ChartData, ChartOptions } from 'chart.js';
 import { BaseChartDirective } from 'ng2-charts';
 import { finalize, map } from 'rxjs';
-import { PositionList } from '@investments_models/Position';
+import { Position, PositionList } from '@investments_models/Position';
 import { PositionService } from '@investments_services/position.service';
 import { MATERIAL_IMPORTS } from '@app/utils/material.imports';
 
 interface CurrencyPositionChart {
   currency: string;
   data: ChartData<'bar'>;
+}
+
+/** A parent position with its children mapped for display. */
+interface GroupedPosition extends Position {
+  children: Position[];
 }
 
 @Component({
@@ -31,6 +36,9 @@ export class SummaryComponent implements OnInit {
   readonly loading = signal(true);
   readonly error = signal(false);
 
+  /** Track which parent investment IDs are expanded. */
+  readonly expandedParents = signal<Set<number>>(new Set());
+
   private readonly language = toSignal(
     this.translate.onLangChange.pipe(map(event => event.lang)),
     { initialValue: this.translate.getCurrentLang() || 'es' }
@@ -45,9 +53,49 @@ export class SummaryComponent implements OnInit {
   });
 
   readonly positionTotals = computed(() => this.positionList()?.totals ?? []);
-  readonly positions = computed(() =>
-    (this.positionList()?.positions ?? []).filter(position => position.parent_investment_id == null)
-  );
+
+  /** Root positions (parents) with their children grouped. */
+  readonly groupedPositions = computed<GroupedPosition[]>(() => {
+    const all = this.positionList()?.positions ?? [];
+    const childrenMap = new Map<number, Position[]>();
+    const parents: GroupedPosition[] = [];
+
+    for (const pos of all) {
+      if (pos.parent_investment_id != null) {
+        const list = childrenMap.get(pos.parent_investment_id) ?? [];
+        list.push(pos);
+        childrenMap.set(pos.parent_investment_id, list);
+      } else {
+        parents.push({ ...pos, children: [] });
+      }
+    }
+
+    for (const parent of parents) {
+      parent.children = childrenMap.get(parent.investment_id) ?? [];
+    }
+
+    return parents;
+  });
+  
+  /** Flattened list for chart (parents only, same as before). */
+  readonly positions = computed(() => this.groupedPositions());
+
+  /** Toggle expanded state for a parent position. */
+  toggleParent(investmentId: number): void {
+    this.expandedParents.update(set => {
+      const next = new Set(set);
+      if (next.has(investmentId)) {
+        next.delete(investmentId);
+      } else {
+        next.add(investmentId);
+      }
+      return next;
+    });
+  }
+
+  isExpanded(investmentId: number): boolean {
+    return this.expandedParents().has(investmentId);
+  }
 
   readonly positionsByCurrency = computed<CurrencyPositionChart[]>(() => {
     const labels = this.chartLabels();

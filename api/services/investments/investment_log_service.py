@@ -21,6 +21,7 @@ from services.investments.position_calculator import (
     DIVIDEND,
     FEE,
     HOLD,
+    MILLI,
     SELL,
     TRANSFER,
     WITHDRAW,
@@ -357,7 +358,7 @@ class InvestmentLogService(BaseService[InvestmentLog, InvestmentLogRead, Investm
 
         amount = None
         if action in (BUY, SELL) and quantity is not None and price is not None:
-            amount = trade_amount(action, quantity, price, fees, given_amount)
+            amount = trade_amount(action, quantity, price, fees, given_amount, MILLI)
         elif action in (DEPOSIT, WITHDRAW, DIVIDEND, FEE):
             amount = given_amount
         return {

@@ -19,6 +19,7 @@ import { InvestmentCategoryService } from '@services/investments/investment-cate
 import { DataTableComponent } from '@shared/data-table/data-table.component';
 import { DataTableColumn } from '@shared/data-table/data-table.types';
 import { regexValidator } from '@utils/validators/regex.validator';
+import { CategoryRuleFormComponent } from './category-rule-form/category-rule-form.component';
 
 @Component({
   selector: 'app-category-rules',
@@ -276,18 +277,21 @@ export class CategoryRulesComponent implements OnInit, OnDestroy {
 
 
   openCreateDialog(): void {
-    const fields = this.getDialogFields('expense');
-
-    const dialogRef = this.dialog.open(GenericDialogComponent, {
-      width: '600px',
+    const dialogRef = this.dialog.open(CategoryRuleFormComponent, {
+      width: '760px',
       data: {
-        title: 'dialogs.new_rule',
-        fields,
-        initialData: {
+        mode: 'create',
+        rule: {
           type: 'expense',
-          category_id: this.expenseCategories?.[0]?.id || null,
+          category_id: this.expenseCategories?.[0]?.id ?? null,
           priority: 100,
           is_active: true,
+          ignore_in_analysis: false,
+        } as CategoryRule,
+        categoryOptions: {
+          expense: this.getCategoryOptions('expense'),
+          income: this.getCategoryOptions('income'),
+          investment: this.getCategoryOptions('investment'),
         },
       },
     });
@@ -303,14 +307,16 @@ export class CategoryRulesComponent implements OnInit, OnDestroy {
   }
 
   openEditDialog(rule: CategoryRule): void {
-    const fields = this.getDialogFields(rule.type);
-
-    const dialogRef = this.dialog.open(GenericDialogComponent, {
-      width: '600px',
+    const dialogRef = this.dialog.open(CategoryRuleFormComponent, {
+      width: '760px',
       data: {
-        title: 'dialogs.edit_rule',
-        fields,
-        initialData: rule,
+        mode: 'edit',
+        rule,
+        categoryOptions: {
+          expense: this.getCategoryOptions('expense'),
+          income: this.getCategoryOptions('income'),
+          investment: this.getCategoryOptions('investment'),
+        },
       },
     });
 

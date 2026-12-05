@@ -67,6 +67,21 @@ def test_categorize_priority_higher_wins(db_session):
     assert service.categorize_transaction("compra algo", "expense") == 2
 
 
+def test_categorize_maksu_espana_matches_car_rule(db_session):
+    _seed_rule(
+        db_session,
+        pattern=r"\b(?:MAKSU|MASKU)\b",
+        category_id=4,
+        priority=214,
+    )
+    service = CategorizationService(db_session)
+
+    assert service.categorize_transaction(
+        "MAKSU ESPAÑA, S.L.U",
+        "expense",
+    ) == 4
+
+
 def test_categorize_inactive_rule_ignored(db_session):
     _seed_rule(db_session, pattern="mercado", category_id=10, active=False)
     service = CategorizationService(db_session)

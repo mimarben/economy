@@ -9,6 +9,8 @@
 import { Injectable } from '@angular/core';
 import { BaseCrudService } from '@core_services/base-crud.service';
 import { HttpClient } from '@angular/common/http';
+import { Observable } from 'rxjs';
+import { ApiResponse } from '@app/models/core/APIResponse';
 import { ExpenseCategoryBase as ExpenseCategory } from '@expenses_models/ExpenseCategoryBase';
 
 @Injectable({
@@ -21,5 +23,11 @@ export class ExpenseCategoryService extends BaseCrudService<ExpenseCategory> {
    */
   constructor(protected override http: HttpClient) {
     super(http, 'expenses_categories');
+  }
+
+  deleteAndReassign(id: number, reassignToId: number): Observable<ApiResponse<unknown>> {
+    return this.http.delete<ApiResponse<unknown>>(`${this.getUrl()}/${id}`, {
+      params: { reassign_to: reassignToId },
+    });
   }
 }

@@ -11,6 +11,7 @@ import { FormFactoryService } from '@app/core/factories/form-factory.service';
 import { MetaService } from '@core_services/meta.service';
 import { IncomeCategoryBase as IncomeCategory } from '@incomes_models/IncomeCategoryBase';
 import { IncomeCategoryService } from '@incomes_services/income-category.service';
+import { ConfirmDialogComponent, ConfirmDialogData } from '@shared/confirm-dialog/confirm-dialog.component';
 @Component({
   selector: 'app-incomes-categories',
   imports: [DataTableComponent],
@@ -95,6 +96,36 @@ export class IncomesCategoriesComponent implements OnInit {
       dialogRef.afterClosed().subscribe((result) => {
         if (result) {
           result.id ? this.update(result) : this.create(result);
+        }
+      });
+    }
+
+    delete(incomeCategory: IncomeCategory): void {
+      const options = this.incomesCategories()
+        .filter(category => category.id !== incomeCategory.id)
+        .map(category => ({ id: category.id!, name: category.name || '' }));
+
+      const dialogRef = this.dialog.open(ConfirmDialogComponent, {
+        data: {
+          title: 'category_delete.title',
+          message: 'category_delete.message',
+          confirmLabel: 'category_delete.confirm',
+          cancelLabel: 'common.cancel',
+          destructive: true,
+          replacementRequired: true,
+          replacementOptions: options,
+        } satisfies ConfirmDialogData,
+      });
+
+      dialogRef.afterClosed().subscribe((reassignToId: number | null) => {
+        if (typeof reassignToId === 'number') {
+          this.incomeCategoryService.deleteAndReassign(incomeCategory.id!, reassignToId).subscribe({
+            next: (response) => {
+              this.incomesCategories.update(rows => rows.filter(row => row.id !== incomeCategory.id));
+              this.toastService.showToast(response, environment.toastType.Success, {});
+            },
+            error: (error) => this.toastService.showError(error),
+          });
         }
       });
     }

@@ -149,6 +149,41 @@
   "savings": {
     "title": "Savings"
   },
+  "wealth": {
+    "title": "Capital",
+    "eyebrow": "Analytics",
+    "subtitle": "Cash, deposits and investments without counting wealth twice.",
+    "refresh": "Refresh",
+    "loading": "Calculating capital…",
+    "error_title": "Capital could not be calculated",
+    "error_body": "Check the connection and try again.",
+    "retry": "Retry",
+    "known_capital": "Known capital",
+    "known_capital_help": "Reconciled cash + active deposits + valued investments",
+    "cash": "Cash",
+    "cash_help": "Only reconciled account balances",
+    "deposits": "Deposits",
+    "deposits_help": "Principal of active deposits",
+    "investments": "Investments",
+    "investments_help": "Value of {{count}} positions with available valuation",
+    "warning_title": "Capital is incomplete",
+    "warning_body": "{{accounts}} accounts are unreconciled and {{positions}} positions have no valuation.",
+    "by_owner": "Capital by ownership",
+    "by_owner_help": "Shared accounts are grouped once as joint ownership.",
+    "chart_aria": "Stacked bar chart of cash, deposits and investments by account ownership",
+    "owner_totals": "Ownership totals",
+    "account_count": "{{count}} accounts",
+    "item_count": "{{count}} positions",
+    "empty": "No valued capital yet.",
+    "accounts_title": "Account detail",
+    "accounts_help": "Each component is counted once.",
+    "account": "Account",
+    "owners": "Owners",
+    "capital": "Capital",
+    "status": "Status",
+    "review": "Review",
+    "complete": "Complete"
+  },
   "sources": {
     "title": "Sources"
   },
@@ -445,7 +480,9 @@
     "no_positions_title": "No investments yet",
     "no_positions_description": "Once you add investments, you can compare contributions with current value here.",
     "add_investment": "Add investment",
-    "view_cashflow_summary": "View income and expenses"
+    "view_cashflow_summary": "View income and expenses",
+    "investment": "Investment",
+    "instrument": "Instrument"
   },
   "expense_income_summary": {
     "title": "Income and expense summary",
@@ -523,7 +560,7 @@
     "destination_heading": "Set up the import",
     "destination_help": "Choose how to read the file and where to assign the transactions.",
     "file_heading": "Choose your statement",
-    "file_help": "Supports .xls and .xlsx files. You can review and adjust transactions before importing.",
+    "file_help": "Supports .xls, .xlsx and .csv files. You can review transactions and confirm discarded rows before importing.",
     "select_origin": "Select an origin",
     "select_profile": "Select a profile",
     "origin": "Import origin",
@@ -555,7 +592,7 @@
     "clear_all": "Clear all",
     "bulk_apply": "Apply in bulk",
     "ignored": "Excluded",
-    "balance_hint": "The amount does not reconcile with the balance. Check for a missing or misread row.",
+    "balance_hint": "The balance change does not match this row's amount: compare the previous balance with the new balance and check for a missing operation, a misread row or a missing opening balance.",
     "load_origins_error": "Could not load import origins.",
     "load_profiles_error": "Could not load import profiles.",
     "invalid_format": "Excel format not recognized.",
@@ -563,13 +600,14 @@
     "holder_found": "Account holder found in the file: {{name}}.",
     "holder_unmatched": "No user matches the account holder “{{name}}”. Verify the account holder.",
     "uncategorized_rows": "Uncategorized transactions: {{count}}. Review them before importing.",
-    "balance_mismatches": "Rows that do not match the statement balance: {{count}}. Use the balance mismatch filter to review them.",
+    "balance_mismatches": "There are {{count}} row(s) whose amount does not match the balance change. Use the balance mismatch filter to review them; no rows will be deleted.",
     "nothing_selected": "No transactions are selected for import.",
     "no_categories": "The selected transactions have no assigned category.",
     "partial_success": "Imported: {{inserted}}. Duplicates: {{duplicates}}. Skipped without a category: {{excluded}}.",
     "completed": "Transactions imported: {{inserted}}. Duplicates skipped: {{duplicates}}.",
     "failed": "The import failed. No data was saved.",
     "invalid_columns": "Column mappings must be valid JSON. Example: {{example}}",
+    "reconcile_balance_hint": "Add \"reconcile_balance\": [\"false\"] for external profiles such as PayPal or Revolut, whose balance does not belong to the bank account.",
     "no_mappings": "No mappings",
     "invalid_mapping": "Invalid column mappings",
     "result_count": "{{shown}} of {{total}} transactions",
@@ -595,6 +633,13 @@
   },
   "category_rules": {
     "title": "Category Rules"
+  },
+  "category_delete": {
+    "title": "Delete category",
+    "message": "Linked expenses, income, investments, instruments or rules will be moved to the category you choose.",
+    "confirm": "Delete and reassign",
+    "replacement_label": "Move items to",
+    "no_replacement_options": "No other category is available. Cancel and create a replacement category first."
   },
   "source_rules": {
     "title": "Source Rules"
@@ -703,7 +748,7 @@
   "CARD": {
     "CARDS": "Cards"
   },
-  "SELECT_EXCEL": "Select Excel file",
+  "SELECT_EXCEL": "Select file",
   "IMPORT_DATA": "Import data",
   "ADD_MAPPING": "Add mapping",
   "ERROR_LOAD_BANKS": "Error loading banks",
@@ -855,7 +900,7 @@
     "category_placeholder": "Enter the category ID",
     "priority": "Priority",
     "priority_placeholder": "Higher values run first",
-    "priority_hint": "Higher-priority rules run first (typically 1–100)",
+    "priority_hint": "The higher the number, the earlier the rule is evaluated. For example, 214 runs before 100.",
     "active": "Rule is active",
     "active_hint": "Active rules are applied during categorization",
     "ignore": "Exclude from analysis",
@@ -941,7 +986,7 @@
     "cards_hint": "Manage your credit cards",
     "no_cards": "No cards found.",
     "rules_title": "Category rule management",
-    "rules_hint": "Manage transaction categorization rules",
+    "rules_hint": "Manage transaction categorization rules. Higher priorities are applied first.",
     "no_rules": "No categorization rules found."
   },
   "confirm": {

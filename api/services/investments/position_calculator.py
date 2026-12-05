@@ -40,6 +40,8 @@ from models.core.enums import ActionEnum
 
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
+# A movement total is units x fund NAV, so it keeps three decimals, not cents.
+MILLI = Decimal("0.001")
 
 BUY = ActionEnum.BUY.value
 SELL = ActionEnum.SELL.value
@@ -179,14 +181,21 @@ def movement_amount(
 
 
 def is_calculated_trade_amount(action, quantity, price, fees, amount) -> bool:
-    """Recognize current totals and legacy sale totals without changing stored amounts."""
+    """Recognize calculated totals and the legacy cent-rounded or sale-net ones."""
     calculated = movement_amount(action, quantity, price, fees, None)
     if calculated is None or amount is None:
         return False
     candidates = [calculated]
     if action == SELL:
         candidates.append(quantity * price - (fees or ZERO))
-    return any(amount in (value, value.quantize(CENT, rounding=ROUND_HALF_UP)) for value in candidates)
+    return any(
+        amount in (
+            value,
+            value.quantize(MILLI, rounding=ROUND_HALF_UP),
+            value.quantize(CENT, rounding=ROUND_HALF_UP),
+        )
+        for value in candidates
+    )
 
 
 def validate_movement(movement: Movement, before: PositionMetrics) -> None:
@@ -222,12 +231,13 @@ def validate_movement(movement: Movement, before: PositionMetrics) -> None:
 
 
 def trade_amount(action: str, quantity: Decimal, price: Decimal, fees: Optional[Decimal],
-                 given_amount: Optional[Decimal]) -> Decimal:
+                 given_amount: Optional[Decimal], decimals: Decimal = CENT) -> Decimal:
+    """Total of a trade; a calculated one is rounded to ``decimals``."""
     amount = movement_amount(action, quantity, price, fees, given_amount)
     if amount is None:
         raise ValueError("INVALID_TRADE_AMOUNT")
     if given_amount is None:
-        amount = amount.quantize(CENT, rounding=ROUND_HALF_UP)
+        amount = amount.quantize(decimals, rounding=ROUND_HALF_UP)
     if amount <= 0:
         raise ValueError("INVALID_TRADE_AMOUNT")
     return amount

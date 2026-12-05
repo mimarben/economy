@@ -86,7 +86,10 @@ export class RuleCategorizerService {
       }
 
       // Apply ignore_in_analysis flag from rules
-      t.ignore_in_analysis = ignoreInAnalysis;
+      t.ignore_in_analysis = Boolean(t.ignore_in_analysis) || ignoreInAnalysis;
+      if (t.ignore_in_analysis) {
+        t.selected = false;
+      }
 
       return t;
     });

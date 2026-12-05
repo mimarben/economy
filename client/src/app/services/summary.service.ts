@@ -49,6 +49,51 @@ export interface SummaryResponse {
   income_vs_expense: IncomeVsExpense;
 }
 
+export interface WealthTotals {
+  cash: number;
+  deposits: number;
+  investments: number;
+  known_capital: number;
+  investment_items: number;
+  unreconciled_accounts: number;
+  unvalued_positions: number;
+}
+
+export interface WealthOwner {
+  owner_key: string;
+  owner_name: string;
+  account_count: number;
+  cash: number;
+  deposits: number;
+  investments: number;
+  known_capital: number;
+  investment_items: number;
+  unreconciled_accounts: number;
+  unvalued_positions: number;
+}
+
+export interface WealthAccount {
+  account_id: number;
+  account_name: string;
+  currency: string;
+  owners: string;
+  cash: number | null;
+  cash_reconciled: boolean;
+  deposits: number;
+  investments: number;
+  known_capital: number;
+  investment_items: number;
+  unvalued_positions: number;
+}
+
+export interface WealthSummaryResponse {
+  generated_at: string;
+  currency: string;
+  totals: WealthTotals;
+  owners: WealthOwner[];
+  accounts: WealthAccount[];
+}
+
 export type PeriodType = 'today' | 'week' | 'month' | 'year' | 'custom';
 
 @Injectable({
@@ -96,5 +141,11 @@ export class SummaryService {
    */
   getYearSummary(): Observable<ApiResponse<SummaryResponse>> {
     return this.http.get<ApiResponse<SummaryResponse>>(`${this.apiUrl}/year`);
+  }
+
+  getWealthSummary(): Observable<ApiResponse<WealthSummaryResponse>> {
+    return this.http.get<ApiResponse<WealthSummaryResponse>>(
+      `${this.apiUrl}/wealth`,
+    );
   }
 }

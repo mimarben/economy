@@ -14,4 +14,12 @@
   (add)="add()"
   (delete)="deleteLog($event)"
   (duplicate)="duplicate($event)"
-></app-data-table>
+>
+  <!-- Instrumento: nombre + ISIN (o ticker cuando el fondo no lo tiene) -->
+  <ng-template appDataTableCell="investment_instrument_id" let-value="value">
+    {{ instrumentCellLabel(value) }}
+    @if (instrumentCellCode(value); as code) {
+      <span class="instrument-code">· {{ code }}</span>
+    }
+  </ng-template>
+</app-data-table>

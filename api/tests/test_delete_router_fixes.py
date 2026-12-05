@@ -24,12 +24,14 @@ def _compile_jsonb_sqlite(type_, compiler, **kw):
 
 from models import Base, User, Account, AccountUser, Investment, InvestmentLog, \
     InvestmentsCategory, Household, HouseholdMember, Saving, \
-    IncomesCategory, Bank, Source, UserRoleEnum, CurrencyEnum
+    IncomesCategory, Bank, Source, UserRoleEnum, CurrencyEnum, \
+    ExpensesCategory, CategoryRule, TransactionEnum, Expense, Source, SourceTypeEnum
 from services.investments.investment_service import InvestmentService
 from services.investments.investment_log_service import InvestmentLogService
 from services.investments.investment_category_service import InvestmentsCategoryService
 from services.households.household_service import HouseholdService
 from services.incomes.income_category_service import IncomesCategoryService
+from services.expenses.expense_category_service import ExpensesCategoryService
 from services.households.household_member_service import HouseholdMemberService
 from services.core.security_service import hash_password
 from services.core.dedup_service import generate_dedup_hash
@@ -225,6 +227,73 @@ class TestDeleteRouterFix:
         obj = db_session.execute(stmt).scalars().one_or_none()
         assert obj is not None
         assert obj.deleted_at is not None
+
+    def test_expense_category_delete_reassigns_category_rules(self, db_session):
+        source = ExpensesCategory(name="Coche", description=None, active=True)
+        replacement = ExpensesCategory(name="Transporte", description=None, active=True)
+        db_session.add_all([source, replacement])
+        db_session.flush()
+
+        rule = CategoryRule(
+            name="Vehiculos",
+            pattern=r"MASKU|MAKSU",
+            type=TransactionEnum.EXPENSE,
+            priority=100,
+            is_active=True,
+            category_id=source.id,
+        )
+        db_session.add(rule)
+        db_session.commit()
+
+        service = ExpensesCategoryService(db_session)
+        assert service.delete(source.id, replacement.id) is True
+
+        db_session.refresh(rule)
+        db_session.refresh(source)
+        assert rule.category_id == replacement.id
+        assert source.deleted_at is not None
+
+    def test_expense_category_delete_requires_reassignment_and_preserves_source(self, db_session):
+        data = _seed_basic_data(db_session)
+        expense_category = ExpensesCategory(name="Coche", description=None, active=True)
+        replacement_category = ExpensesCategory(name="Transporte", description=None, active=True)
+        expense_source = Source(
+            name="Banco",
+            description=None,
+            active=True,
+            type=SourceTypeEnum.EXPENSE,
+        )
+        db_session.add_all([expense_category, replacement_category, expense_source])
+        db_session.flush()
+
+        expense = Expense(
+            name="Combustible",
+            description=None,
+            amount=50,
+            date=date(2026, 12, 4),
+            currency=CurrencyEnum.EUR,
+            source_id=expense_source.id,
+            category_id=expense_category.id,
+            account_id=data["account1"].id,
+            dedup_hash="expense-category-reassignment-test",
+        )
+        db_session.add(expense)
+        db_session.commit()
+
+        service = ExpensesCategoryService(db_session)
+        with pytest.raises(ValueError, match="replacement category"):
+            service.delete(expense_category.id)
+
+        assert expense_category.deleted_at is None
+        assert expense.category_id == expense_category.id
+
+        assert service.delete(expense_category.id, replacement_category.id) is True
+
+        db_session.refresh(expense)
+        db_session.refresh(expense_category)
+        assert expense.category_id == replacement_category.id
+        assert expense.source_id == expense_source.id
+        assert expense_category.deleted_at is not None
 
     def test_household_member_delete_via_service(self, db_session):
         """HouseholdMemberService.delete() works (household_member_router.delete calls it)."""

@@ -1,0 +1,13 @@
+/*
+ * Segunda parte de la celda «Instrumento de la inversión»: el ISIN (o el ticker
+ * cuando el instrumento no lo tiene) se muestra atenuado para no competir con el
+ * nombre de la posición.
+ */
+.instrument-code {
+  margin-left: 2px;
+  color: var(--text-secondary, #687087);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}

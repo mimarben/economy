@@ -2,6 +2,19 @@
 
 <mat-dialog-content>
   <p class="confirm-message">{{ data.message | translate }}</p>
+  @if (data.replacementRequired) {
+    <mat-form-field appearance="outline" class="w-full mt-3">
+      <mat-label>{{ 'category_delete.replacement_label' | translate }}</mat-label>
+      <mat-select [(ngModel)]="selectedReplacementId">
+        @for (option of data.replacementOptions ?? []; track option.id) {
+          <mat-option [value]="option.id">{{ option.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    @if ((data.replacementOptions?.length ?? 0) === 0) {
+      <p class="confirm-message">{{ 'category_delete.no_replacement_options' | translate }}</p>
+    }
+  }
 </mat-dialog-content>
 
 <mat-dialog-actions align="end">
@@ -12,7 +25,8 @@
     mat-flat-button
     type="button"
     [color]="data.destructive ? 'warn' : 'primary'"
-    [mat-dialog-close]="true"
+    [disabled]="data.replacementRequired && selectedReplacementId == null"
+    [mat-dialog-close]="data.replacementRequired ? selectedReplacementId : true"
   >
     {{ confirmLabel | translate }}
   </button>

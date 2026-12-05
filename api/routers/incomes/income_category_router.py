@@ -69,13 +69,15 @@ def update(id: int, payload: IncomeCategoryUpdate, db: Session = Depends(get_db)
 
 
 @router.delete("/income_categories/{id:int}")
-def delete(id: int, db: Session = Depends(get_db)):
+def delete(id: int, reassign_to: int | None = Query(default=None), db: Session = Depends(get_db)):
     try:
         service = _get_service(db)
-        success = service.delete(id)
+        success = service.delete(id, reassign_to)
         if not success:
             return Response.error(_("INCOME_CATEGORY_NOT_FOUND"), _("NONE"), 404, name)
         return Response.ok_message(_("INCOME_CATEGORY_DELETED"), 204, name)
+    except ValueError as e:
+        return Response.error(_("INVALID_DATA"), str(e), 400, name)
     except Exception as e:
         return Response.error(_("DATABASE_ERROR"), str(e), 500, name)
 

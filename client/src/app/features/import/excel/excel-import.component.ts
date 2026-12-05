@@ -318,12 +318,13 @@ export class ExcelImportComponent implements OnInit {
     if (!input.files?.length) return;
 
     const file = input.files[0];
+    const isCsv = file.name.toLowerCase().endsWith('.csv');
 
     const reader = new FileReader();
 
     reader.onload = async (e: any) => {
       const workbook = XLSX.read(e.target.result, {
-        type: 'binary',
+        type: isCsv ? 'string' : 'binary',
       });
 
       const sheetName = workbook.SheetNames[0];
@@ -379,16 +380,26 @@ export class ExcelImportComponent implements OnInit {
       }
 
       // Reconciliation: flag rows that break the statement's balance chain.
-      const mismatches = this.validateBalanceChain(categorized);
-      if (mismatches > 0) {
-        this.toastService.warning('excel_import.balance_mismatches', { count: mismatches });
+      if (this.excelParser.shouldReconcileBalance(this.selectedProfile!)) {
+        const mismatches = this.excelParser.validateBalanceChain(categorized);
+        if (mismatches > 0) {
+          this.toastService.warning('excel_import.balance_mismatches', { count: mismatches });
+        }
+      } else {
+        categorized.forEach(transaction => {
+          transaction.balanceMismatch = false;
+        });
       }
 
       this.transactions = categorized;
       this.isClassifying = false;
     };
 
-    reader.readAsBinaryString(file);
+    if (isCsv) {
+      reader.readAsText(file);
+    } else {
+      reader.readAsBinaryString(file);
+    }
   }
 
   excelHeaders: string[] = [];
@@ -417,7 +428,7 @@ export class ExcelImportComponent implements OnInit {
           t.suggestedSourceId = r.source_id;
           t.source_id = r.source_id;
         }
-        t.ignore_in_analysis = !!r.ignore_in_analysis;
+        t.ignore_in_analysis = Boolean(t.ignore_in_analysis) || !!r.ignore_in_analysis;
         if (t.ignore_in_analysis) {
           t.selected = false;
         }
@@ -434,33 +445,6 @@ export class ExcelImportComponent implements OnInit {
     }
   }
 
-  /**
-   * Reconciliation check on the statement's running balance:
-   * balance[i] must equal balance[i-1] + amount[i]. Rows breaking the
-   * chain are flagged (balanceMismatch) for review instead of failing silently.
-   */
-  private validateBalanceChain(transactions: ImportTransaction[]): number {
-    let mismatches = 0;
-    let previous: number | null = null;
-    for (const t of transactions) {
-      const balance =
-        t.balance === null || t.balance === undefined || isNaN(Number(t.balance))
-          ? null
-          : Number(t.balance);
-      if (balance === null) {
-        continue; // statement without a usable balance column
-      }
-      if (previous !== null) {
-        const expected = previous + Number(t.amount);
-        if (Math.abs(expected - balance) > 0.005) {
-          t.balanceMismatch = true;
-          mismatches++;
-        }
-      }
-      previous = balance;
-    }
-    return mismatches;
-  }
 
   // ── Import ──
 
@@ -493,7 +477,7 @@ export class ExcelImportComponent implements OnInit {
       account_id: t.account_id ?? this.selectedAccount?.id,
       card_id: t.card_id ?? this.selectedCard?.id ?? null,
       ignore_in_analysis: t.ignore_in_analysis ?? false,
-      currency: CurrencyEnum.EUR,
+      currency: t.currency ?? CurrencyEnum.EUR,
       user_id: t.user_id ?? this.selectedUserId,
     }));
 
@@ -506,7 +490,7 @@ export class ExcelImportComponent implements OnInit {
       source_id: t.source_id ?? t.suggestedSourceId,
       account_id: t.account_id ?? this.selectedAccount?.id,
       ignore_in_analysis: t.ignore_in_analysis ?? false,
-      currency: CurrencyEnum.EUR,
+      currency: t.currency ?? CurrencyEnum.EUR,
       user_id: t.user_id ?? this.selectedUserId,
     }));
 

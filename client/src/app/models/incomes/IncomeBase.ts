@@ -5,15 +5,21 @@
  * and run json-schema-to-typescript to regenerate this file.
  */
 import { CurrencyEnum } from "@app/core/const/Currency.enum";
+export type Name = string | null;
 export type Description = string | null;
 export type Amount = number;
 export type Date = string;
 export type SourceId = number;
 export type CategoryId = number;
 export type AccountId = number;
+export type IgnoreInAnalysis = boolean | null;
+export type CardId = number | null;
+export type IsPersonal = boolean;
+export type UserId = number | null;
 
 export interface IncomeBase {
   id?: number;
+  name?: Name;
   description: Description;
   amount: Amount;
   date: Date;
@@ -21,4 +27,8 @@ export interface IncomeBase {
   source_id: SourceId;
   category_id: CategoryId;
   account_id: AccountId;
+  ignore_in_analysis?: IgnoreInAnalysis;
+  card_id?: CardId;
+  is_personal?: IsPersonal;
+  user_id?: UserId;
 }

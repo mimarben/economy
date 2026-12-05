@@ -80,9 +80,66 @@ describe('InvestmentsComponent', () => {
     fixture.detectChanges();
 
     const cells = fixture.nativeElement.querySelectorAll('.instruments-table tbody tr td');
-    expect(cells[4].textContent.trim()).toBe('12.50');
-    expect(cells[5].textContent.trim()).toContain('25.00');
-    expect(cells[6].textContent.trim()).toBe('100.00%');
+    expect(cells[0].textContent.trim()).toBe('—');
+    expect(cells[2].textContent.trim()).toBe('12.50');
+    expect(cells[3].textContent.trim()).toContain('25.00');
+    expect(cells[4].textContent.trim()).toBe('100.00%');
+  });
+
+  it('falls back to the stored identifiers when the leg has no catalogue instrument', () => {
+    const component = fixture.componentInstance;
+    component.rootInvestments.set([{
+      id: 23,
+      currency: CurrencyEnum.EUR,
+    } as Investment]);
+    component.expanded.set(23);
+    component.instrumentsByInvestment.set({
+      23: [{
+        id: 4,
+        investment_id: 23,
+        isin: 'ES0123456789',
+        ticker: 'SAN',
+        market: 'XMAD',
+        units: 10,
+      }],
+    });
+
+    fixture.detectChanges();
+
+    const cell = fixture.nativeElement.querySelector('.instruments-table tbody tr td');
+    expect(cell.querySelector('.instrument-name').textContent.trim()).toBe('SAN');
+    expect(cell.querySelector('.instrument-ids').textContent.trim()).toBe('ES0123456789 · SAN · XMAD');
+  });
+
+  it('shows the instrument name with its identifiers in one column', () => {
+    const component = fixture.componentInstance;
+    component.instrumentMap = {
+      3: {
+        id: 3,
+        name: 'Vanguard FTSE All-World UCITS ETF Accumulated',
+        asset_class: 'ETF',
+        currency: CurrencyEnum.EUR,
+        isin: 'IE00B3RBWM25',
+        ticker: 'VWCE',
+        exchange: 'XETR',
+      },
+    };
+    component.rootInvestments.set([{
+      id: 23,
+      currency: CurrencyEnum.EUR,
+    } as Investment]);
+    component.expanded.set(23);
+    component.instrumentsByInvestment.set({
+      23: [{ id: 9, investment_id: 23, instrument_id: 3, units: 1 }],
+    });
+
+    fixture.detectChanges();
+
+    const cell = fixture.nativeElement.querySelector('.instruments-table tbody tr td');
+    expect(cell.querySelector('.instrument-name').textContent.trim())
+      .toBe('Vanguard FTSE All-World UCITS ETF Accumulated');
+    expect(cell.querySelector('.instrument-ids').textContent.trim())
+      .toBe('IE00B3RBWM25 · VWCE · XETR');
   });
 
   it('only offers catalog instruments not already attached to this investment', () => {

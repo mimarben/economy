@@ -6,10 +6,13 @@ from types import SimpleNamespace
 import pytest
 
 from services.investments.position_calculator import (
+    MILLI,
     Movement,
     PositionMetrics,
     calculate,
+    is_calculated_trade_amount,
     movement_amount,
+    trade_amount,
     validate_movement,
 )
 
@@ -280,6 +283,19 @@ class TestMovementAmount:
 
     def test_given_amount_is_returned_untouched(self):
         assert movement_amount("buy", Decimal("2"), Decimal("10"), None, Decimal("25")) == Decimal("25")
+
+    def test_a_calculated_total_keeps_three_decimals(self):
+        assert trade_amount("buy", Decimal("3"), Decimal("0.335"), None, None, MILLI) == Decimal("1.005")
+        total = trade_amount("buy", Decimal("36.55114187"), Decimal("36.124"), None, None, MILLI)
+        assert total == Decimal("1320.373")
+
+    def test_a_three_decimal_total_is_recognized_as_calculated(self):
+        # 3 x 0.335 = 1.005: the new total, the cent rounding and a manual one.
+        for stored, expected in (("1.005", True), ("1.01", True), ("1.02", False)):
+            calculated = is_calculated_trade_amount(
+                "buy", Decimal("3"), Decimal("0.335"), None, Decimal(stored),
+            )
+            assert calculated is expected, stored
 
     def test_dividend_and_fee_use_the_amount(self):
         assert movement_amount("dividend", None, None, None, Decimal("50")) == Decimal("50")

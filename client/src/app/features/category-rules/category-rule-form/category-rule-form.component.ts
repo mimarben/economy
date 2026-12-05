@@ -19,6 +19,7 @@ import { regexValidator } from '../../../utils/validators/regex.validator';
 interface DialogData {
   mode: 'create' | 'edit';
   rule?: CategoryRule;
+  categoryOptions: Record<'expense' | 'income' | 'investment', Array<{ value: number; label: string }>>;
 }
 
 @Component({
@@ -56,6 +57,15 @@ export class CategoryRuleFormComponent implements OnInit {
   ) {
     this.mode = data.mode;
     this.form = this.createForm();
+    this.form.get('type')?.valueChanges.subscribe(type => {
+      if (!type) return;
+      const categoryControl = this.form.get('category_id');
+      const options = this.data.categoryOptions[type as keyof DialogData['categoryOptions']] ?? [];
+      const current = categoryControl?.value;
+      if (!options.some(option => option.value === current)) {
+        categoryControl?.setValue(options[0]?.value ?? null);
+      }
+    });
   }
 
   ngOnInit(): void {
@@ -72,9 +82,10 @@ export class CategoryRuleFormComponent implements OnInit {
       name: ['', [Validators.required, Validators.minLength(3)]],
       pattern: ['', [Validators.required, regexValidator()]],
       type: ['expense', [Validators.required]],
-      category_id: [0, [Validators.required, Validators.min(1)]],
+      category_id: [null, [Validators.required, Validators.min(1)]],
       priority: [100, [Validators.required, Validators.min(0)]],
       is_active: [true],
+      ignore_in_analysis: [false],
     });
   }
 
@@ -105,6 +116,11 @@ export class CategoryRuleFormComponent implements OnInit {
     }
 
     return 'api.VALIDATION_INVALID';
+  }
+
+  getCategoryOptions(): Array<{ value: number; label: string }> {
+    const type = this.form.get('type')?.value as 'expense' | 'income' | 'investment';
+    return this.data.categoryOptions[type] ?? [];
   }
 
   /**

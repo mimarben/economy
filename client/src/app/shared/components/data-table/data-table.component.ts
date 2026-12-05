@@ -319,6 +319,11 @@ export class DataTableComponent<T> implements AfterViewInit {
     return column.currency ?? 'EUR';
   }
 
+  /** `digitsInfo` del pipe `currency`: 2 decimales como mínimo y los de la columna de máximo. */
+  digitsInfo(column: DataTableColumn<T>): string {
+    return `1.2-${Math.max(2, column.decimals ?? 2)}`;
+  }
+
   alignClass(column: DataTableColumn<T>): string {
     const align =
       column.align ?? (column.type === 'amount' || column.type === 'percentage' ? 'right' : 'left');

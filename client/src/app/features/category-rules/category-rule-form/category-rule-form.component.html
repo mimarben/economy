@@ -29,12 +29,14 @@
     <!-- Pattern Field -->
     <mat-form-field appearance="outline" class="w-100">
       <mat-label>{{ 'rule_form.regex' | translate }}</mat-label>
-      <input
+      <textarea
         matInput
         formControlName="pattern"
+        rows="7"
+        class="regex-textarea"
         [placeholder]="'rule_form.regex_example' | translate"
         (change)="onPatternChange()"
-      />
+      ></textarea>
       <mat-hint *ngIf="patternHint">{{ patternHint | translate: { pattern: form.get('pattern')?.value } }}</mat-hint>
       <mat-error *ngIf="getErrorMessage('pattern')">
         {{ getErrorMessage('pattern') | translate }}
@@ -70,7 +72,11 @@
     <!-- Category ID Field -->
     <mat-form-field appearance="outline" class="w-100">
       <mat-label>{{ 'rule_form.category_id' | translate }}</mat-label>
-      <input matInput type="number" formControlName="category_id" [placeholder]="'rule_form.category_placeholder' | translate" />
+      <mat-select formControlName="category_id">
+        @for (option of getCategoryOptions(); track option.value) {
+          <mat-option [value]="option.value">{{ option.label }}</mat-option>
+        }
+      </mat-select>
       <mat-error *ngIf="getErrorMessage('category_id')">
         {{ getErrorMessage('category_id') | translate }}
       </mat-error>
@@ -94,6 +100,11 @@
       <mat-icon [matTooltip]="'rule_form.active_hint' | translate">
         info
       </mat-icon>
+    </div>
+    <div class="active-toggle">
+      <mat-checkbox formControlName="ignore_in_analysis">
+        <span>{{ 'rule_form.ignore' | translate }}</span>
+      </mat-checkbox>
     </div>
   </form>
 </mat-dialog-content>

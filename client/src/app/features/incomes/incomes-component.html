@@ -3,7 +3,11 @@
   [columns]="columns()"
   [loading]="isLoading()"
   [errorMessage]="errorMessage()"
+  [defaultSort]="defaultSort"
+  [pageSize]="pageSize"
   [showAdd]="true"
-  (edit)="edit($event)"
+  exportFilename="ingresos"
   (add)="add()"
+  (edit)="edit($event)"
+  (delete)="remove($event)"
 ></app-data-table>

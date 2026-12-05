@@ -33,7 +33,20 @@ class IncomeService(BaseService[Income, IncomeRead, IncomeCreate, IncomeUpdate])
         This avoids runtime errors with extra schema fields.
         """
         payload = data.model_dump()
-        allowed = {"description", "amount", "date", "currency", "source_id", "category_id", "account_id"}
+        allowed = {
+            "name",
+            "description",
+            "amount",
+            "date",
+            "currency",
+            "source_id",
+            "category_id",
+            "account_id",
+            "ignore_in_analysis",
+            "card_id",
+            "is_personal",
+            "user_id",
+        }
         return {k: v for k, v in payload.items() if k in allowed}
 
     def create(self, data: IncomeCreate) -> IncomeRead:

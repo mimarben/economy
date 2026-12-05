@@ -78,8 +78,7 @@ const SECTIONS: MenuSection[] = [
     title: 'savings.title',
     icon: 'savings',
     links: [
-      { label: 'savings.title',     route: '/savings' },
-      { label: 'sources.title',     route: '/sources' }
+      { label: 'savings.title', route: '/savings' }
     ]
   },
   {
@@ -104,6 +103,7 @@ const SECTIONS: MenuSection[] = [
     icon: 'bar_chart',
     links: [
       { label: 'charts.title', route: '/charts' },
+      { label: 'wealth.title', route: '/wealth_summary' },
       { label: 'income_analysis.title', route: '/income_analysis' },
       { label: 'expense_income_summary.title', route: '/income_expense_summary' },
       { label: 'summary.title', route: '/financial_summary' }

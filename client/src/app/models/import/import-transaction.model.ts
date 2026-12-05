@@ -2,6 +2,7 @@ export interface ImportTransaction {
   date: string;
   description: string;
   amount: number;
+  currency?: string;
   balance?: number;
   selected: boolean;
   suggestedCategoryId?: number | null;

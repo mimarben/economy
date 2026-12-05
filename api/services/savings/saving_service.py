@@ -40,6 +40,7 @@ class SavingService(BaseService[Saving, SavingRead, SavingCreate, SavingUpdate])
                         data.amount,
                         data.annual_interest_rate,
                         data.tax_rate,
+                        term_months=data.term_months,
                     )
                 )
                 saving = self.repository.create(Saving(**values))
@@ -108,6 +109,7 @@ class SavingService(BaseService[Saving, SavingRead, SavingCreate, SavingUpdate])
                     Decimal(str(saving.amount)),
                     Decimal(str(saving.annual_interest_rate)),
                     Decimal(str(saving.tax_rate)),
+                    term_months=saving.term_months,
                 )
                 for key, value in values.items():
                     setattr(saving, key, value)
@@ -164,6 +166,7 @@ class SavingService(BaseService[Saving, SavingRead, SavingCreate, SavingUpdate])
                     Decimal(str(saving.amount)),
                     Decimal(str(saving.annual_interest_rate)),
                     Decimal(str(saving.tax_rate)),
+                    term_months=saving.term_months,
                 )
                 for key, value in values.items():
                     setattr(saving, key, value)
@@ -206,8 +209,9 @@ class SavingService(BaseService[Saving, SavingRead, SavingCreate, SavingUpdate])
         principal: Decimal,
         annual_interest_rate: Decimal,
         tax_rate: Decimal,
+        term_months: int | None = None,
     ) -> dict[str, Decimal]:
-        if maturity_date is None:
+        if maturity_date is None and term_months is None:
             raise ValueError("MATURITY_DATE_REQUIRED")
         return calculate_deposit(
             principal=Decimal(str(principal)),
@@ -215,4 +219,5 @@ class SavingService(BaseService[Saving, SavingRead, SavingCreate, SavingUpdate])
             maturity_date=maturity_date,
             annual_interest_rate=Decimal(str(annual_interest_rate)),
             tax_rate=Decimal(str(tax_rate)),
+            term_months=term_months,
         )

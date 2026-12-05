@@ -50,6 +50,59 @@ export interface ExcelParseResult {
 export class ExcelParserService {
   constructor(private utilsService: UtilsService) {}
 
+  /**
+   * External statements such as PayPal or Revolut have their own balances.
+   * They must not be reconciled against the ING/account balance that receives
+   * or sends the transfer.
+   */
+  shouldReconcileBalance(profile: ImportProfile): boolean {
+    const value = profile.columns['reconcile_balance']?.[0];
+    return String(value ?? 'true').trim().toLowerCase() !== 'false';
+  }
+
+  /**
+   * Reconcile running balances in chronological order.
+   * Bank exports commonly place the newest movement first, so file order
+   * must not be used for this check.
+   */
+  validateBalanceChain(transactions: ImportTransaction[]): number {
+    let mismatches = 0;
+    transactions.forEach(transaction => {
+      transaction.balanceMismatch = false;
+    });
+
+    const chronological = transactions
+      .map((transaction, fileIndex) => ({ transaction, fileIndex }))
+      .filter(({ transaction }) => {
+        const balance = transaction.balance;
+        return balance !== null &&
+          balance !== undefined &&
+          !isNaN(Number(balance));
+      })
+      .sort((a, b) => {
+        const dateA = new Date(`${a.transaction.date}T00:00:00Z`).getTime();
+        const dateB = new Date(`${b.transaction.date}T00:00:00Z`).getTime();
+        if (!isNaN(dateA) && !isNaN(dateB) && dateA !== dateB) {
+          return dateA - dateB;
+        }
+        return a.fileIndex - b.fileIndex;
+      });
+
+    let previous: number | null = null;
+    for (const { transaction } of chronological) {
+      const balance = Number(transaction.balance);
+      if (previous !== null) {
+        const expected = previous + Number(transaction.amount);
+        if (Math.abs(expected - balance) > 0.005) {
+          transaction.balanceMismatch = true;
+          mismatches++;
+        }
+      }
+      previous = balance;
+    }
+    return mismatches;
+  }
+
   /** Infer transaction type from the amount sign (negative = expense). */
   inferTransactionType(amount: number): TransactionType {
     return amount < 0 ? 'expense' : 'income';
@@ -60,7 +113,10 @@ export class ExcelParserService {
     return headers.findIndex((h) => {
       if (!h) return false;
       const header = this.utilsService.normalize(String(h));
-      return keywords.some((k) => header.includes(k));
+      return keywords.some((keyword) => {
+        const normalizedKeyword = this.utilsService.normalize(String(keyword));
+        return !!normalizedKeyword && header.includes(normalizedKeyword);
+      });
     });
   }
 
@@ -116,6 +172,22 @@ export class ExcelParserService {
     const descriptionIndex = this.findColumnIndex(headers, profile.columns['description'] ?? []);
     const amountIndex = this.findColumnIndex(headers, profile.columns['amount'] ?? []);
     const balanceIndex = this.findColumnIndex(headers, profile.columns['balance'] ?? []);
+    const fallbackDescriptionIndex = this.findColumnIndex(
+      headers,
+      profile.columns['description_fallback'] ?? [],
+    );
+    const currencyIndex = this.findColumnIndex(
+      headers,
+      profile.columns['currency'] ?? [],
+    );
+    const statusIndex = this.findColumnIndex(
+      headers,
+      profile.columns['status'] ?? [],
+    );
+    const transactionTypeIndex = this.findColumnIndex(
+      headers,
+      profile.columns['transaction_type'] ?? [],
+    );
 
     if (dateIndex === -1 || descriptionIndex === -1 || amountIndex === -1) {
       return null;
@@ -143,10 +215,41 @@ export class ExcelParserService {
         rawBalance === null || rawBalance === undefined || String(rawBalance).trim() === ''
           ? undefined
           : this.utilsService.parseAmount(rawBalance);
+      const amount = this.utilsService.parseAmount(row[amountIndex]);
+      const primaryDescription = String(row[descriptionIndex] ?? '').trim();
+      const fallbackDescription =
+        fallbackDescriptionIndex >= 0
+          ? String(row[fallbackDescriptionIndex] ?? '').trim()
+          : '';
+      const description = primaryDescription || fallbackDescription;
+      const normalizedDescription = this.utilsService.normalize(description);
+      const normalizedType = this.utilsService.normalize(
+        transactionTypeIndex >= 0 ? String(row[transactionTypeIndex] ?? '') : '',
+      );
+      const normalizedStatus = this.utilsService.normalize(
+        statusIndex >= 0 ? String(row[statusIndex] ?? '') : '',
+      );
+      const discardNegativeDescriptions = (
+        profile.columns['discard_negative_descriptions'] ?? []
+      ).map(value => this.utilsService.normalize(value));
+      const discardTypes = (
+        profile.columns['discard_types'] ?? []
+      ).map(value => this.utilsService.normalize(value));
+      const allowedStatuses = (
+        profile.columns['allowed_statuses'] ?? []
+      ).map(value => this.utilsService.normalize(value));
+      const discarded =
+        (amount < 0 && discardNegativeDescriptions.some(value =>
+          normalizedDescription.includes(value)
+        ))
+        || discardTypes.some(value => normalizedType.includes(value))
+        || (allowedStatuses.length > 0 && !allowedStatuses.includes(normalizedStatus));
+      const rawCurrency =
+        currencyIndex >= 0 ? String(row[currencyIndex] ?? '').trim().toUpperCase() : '';
       return {
         date: this.utilsService.toIsoDate(row[dateIndex]),
-        description: row[descriptionIndex],
-        amount: this.utilsService.parseAmount(row[amountIndex]),
+        description,
+        amount,
         balance,
         suggestedCategoryId: null,
         suggestedCategoryName: null,
@@ -155,9 +258,9 @@ export class ExcelParserService {
         suggestedSourceId: null,
         suggestedAccountId: ctx.selectedAccount?.id ?? null,
         card_id: ctx.selectedCard?.id ?? null,
-        currency: CurrencyEnum.EUR,
-        ignore_in_analysis: false,
-        selected: true,
+        currency: rawCurrency || CurrencyEnum.EUR,
+        ignore_in_analysis: discarded,
+        selected: !discarded,
         user_id: ctx.selectedUserId ?? null,
       };
     });

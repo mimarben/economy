@@ -46,3 +46,20 @@ class SavingRepository(BaseRepository[Saving]):
             .order_by(Saving.date, Saving.id)
         )
         return list(self.db.execute(stmt).scalars().all())
+
+    def active_term_deposits(
+        self,
+        account_ids: set[int],
+    ) -> list[Saving]:
+        if not account_ids:
+            return []
+        stmt = (
+            self._base_query()
+            .where(
+                Saving.account_id.in_(account_ids),
+                Saving.is_term_deposit.is_(True),
+                Saving.status == "active",
+            )
+            .order_by(Saving.account_id, Saving.id)
+        )
+        return list(self.db.execute(stmt).scalars().all())

@@ -236,6 +236,113 @@
   background: var(--bg-surface-hover);
 }
 
+.parent-row {
+  cursor: default;
+}
+
+.parent-row.has-children {
+  cursor: pointer;
+}
+
+.parent-row.has-children:hover {
+  background: var(--color-accent-soft);
+}
+
+.parent-row.expanded {
+  background: var(--color-accent-soft);
+  border-bottom: 2px solid var(--color-accent-strong);
+}
+
+.expand-column {
+  width: 40px;
+  min-width: 40px;
+  padding-right: 0 !important;
+  text-align: center;
+}
+
+.expand-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  font-size: 20px;
+  color: var(--text-secondary);
+  transition: transform 0.2s ease;
+}
+
+.child-count {
+  margin-left: 6px;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.child-row td {
+  padding-left: 54px !important;
+  background: var(--bg-surface-muted);
+  font-size: 0.8125rem;
+}
+
+.child-row:hover td {
+  background: var(--bg-surface-hover);
+}
+
+.child-bullet {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--color-accent-strong);
+  vertical-align: middle;
+}
+
+.composition-bullet {
+  background: var(--color-success, #14b8a6);
+}
+
+.child-label {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+  font-size: 0.625rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+.child-isin {
+  margin-left: 6px;
+  color: var(--text-secondary);
+  font-size: 0.6875rem;
+  font-family: var(--font-mono, monospace);
+}
+
+.child-asset-class {
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.child-weight {
+  margin-left: 4px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--bg-surface);
+  border: 1px solid var(--app-border-light);
+  color: var(--text-secondary);
+  font-size: 0.6875rem;
+  font-weight: 500;
+}
+
 .category-table .amount-column {
   text-align: right;
   font-variant-numeric: tabular-nums;

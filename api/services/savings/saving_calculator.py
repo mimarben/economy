@@ -20,15 +20,20 @@ def calculate_deposit(
     maturity_date: date,
     annual_interest_rate: Decimal,
     tax_rate: Decimal,
+    term_months: int | None = None,
 ) -> dict[str, Decimal]:
-    days = (maturity_date - opening_date).days
-    if days <= 0:
-        raise ValueError("MATURITY_DATE_MUST_BE_AFTER_OPENING_DATE")
+    if term_months is not None and term_months > 0:
+        # Commercial months: each month = 365/12 days → term_months months = term_months * 365 / 12 days
+        days = Decimal(term_months) * Decimal("365") / Decimal("12")
+    else:
+        days = Decimal((maturity_date - opening_date).days)
+        if days <= 0:
+            raise ValueError("MATURITY_DATE_MUST_BE_AFTER_OPENING_DATE")
 
     gross_interest = (
         principal
         * annual_interest_rate
-        * Decimal(days)
+        * days
         / Decimal("36500")
     ).quantize(CENT, rounding=ROUND_HALF_UP)
     tax_amount = (

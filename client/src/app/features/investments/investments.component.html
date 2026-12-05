@@ -59,11 +59,17 @@
           <p class="muted">{{ 'investments_instrument.no_available_instruments' | translate }}</p>
         }
         <table class="instruments-table">
+          <colgroup>
+            <col class="col-instrument" />
+            <col class="col-units" />
+            <col class="col-price" />
+            <col class="col-total" />
+            <col class="col-pct" />
+            <col class="col-actions" />
+          </colgroup>
           <thead>
             <tr>
-              <th>{{ 'fields.isin' | translate }}</th>
-              <th>{{ 'fields.ticker' | translate }}</th>
-              <th>{{ 'fields.exchange' | translate }}</th>
+              <th>{{ 'fields.instrument_id' | translate }}</th>
               <th class="num">{{ 'investments_instrument.units' | translate }}</th>
               <th class="num">{{ 'investments_instrument.price' | translate }}</th>
               <th class="num">{{ 'investments_instrument.total' | translate }}</th>
@@ -73,12 +79,17 @@
           </thead>
           <tbody>
             @for (inst of instruments; track inst.id) {
+              @let name = getInstrumentName(inst);
+              @let identifiers = getInstrumentIdentifiers(inst);
               <tr>
-                <td>{{ (getCatalogInstrument(inst)?.isin ?? (inst.instrument_id == null ? inst.isin : null)) || '—' }}</td>
-                <td>{{ (getCatalogInstrument(inst)?.ticker ?? (inst.instrument_id == null ? inst.ticker : null)) || '—' }}</td>
-                <td>{{ (getCatalogInstrument(inst)?.exchange ?? (inst.instrument_id == null ? inst.market : null)) || '—' }}</td>
-                <td class="num">{{ inst.units | number:'1.4-8' }}</td>
-                <td class="num">{{ ((inst.market_price ?? inst.price_per_unit) | number:'1.2-6') ?? '—' }}</td>
+                <td class="instrument-cell">
+                  <span class="instrument-name" [matTooltip]="name">{{ name }}</span>
+                  @if (identifiers) {
+                    <span class="instrument-ids">{{ identifiers }}</span>
+                  }
+                </td>
+                <td class="num">{{ inst.units | number:'1.2-6' }}</td>
+                <td class="num">{{ ((inst.market_price ?? inst.price_per_unit) | number:'1.2-4') ?? '—' }}</td>
                 <td class="num">{{ formatCurrency(inst.market_total ?? inst.total, inv.currency) }}</td>
                 <td class="num">
                   {{ (inst.market_percentage ?? inst.percentage) == null

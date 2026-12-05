@@ -212,6 +212,25 @@ export class InvestmentsComponent implements OnInit {
     return instrumentId == null ? undefined : this.instrumentMap[instrumentId];
   }
 
+  /** Catalogue name of a leg; rows without a catalogue link fall back to their own identifiers. */
+  getInstrumentName(investmentInstrument: InvestmentInstrument): string {
+    const catalog = this.getCatalogInstrument(investmentInstrument);
+    if (catalog) return catalog.name;
+    if (investmentInstrument.instrument_id != null) return '—';
+    return investmentInstrument.ticker || investmentInstrument.isin || '—';
+  }
+
+  /** "ISIN · ticker · market" shown under the name; empty when nothing is known. */
+  getInstrumentIdentifiers(investmentInstrument: InvestmentInstrument): string {
+    const catalog = this.getCatalogInstrument(investmentInstrument);
+    const legacy = investmentInstrument.instrument_id == null;
+    return [
+      catalog?.isin ?? (legacy ? investmentInstrument.isin : null),
+      catalog?.ticker ?? (legacy ? investmentInstrument.ticker : null),
+      catalog?.exchange ?? (legacy ? investmentInstrument.market : null),
+    ].filter((part): part is string => !!part).join(' · ');
+  }
+
   addInstrument(investment: Investment): void {
     this.openInstrumentDialog(investment);
   }

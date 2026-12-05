@@ -461,6 +461,30 @@ msgstr "Indica el valor o las unidades que muestra el banco."
 msgid "INSUFFICIENT_UNITS"
 msgstr "La posición no tiene unidades suficientes."
 
+msgid "INSUFFICIENT_ACCOUNT_BALANCE"
+msgstr "La cuenta no tiene saldo suficiente para el depósito."
+
+msgid "ACCOUNT_BALANCE_REQUIRED"
+msgstr "La cuenta debe tener un saldo registrado."
+
+msgid "ACCOUNT_CURRENCY_DOES_NOT_MATCH_SAVING"
+msgstr "La moneda de la cuenta no coincide con la del ahorro."
+
+msgid "MATURITY_DATE_MUST_BE_AFTER_OPENING_DATE"
+msgstr "La fecha de vencimiento debe ser posterior a la fecha de apertura."
+
+msgid "MATURITY_DATE_REQUIRED"
+msgstr "La fecha de vencimiento es obligatoria."
+
+msgid "TERM_DEPOSIT_FINANCIAL_FIELDS_CANNOT_CHANGE"
+msgstr "No se puede modificar el importe, la cuenta, la moneda ni el tipo de un depósito a plazo activo."
+
+msgid "TERM_DEPOSIT_STATUS_CANNOT_CHANGE"
+msgstr "No se puede convertir un ahorro normal en un depósito a plazo."
+
+msgid "MATURED_DEPOSIT_CANNOT_CHANGE"
+msgstr "No se puede modificar un depósito ya vencido."
+
 msgid "TRANSFER_INSTRUMENTS_INVALID"
 msgstr "Selecciona dos instrumentos distintos de la misma cartera, cuenta y divisa."
 

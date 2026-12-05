@@ -75,12 +75,18 @@ export class GenericFormComponent implements OnChanges, AfterViewInit, OnDestroy
 
   private emitFormValidity(): void {
     // Emit initial state after parent ngAfterViewInit has subscribed
-    Promise.resolve().then(() => {
+    this.notifyValidity();
+
+    this.form.statusChanges.pipe(takeUntil(this.destroy$)).subscribe(() => {
       this.formValidity.emit(this.form.valid);
       this.formDirty.emit(this.form.dirty);
     });
+  }
 
-    this.form.statusChanges.pipe(takeUntil(this.destroy$)).subscribe(() => {
+  /** Revisa la validez en un microtask: se llama durante ngOnChanges, cuando el
+   * padre ya ha comprobado sus propios bindings. */
+  private notifyValidity(): void {
+    Promise.resolve().then(() => {
       this.formValidity.emit(this.form.valid);
       this.formDirty.emit(this.form.dirty);
     });
@@ -113,13 +119,18 @@ export class GenericFormComponent implements OnChanges, AfterViewInit, OnDestroy
     this.form = this.fb.group(controls);
 
     this.fields.forEach((field) => {
-      if (field.onChange && this.form.get(field.key)) {
-        this.form.get(field.key)!.valueChanges.subscribe((value) => {
-          field.onChange?.(value, this.form);
-          this.refreshConditionalValidators();
-        });
-      }
+      const control = this.form.get(field.key);
+      if (!control || !field.onChange) return;
+      control.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((value) => {
+        field.onChange?.(value, this.form);
+      });
     });
+
+    // Un cambio en cualquier campo puede activar o desactivar validadores
+    // condicionales; se refresca después de los onChange de cada campo.
+    this.form.valueChanges
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(() => this.refreshConditionalValidators());
 
     this.refreshConditionalValidators();
     this.emitFormValidity();
@@ -181,6 +192,8 @@ export class GenericFormComponent implements OnChanges, AfterViewInit, OnDestroy
         return value;
       }
       return value != null && value !== '' ? [value] : [];
+    } else if (field.type === 'select') {
+      return value != null && value !== '' ? value : null;
     }
     return value ?? '';
   }
@@ -228,10 +241,16 @@ export class GenericFormComponent implements OnChanges, AfterViewInit, OnDestroy
     return field.visibleWhen?.(this.form) ?? true;
   }
 
+  /**
+   * Aplica los validadores condicionales. `emitEvent: false` es lo que evita el
+   * bucle: `updateValueAndValidity` vuelve a emitir `valueChanges` (el propio y
+   * el del grupo) y la suscripción del grupo llama otra vez aquí.
+   */
   private refreshConditionalValidators(): void {
     this.fields
       .filter(field => field.requiredWhen)
-      .forEach(field => this.form.get(field.key)?.updateValueAndValidity());
+      .forEach(field => this.form.get(field.key)?.updateValueAndValidity({ emitEvent: false }));
+    this.notifyValidity();
   }
 
   /**
@@ -252,6 +271,9 @@ export class GenericFormComponent implements OnChanges, AfterViewInit, OnDestroy
     this.fields.forEach(field => {
       if (field.type === 'date' && result[field.key] instanceof Date) {
         result[field.key] = this.utilsService.formatDateISO(result[field.key]);
+      }
+      if (field.type === 'select' && !field.multiple && result[field.key] === '') {
+        result[field.key] = null;
       }
     });
     return result;

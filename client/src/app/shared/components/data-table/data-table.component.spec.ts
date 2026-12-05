@@ -208,6 +208,19 @@ describe(DataTableComponent.name, () => {
     expect(component.searchTerm()).toBe('');
   });
 
+  it('renders an amount with the decimals the column asks for', () => {
+    const firstCell = () => (fixture.nativeElement.querySelector('tbody td') as HTMLElement).textContent!.trim();
+
+    fixture.componentRef.setInput('data', [{ ...ROWS[0], amount: 1320.408 }]);
+    fixture.componentRef.setInput('columns', [{ field: 'amount', header: 'fields.amount', type: 'amount' }]);
+    fixture.detectChanges();
+    expect(firstCell()).toBe('€1,320.41');
+
+    fixture.componentRef.setInput('columns', [{ field: 'amount', header: 'fields.amount', type: 'amount', decimals: 3 }]);
+    fixture.detectChanges();
+    expect(firstCell()).toBe('€1,320.408');
+  });
+
   it('calculates footer totals over filtered rows and detects mixed currencies', () => {
     const amount = COLUMNS[2];
     component.onDateFilterChange('date', 'from', new Date(2026, 0, 1));

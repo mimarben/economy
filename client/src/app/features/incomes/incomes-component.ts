@@ -1,24 +1,57 @@
-import { Component, OnInit, ChangeDetectionStrategy, signal } from '@angular/core';
-import { forkJoin } from 'rxjs';
+import { ChangeDetectionStrategy, Component, OnInit, signal } from '@angular/core';
+import { forkJoin, finalize } from 'rxjs';
 import { MatDialog } from '@angular/material/dialog';
+import { TranslateService } from '@ngx-translate/core';
+
 import { DataTableComponent } from '@shared/data-table/data-table.component';
-import { DataTableColumn } from '@shared/data-table/data-table.types';
+import {
+  DataTableColumn,
+  DataTableFilterOption,
+  DataTableFilterPrimitive,
+  DataTableSort,
+} from '@shared/data-table/data-table.types';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
+import { FormFieldConfig } from '@shared/generic-form/form-config';
 import { ToastService } from '@core_services/toast.service';
+import { MetaService } from '@core_services/meta.service';
 import { environment } from '@env/environment';
 import { ApiResponse } from '@app/models/core/APIResponse';
 import { IncomeBase as Income } from '@incomes_models/IncomeBase';
 import { IncomeCategoryBase as IncomeCategory } from '@incomes_models/IncomeCategoryBase';
 import { SourceBase as Source } from '@finance_models/SourceBase';
 import { AccountBase as Account } from '@finance_models/AccountBase';
-import { FormFieldConfig } from '@shared/generic-form/form-config';
+import { UserBase as User } from '@users_models/UserBase';
+import { CardBase as Card } from '@cards_models/CardBase';
 import { IncomeService } from '@incomes_services/income.service';
 import { FormFactoryService } from '@app/core/factories/form-factory.service';
-import { UtilsService } from '@app/utils/utils.service';
 import { IncomeCategoryService } from '@incomes_services/income-category.service';
 import { AccountService } from '@finance_services/account.service';
 import { SourceService } from '@finance_services/source.service';
-import { MetaService } from '@core_services/meta.service';
+import { UserService } from '@users_services/user.service';
+import { CardService } from '@app/services/cards/cards.service';
+
+const INCOME_FIELDS = [
+  'name',
+  'description',
+  'amount',
+  'date',
+  'currency',
+  'source_id',
+  'category_id',
+  'account_id',
+  'ignore_in_analysis',
+  'card_id',
+  'is_personal',
+  'user_id',
+] as const satisfies readonly (keyof Income)[];
+
+type IncomeField = (typeof INCOME_FIELDS)[number];
+
+const INCOME_FIELD_SET: ReadonlySet<string> = new Set(INCOME_FIELDS);
+
+function isIncomeField(key: string): key is IncomeField {
+  return INCOME_FIELD_SET.has(key);
+}
 
 @Component({
   selector: 'app-incomes-component',
@@ -29,24 +62,31 @@ import { MetaService } from '@core_services/meta.service';
 })
 export class IncomesComponent implements OnInit {
   readonly incomes = signal<Income[]>([]);
+  readonly columns = signal<DataTableColumn<Income>[]>([]);
   readonly isLoading = signal(false);
   readonly errorMessage = signal('');
+  readonly defaultSort: DataTableSort = { active: 'date', direction: 'desc' };
+  readonly pageSize = 20;
+
   formFields: FormFieldConfig[] = [];
-  readonly columns = signal<DataTableColumn<Income>[]>([]);
-  categoryMap: Record<number, string> = {};
-  accountsMap: Record<number, string> = {};
+  categoriesMap: Record<number, string> = {};
   sourcesMap: Record<number, string> = {};
+  accountsMap: Record<number, string> = {};
+  usersMap: Record<number, string> = {};
+  cardsMap: Record<number, string> = {};
 
   constructor(
-    private incomeService: IncomeService,
-    private incomecategoryService: IncomeCategoryService,
-    private utilsService: UtilsService,
-    private dialog: MatDialog,
-    private toastService: ToastService,
-    private formFactory: FormFactoryService,
-    private metaService: MetaService,
-    private accountService: AccountService,
-    private sourceService: SourceService
+    private readonly incomeService: IncomeService,
+    private readonly incomeCategoryService: IncomeCategoryService,
+    private readonly dialog: MatDialog,
+    private readonly toastService: ToastService,
+    private readonly formFactory: FormFactoryService,
+    private readonly metaService: MetaService,
+    private readonly accountService: AccountService,
+    private readonly sourceService: SourceService,
+    private readonly userService: UserService,
+    private readonly cardService: CardService,
+    private readonly translate: TranslateService,
   ) {}
 
   ngOnInit(): void {
@@ -55,49 +95,80 @@ export class IncomesComponent implements OnInit {
 
   private loadInitialData(): void {
     this.isLoading.set(true);
+    this.errorMessage.set('');
+
     forkJoin({
       incomes: this.incomeService.getAll(),
       meta: this.metaService.getMeta('income'),
-      categories: this.incomecategoryService.getAll(),
+      categories: this.incomeCategoryService.getAll(),
       sources: this.sourceService.getAll(),
       accounts: this.accountService.getAll(),
-    }).subscribe({
-      next: ({ incomes, meta, categories, sources, accounts }) => {
-        this.incomes.set(incomes.response || []);
+      users: this.userService.getUsers(),
+      cards: this.cardService.getCards(),
+    })
+      .pipe(finalize(() => this.isLoading.set(false)))
+      .subscribe({
+        next: ({ incomes, meta, categories, sources, accounts, users, cards }) => {
+          this.incomes.set(incomes.response ?? []);
 
-        this.categoryMap = Object.fromEntries(
-          categories.response.map((c: IncomeCategory) => [c.id as number, c.name])
-        );
-        this.sourcesMap = Object.fromEntries(
-          sources.response.map((s: Source) => [s.id as number, s.name])
-        );
-        this.accountsMap = Object.fromEntries(
-          accounts.response.map((a: Account) => [a.id as number, a.name])
-        );
+          const categoryRows = categories?.response ?? [];
+          this.categoriesMap = Object.fromEntries(
+            categoryRows.map((category: IncomeCategory) => [category.id, category.name]),
+          );
 
-        const relationOptions = {
-          'income-category': categories.response.map((c: IncomeCategory) => ({ value: c.id as number, label: c.name })),
-          source: sources.response.map((s: Source) => ({ value: s.id as number, label: s.name })),
-          account: accounts.response.map((a: Account) => ({ value: a.id as number, label: a.name })),
-        };
+          const sourceRows = sources?.response ?? [];
+          this.sourcesMap = Object.fromEntries(
+            sourceRows.map((source: Source) => [source.id, source.name]),
+          );
 
-        this.formFields = this.formFactory.enrichMetadataFields(meta.fields, relationOptions);
-        const baseCols = this.buildColumns(this.formFields);
-        this.columns.set(baseCols.map((col) => {
-          if (col.field === 'category_id') return { ...col, formatter: (value: unknown) => this.categoryMap[value as number] ?? String(value) };
-          if (col.field === 'source_id') return { ...col, formatter: (value: unknown) => this.sourcesMap[value as number] ?? String(value) };
-          if (col.field === 'account_id') return { ...col, formatter: (value: unknown) => this.accountsMap[value as number] ?? String(value) };
-          if (col.field === 'date') return { ...col, formatter: (value: unknown) => this.utilsService.formatDateShortStr(value as string) };
-          return col;
-        }));
+          const accountRows = accounts?.response ?? [];
+          this.accountsMap = Object.fromEntries(
+            accountRows.map((account: Account) => [account.id, account.name]),
+          );
 
-        this.isLoading.set(false);
-      },
-      error: () => {
-        this.errorMessage.set('crud.load_income');
-        this.isLoading.set(false);
-      },
-    });
+          const userRows = users?.response ?? [];
+          this.usersMap = Object.fromEntries(
+            userRows.map((user: User) => [
+              user.id,
+              `${user.name} ${user.surname1} ${user.surname2 || ''}`.trim(),
+            ]),
+          );
+
+          const cardRows = cards?.response ?? [];
+          this.cardsMap = Object.fromEntries(
+            cardRows.map((card: Card) => [card.id, card.name]),
+          );
+
+          const relationOptions = {
+            'income-category': categoryRows.map((category: IncomeCategory) => ({
+              value: category.id as number,
+              label: category.name,
+            })),
+            source: sourceRows.map((source: Source) => ({
+              value: source.id as number,
+              label: source.name,
+            })),
+            account: accountRows.map((account: Account) => ({
+              value: account.id as number,
+              label: account.name,
+            })),
+            user: userRows.map((user: User) => ({
+              value: user.id as number,
+              label: `${user.name} ${user.surname1} ${user.surname2 || ''}`.trim(),
+            })),
+            card: cardRows.map((card: Card) => ({
+              value: card.id as number,
+              label: card.name,
+            })),
+          };
+
+          this.formFields = this.formFactory.enrichMetadataFields(meta.fields, relationOptions);
+          this.columns.set(this.buildColumns(this.formFields));
+        },
+        error: () => {
+          this.errorMessage.set('crud.load_income');
+        },
+      });
   }
 
   openDialog(data?: Income): void {
@@ -109,9 +180,14 @@ export class IncomesComponent implements OnInit {
       },
     });
 
-    dialogRef.afterClosed().subscribe((result) => {
-      if (result) {
-        result.id ? this.update(result) : this.create(result);
+    dialogRef.afterClosed().subscribe((result: Income | undefined) => {
+      if (!result) {
+        return;
+      }
+      if (result.id !== undefined) {
+        this.update(result);
+      } else {
+        this.create(result);
       }
     });
   }
@@ -125,22 +201,19 @@ export class IncomesComponent implements OnInit {
   }
 
   update(income: Income): void {
-    this.incomeService.update(income.id!, income).subscribe({
+    if (income.id === undefined) {
+      return;
+    }
+    this.incomeService.update(income.id, income).subscribe({
       next: (response: ApiResponse<Income>) => {
         const updated = response.response;
-        this.incomes.update(arr => {
-          const index = arr.findIndex((h) => h.id === updated.id);
-          if (index !== -1) {
-            const newArr = [...arr];
-            newArr[index] = updated;
-            return newArr;
-          }
-          return arr;
-        });
+        this.incomes.update((rows) =>
+          rows.map((row) => (row.id === updated.id ? updated : row)),
+        );
         this.toastService.showToast(response, environment.toastType.Success, {});
       },
-      error: (err) => {
-        this.toastService.showError(err);
+      error: (error: unknown) => {
+        this.toastService.showError(error);
       },
     });
   }
@@ -148,29 +221,186 @@ export class IncomesComponent implements OnInit {
   create(income: Income): void {
     this.incomeService.create(income).subscribe({
       next: (response: ApiResponse<Income>) => {
-        this.incomes.update(arr => [...arr, response.response]);
+        this.incomes.update((rows) => [...rows, response.response]);
         this.toastService.showToast(response, environment.toastType.Success, {});
       },
-      error: (err) => {
-        this.toastService.showError(err);
+      error: (error: unknown) => {
+        this.toastService.showError(error);
+      },
+    });
+  }
+
+  remove(income: Income): void {
+    if (income.id === undefined) {
+      return;
+    }
+    this.incomeService.delete(income.id).subscribe({
+      next: (response) => {
+        this.incomes.update((rows) => rows.filter((row) => row.id !== income.id));
+        this.toastService.showToast(response, environment.toastType.Success, {});
+      },
+      error: (error: unknown) => {
+        this.toastService.showError(error);
       },
     });
   }
 
   private buildColumns(fields: FormFieldConfig[]): DataTableColumn<Income>[] {
-    return fields.map(field => ({
-      field: field.key,
-      header: field.label,
-      type: this.columnType(field),
-      sortable: true,
-    })) as DataTableColumn<Income>[];
+    return fields.flatMap((field) => {
+      if (!isIncomeField(field.key)) {
+        return [];
+      }
+      const key = field.key;
+      const column: DataTableColumn<Income> = {
+        field: key,
+        header: field.label,
+        type: this.columnType(key),
+        sortable: true,
+        minWidth: this.minWidthFor(key),
+        formatter: this.formatterFor(key),
+        filterOptions: this.filterOptionsFor(key, field),
+      };
+
+      if (key === 'amount') {
+        column.tone = 'positive';
+        column.currencyField = 'currency';
+      }
+      if (key === 'ignore_in_analysis' || key === 'is_personal') {
+        column.align = 'center';
+      }
+      return [column];
+    });
   }
 
-  private columnType(field: FormFieldConfig): DataTableColumn<Income>['type'] {
-    if (field.type === 'date') return 'date';
-    if (field.type === 'checkbox') return 'category';
-    if (field.type === 'number') return 'text';
-    if (field.type === 'select' && field.options?.length) return 'category';
-    return 'text';
+  private columnType(key: IncomeField): DataTableColumn<Income>['type'] {
+    switch (key) {
+      case 'date':
+        return 'date';
+      case 'amount':
+        return 'amount';
+      case 'currency':
+      case 'source_id':
+      case 'category_id':
+      case 'account_id':
+      case 'ignore_in_analysis':
+      case 'card_id':
+      case 'user_id':
+      case 'is_personal':
+        return 'category';
+      default:
+        return 'text';
+    }
+  }
+
+  private minWidthFor(key: IncomeField): string | undefined {
+    switch (key) {
+      case 'name':
+        return '12rem';
+      case 'description':
+        return '18rem';
+      case 'amount':
+        return '9rem';
+      case 'date':
+        return '8rem';
+      case 'currency':
+        return '7rem';
+      case 'category_id':
+      case 'account_id':
+      case 'source_id':
+      case 'user_id':
+      case 'card_id':
+        return '10rem';
+      case 'ignore_in_analysis':
+      case 'is_personal':
+        return '9rem';
+      default:
+        return undefined;
+    }
+  }
+
+  private formatterFor(
+    key: IncomeField,
+  ): ((value: unknown, row: Income) => string) | undefined {
+    switch (key) {
+      case 'name':
+        return (value: unknown, row: Income) =>
+          value ? String(value) : row.description || '—';
+      case 'category_id':
+        return this.mapFormatter(this.categoriesMap);
+      case 'source_id':
+        return this.mapFormatter(this.sourcesMap);
+      case 'account_id':
+        return this.mapFormatter(this.accountsMap);
+      case 'card_id':
+        return this.mapFormatter(this.cardsMap);
+      case 'user_id':
+        return this.mapFormatter(this.usersMap);
+      case 'ignore_in_analysis':
+      case 'is_personal':
+        return (value: unknown) =>
+          value === null || value === undefined ? '—' : value ? 'labels.yes' : 'labels.no';
+      case 'currency':
+        return (value: unknown) =>
+          value === null || value === undefined ? '—' : String(value);
+      default:
+        return undefined;
+    }
+  }
+
+  private mapFormatter(map: Record<number, string>): (value: unknown) => string {
+    return (value: unknown) => {
+      if (value === null || value === undefined) {
+        return '—';
+      }
+      const id = typeof value === 'number' ? value : Number(value);
+      if (!Number.isFinite(id)) {
+        return String(value);
+      }
+      return map[id] ?? String(value);
+    };
+  }
+
+  private filterOptionsFor(
+    key: IncomeField,
+    field: FormFieldConfig,
+  ): readonly DataTableFilterOption[] | undefined {
+    switch (key) {
+      case 'category_id':
+        return this.optionsFromMap(this.categoriesMap);
+      case 'source_id':
+        return this.optionsFromMap(this.sourcesMap);
+      case 'account_id':
+        return this.optionsFromMap(this.accountsMap);
+      case 'card_id':
+        return this.optionsFromMap(this.cardsMap);
+      case 'user_id':
+        return this.optionsFromMap(this.usersMap);
+      case 'currency':
+        return this.optionsFromField(field);
+      case 'ignore_in_analysis':
+      case 'is_personal':
+        return [
+          { value: true, label: this.translate.instant('labels.yes') },
+          { value: false, label: this.translate.instant('labels.no') },
+        ];
+      default:
+        return undefined;
+    }
+  }
+
+  private optionsFromMap(map: Record<number, string>): DataTableFilterOption[] {
+    return Object.entries(map).map(([id, label]) => ({ value: Number(id), label }));
+  }
+
+  private optionsFromField(field: FormFieldConfig): DataTableFilterOption[] {
+    return (field.options ?? []).flatMap((option) =>
+      this.isFilterPrimitive(option.value)
+        ? [{ value: option.value, label: option.label }]
+        : [],
+    );
+  }
+
+  private isFilterPrimitive(value: unknown): value is DataTableFilterPrimitive {
+    return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
   }
 }

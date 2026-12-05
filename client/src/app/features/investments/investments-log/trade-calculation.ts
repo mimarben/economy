@@ -8,8 +8,18 @@ type TradeAction = 'buy' | 'sell';
 type TradeValues = Partial<Record<TradeField | 'fees', unknown>>;
 
 const UNIT_SCALE = 100_000_000;
-const GROSS_UNITS_PER_CENT = 100_000_000_000_000n;
+const GROSS_UNITS = 10n ** 16n; // quantity and price have 8 decimals each
 const FEE_TO_GROSS = 1_000_000n;
+// A trade total is units x fund NAV, so it keeps three decimals instead of cents.
+const TRADE_DECIMALS = 3;
+// The bank statement valuation is a plain money amount.
+const VALUATION_DECIMALS = 2;
+
+/** Gross units per one unit of money written with `decimals` decimals. */
+function grossUnitsPerMoney(decimals: number): bigint {
+  return GROSS_UNITS / 10n ** BigInt(decimals);
+}
+
 const decimalFormat = new Intl.NumberFormat('en-US', { useGrouping: false, maximumFractionDigits: 20 });
 
 function isTrade(action: unknown): action is TradeAction {
@@ -30,21 +40,28 @@ function scaled(value: unknown, digits: number, allowZero = false): bigint | nul
   return rounded > 0n || allowZero ? rounded : null;
 }
 
-function calculate(field: TradeField, values: TradeValues, legacySale = false): number | null {
+function calculate(
+  field: TradeField,
+  values: TradeValues,
+  legacySale = false,
+  decimals = TRADE_DECIMALS,
+): number | null {
+  const money = 10 ** decimals;
+  const perMoney = grossUnitsPerMoney(decimals);
   const fees = scaled(isEmpty(values.fees) ? 0 : values.fees, 10, true);
   if (fees === null) return null;
   // Quantities and prices have 8 decimals each, so their product has 16.
   const fee = fees * FEE_TO_GROSS * (legacySale ? -1n : 1n);
   const quantity = scaled(values.quantity, 8);
   const price = scaled(values.price_per_unit, 8);
-  const total = scaled(values.invested_amount, 2);
-  const divisor = field === 'invested_amount' ? GROSS_UNITS_PER_CENT : field === 'quantity' ? price : quantity;
+  const total = scaled(values.invested_amount, decimals);
+  const divisor = field === 'invested_amount' ? perMoney : field === 'quantity' ? price : quantity;
   const gross = field === 'invested_amount'
     ? quantity !== null && price !== null ? quantity * price + fee : null
-    : total === null ? null : total * GROSS_UNITS_PER_CENT - fee;
+    : total === null ? null : total * perMoney - fee;
   if (divisor === null || gross === null || gross <= 0n) return null;
   const rounded = (2n * gross + divisor) / (2n * divisor);
-  return rounded > 0n ? Number(rounded) / (field === 'invested_amount' ? 100 : UNIT_SCALE) : null;
+  return rounded > 0n ? Number(rounded) / (field === 'invested_amount' ? money : UNIT_SCALE) : null;
 }
 
 export function calculateTradeTotal(
@@ -67,7 +84,7 @@ export function calculateValuationTotal(
     quantity,
     price_per_unit: nav,
     fees: 0,
-  });
+  }, false, VALUATION_DECIMALS);
 }
 
 export function withValuationCalculation(
@@ -112,11 +129,15 @@ export function withTradeCalculation(
   fields: FormFieldConfig[],
   initial?: Partial<InvestmentLogBase>,
 ): FormFieldConfig[] {
-  const initialTotal = scaled(initial?.invested_amount, 2);
+  const initialTotal = scaled(initial?.invested_amount, TRADE_DECIMALS);
   const calculatedTotal = initial && calculate('invested_amount', initial);
   const legacyTotal = initial?.action === 'sell' && calculate('invested_amount', initial, true);
-  let derived: TradeField | undefined = initial && isTrade(initial.action) && initialTotal !== null
-    && (initialTotal === scaled(calculatedTotal, 2) || initialTotal === scaled(legacyTotal, 2))
+  // A stored total comes from the calculation when it matches what the formula
+  // gives now (three decimals) or the cent rounding used before.
+  const matchesCalculated = (total: number | false | null | undefined) => initialTotal !== null
+    && (initialTotal === scaled(total, TRADE_DECIMALS) || initialTotal === scaled(total, 2));
+  let derived: TradeField | undefined = initial && isTrade(initial.action)
+    && (matchesCalculated(calculatedTotal) || matchesCalculated(legacyTotal))
       ? 'invested_amount'
       : undefined;
 

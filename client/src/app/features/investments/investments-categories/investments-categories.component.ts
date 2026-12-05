@@ -14,6 +14,7 @@ import { MetaService } from '@core_services/meta.service';
 import { environment } from '@env/environment';
 import { InvestmentCategoryBase as InvestmentCategory } from '@investments_models/InvestmentCategoryBase';
 import { InvestmentCategoryService } from '@investments_services/investment-category.service';
+import { ConfirmDialogComponent, ConfirmDialogData } from '@shared/confirm-dialog/confirm-dialog.component';
 
 @Component({
   selector: 'app-investmentsCategories-categories',
@@ -100,6 +101,36 @@ export class InvestmentsCategoriesComponent implements OnInit {
     dialogRef.afterClosed().subscribe((result) => {
       if (result) {
         result.id ? this.updateInvestmentCategory(result) : this.createInvestmentCategory(result);
+      }
+    });
+  }
+
+  deleteInvestmentCategory(investmentCategory: InvestmentCategory): void {
+    const options = this.investmentsCategories()
+      .filter(category => category.id !== investmentCategory.id)
+      .map(category => ({ id: category.id!, name: category.name || '' }));
+
+    const dialogRef = this.dialog.open(ConfirmDialogComponent, {
+      data: {
+        title: 'category_delete.title',
+        message: 'category_delete.message',
+        confirmLabel: 'category_delete.confirm',
+        cancelLabel: 'common.cancel',
+        destructive: true,
+        replacementRequired: true,
+        replacementOptions: options,
+      } satisfies ConfirmDialogData,
+    });
+
+    dialogRef.afterClosed().subscribe((reassignToId: number | null) => {
+      if (typeof reassignToId === 'number') {
+        this.investmentCategoryService.deleteAndReassign(investmentCategory.id!, reassignToId).subscribe({
+          next: (response) => {
+            this.investmentsCategories.update(rows => rows.filter(row => row.id !== investmentCategory.id));
+            this.toastService.showToast(response, environment.toastType.Success, {});
+          },
+          error: (error) => this.toastService.showError(error),
+        });
       }
     });
   }

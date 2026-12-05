@@ -6,6 +6,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { forkJoin } from 'rxjs';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
 import { DataTableComponent } from '@shared/data-table/data-table.component';
+import { DataTableCellDirective } from '@shared/data-table/data-table-cell.directive';
 import { DataTableColumn } from '@shared/data-table/data-table.types';
 import { ToastService } from '@core_services/toast.service';
 import { environment } from '@env/environment';
@@ -26,7 +27,7 @@ import { calculateTradeTotal, withTradeCalculation, withValuationCalculation } f
 
 @Component({
   selector: 'app-investments-log',
-  imports: [DataTableComponent, MatButtonModule, TranslateModule],
+  imports: [DataTableComponent, DataTableCellDirective, MatButtonModule, TranslateModule],
   templateUrl: './investments-log.component.html',
   styleUrl: './investments-log.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -41,6 +42,8 @@ export class InvestmentsLogComponent implements OnInit {
   readonly columns = signal<DataTableColumn<InvestmentLog>[]>([]);
   investmentMap: Record<number, string> = {};
   instrumentLegMap: Record<number, string> = {};
+  /** ISIN (o ticker) de cada pierna; vacío cuando el instrumento no lo tiene. */
+  instrumentCodeMap: Record<number, string> = {};
   private investmentById: Record<number, Investment> = {};
   private instrumentsByInvestment: Record<number, InvestmentInstrument[]> = {};
   private instrumentLegById: Record<number, InvestmentInstrument> = {};
@@ -127,6 +130,7 @@ export class InvestmentsLogComponent implements OnInit {
     this.instrumentsByInvestment = {};
     this.instrumentLegById = {};
     this.instrumentLegMap = {};
+    this.instrumentCodeMap = {};
     investments.forEach(investment => {
       const investmentId = investment.id as number;
       const legs = legsByInvestment[String(investmentId)] ?? [];
@@ -137,13 +141,15 @@ export class InvestmentsLogComponent implements OnInit {
         const catalogInstrument = leg.instrument_id == null
           ? undefined
           : this.instrumentMap[leg.instrument_id];
+        const code = this.legCode(leg);
+        this.instrumentCodeMap[leg.id] = code;
         const name = catalogInstrument?.name
           ?? catalogInstrument?.ticker
           ?? leg.ticker
           ?? catalogInstrument?.isin
           ?? leg.isin
           ?? String(leg.id);
-        this.instrumentLegMap[leg.id] = `${this.investmentMap[investmentId]} · ${name}`;
+        this.instrumentLegMap[leg.id] = this.joinParts(this.investmentMap[investmentId], name);
       });
     });
     this.transferOptions = investments.flatMap(investment => {
@@ -157,7 +163,10 @@ export class InvestmentsLogComponent implements OnInit {
             leg.instrument_id != null && childLeg.instrument_id === leg.instrument_id,
           ),
         ))
-        .map(leg => ({ value: leg.id as number, label: this.instrumentLegMap[leg.id as number] }));
+        .map(leg => ({
+          value: leg.id as number,
+          label: this.legLabel(leg.id),
+        }));
     });
 
     const relationOptions = {
@@ -165,14 +174,16 @@ export class InvestmentsLogComponent implements OnInit {
         value: investment.id as number,
         label: investment.description,
       })),
-      'investment-instrument': Object.entries(this.instrumentLegMap).map(([id, label]) => ({
+      'investment-instrument': Object.keys(this.instrumentLegMap).map(id => ({
         value: Number(id),
-        label,
+        label: this.legLabel(Number(id)),
       })),
     };
 
     this.formFields = this.formFactory
       .enrichMetadataFields(metadataFields, relationOptions)
+      // El origen (manual/proveedor) lo decide el backend; no es un dato útil aquí.
+      .filter(field => field.key !== 'origin')
       .map(field => field.key === 'action' ? {
         ...field,
         options: field.options?.map(option => option.value === 'deposit'
@@ -193,10 +204,9 @@ export class InvestmentsLogComponent implements OnInit {
     const baseCols = this.buildColumns(this.formFields);
     this.columns.set(baseCols.map((col) => {
       if (col.field === 'investment_id') return { ...col, formatter: (value: unknown) => this.investmentMap[value as number] ?? String(value) };
-      if (col.field === 'investment_instrument_id') return {
-        ...col,
-        formatter: (value: unknown) => value == null ? '—' : this.instrumentLegMap[value as number] ?? String(value),
-      };
+      if (col.field === 'investment_instrument_id') {
+        return { ...col, formatter: (value: unknown) => this.instrumentCellText(value) };
+      }
       if (col.field === 'date') return { ...col, formatter: (value: unknown) => this.utilsService.formatDateShortStr(value as string) };
       if (col.field === 'invested_amount') {
         return {
@@ -205,6 +215,8 @@ export class InvestmentsLogComponent implements OnInit {
           type: 'amount' as const,
           currencyField: 'currency' as const,
           footer: 'sum' as const,
+          // El total de un fondo (unidades × valor liquidativo) tiene 3 decimales.
+          decimals: 3,
         };
       }
       if (col.field === 'quantity' || col.field === 'price_per_unit') {
@@ -308,7 +320,7 @@ export class InvestmentsLogComponent implements OnInit {
         fields: withValuationCalculation(withTradeCalculation(fields, data)),
         initialData: data
           ? { ...data, investment_id: selectedInvestmentId ?? data.investment_id }
-          : { date: new Date(), fees: 0 },
+          : { date: new Date(), action: 'buy', fees: 0 },
         wide: true,
       },
     });
@@ -334,19 +346,68 @@ export class InvestmentsLogComponent implements OnInit {
     return investmentIds.flatMap(id => this.instrumentsByInvestment[id] ?? []);
   }
 
+  /** ISIN del instrumento de una pierna; si no tiene, su ticker o símbolo. */
+  private legCode(leg: InvestmentInstrument): string {
+    const catalogInstrument = leg.instrument_id == null
+      ? undefined
+      : this.instrumentMap[leg.instrument_id];
+    return catalogInstrument?.isin
+      ?? leg.isin
+      ?? catalogInstrument?.ticker
+      ?? leg.ticker
+      ?? '';
+  }
+
+  /**
+   * Une partes con ' · ': descarta las vacías, las repetidas y las que ya
+   * contiene otra parte más larga (el fondo se nombra igual que el instrumento).
+   */
+  private joinParts(...parts: (string | null | undefined)[]): string {
+    const values = parts.filter((part): part is string => !!part);
+    return values
+      .filter((part, index) => !values.some(
+        (other, otherIndex) => otherIndex !== index && other.length > part.length && other.includes(part),
+      ))
+      .filter((part, index, all) => all.indexOf(part) === index)
+      .join(' · ');
+  }
+
+  /** Etiqueta de una pierna: cartera · fondo · instrumento · ISIN. */
+  private legLabel(legId: number | null | undefined): string {
+    if (legId == null) return '—';
+    return this.joinParts(this.instrumentLegMap[legId], this.instrumentCodeMap[legId])
+      || String(legId);
+  }
+
+  /** Texto de la columna instrumento: buscador, orden y CSV incluyen el ISIN. */
+  private instrumentCellText(value: unknown): string {
+    if (value == null || value === '') return '—';
+    return this.legLabel(Number(value));
+  }
+
+  /** Primera línea de la celda: la pierna sin el código. */
+  instrumentCellLabel(value: unknown): string {
+    if (value == null || value === '') return '—';
+    return this.instrumentLegMap[Number(value)] ?? String(value);
+  }
+
+  /** Segunda línea de la celda: ISIN (o ticker) del instrumento. */
+  instrumentCellCode(value: unknown): string {
+    if (value == null || value === '') return '';
+    return this.instrumentCodeMap[Number(value)] ?? '';
+  }
+
   private instrumentLegOptionLabel(leg: InvestmentInstrument): string {
     const investment = this.investmentById[leg.investment_id];
     const catalogInstrument = leg.instrument_id == null
       ? undefined
       : this.instrumentMap[leg.instrument_id];
-    const instrumentName = catalogInstrument?.name
+    const code = this.legCode(leg);
+    const name = catalogInstrument?.name
       ?? catalogInstrument?.ticker
       ?? leg.ticker
-      ?? catalogInstrument?.isin
-      ?? leg.isin;
-    return [instrumentName ?? investment?.description, catalogInstrument?.isin ?? leg.isin]
-      .filter((value, index, values) => value && values.indexOf(value) === index)
-      .join(' · ');
+      ?? (code || investment?.description);
+    return this.joinParts(name, code);
   }
 
   private resolveLogInvestment(log: InvestmentLog): InvestmentLog {

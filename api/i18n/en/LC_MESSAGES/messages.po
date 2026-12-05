@@ -461,6 +461,30 @@ msgstr "Enter the value or the units shown by the bank."
 msgid "INSUFFICIENT_UNITS"
 msgstr "The position does not hold enough units."
 
+msgid "INSUFFICIENT_ACCOUNT_BALANCE"
+msgstr "The account does not have enough balance for this deposit."
+
+msgid "ACCOUNT_BALANCE_REQUIRED"
+msgstr "The account must have a recorded balance."
+
+msgid "ACCOUNT_CURRENCY_DOES_NOT_MATCH_SAVING"
+msgstr "The account currency does not match the saving currency."
+
+msgid "MATURITY_DATE_MUST_BE_AFTER_OPENING_DATE"
+msgstr "The maturity date must be after the opening date."
+
+msgid "MATURITY_DATE_REQUIRED"
+msgstr "The maturity date is required."
+
+msgid "TERM_DEPOSIT_FINANCIAL_FIELDS_CANNOT_CHANGE"
+msgstr "Cannot change the amount, account, currency or type of an active term deposit."
+
+msgid "TERM_DEPOSIT_STATUS_CANNOT_CHANGE"
+msgstr "Cannot convert a regular saving into a term deposit."
+
+msgid "MATURED_DEPOSIT_CANNOT_CHANGE"
+msgstr "Cannot modify a matured deposit."
+
 msgid "TRANSFER_INSTRUMENTS_INVALID"
 msgstr "Select two different instruments in the same portfolio, account and currency."
 

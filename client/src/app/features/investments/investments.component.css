@@ -1,19 +1,10 @@
-/* Truncated instrument name with ellipsis */
-.instrument-name-cell {
-  display: inline-block;
-  max-width: 24rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  vertical-align: middle;
-}
-
 /* Expandable instrument panel */
 .investment-instruments-panel {
   margin-top: 0.5rem;
   padding: 1rem;
   border-radius: 0.5rem;
   background: var(--bg-surface-muted, #f5f5f5);
+  container-type: inline-size;
 }
 
 .instruments-title {
@@ -26,32 +17,138 @@
   font-weight: 600;
 }
 
+/*
+ * `table-layout: fixed` + the column budget below is what keeps the table at
+ * exactly 100% of the panel: columns never grow past their share, so the panel
+ * needs no horizontal scrollbar. Anything that does not fit truncates with an
+ * ellipsis (the instrument name is also shown in a tooltip).
+ */
 .instruments-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   font-size: 0.8rem;
 }
 
+/* The instrument column has no width: it absorbs whatever the fixed budget leaves. */
+.instruments-table .col-units { width: 13%; }
+.instruments-table .col-price { width: 12%; }
+.instruments-table .col-total { width: 13%; }
+.instruments-table .col-pct { width: 8%; }
+.instruments-table .col-actions { width: 4.5rem; }
+
 .instruments-table th,
 .instruments-table td {
-  padding: 0.375rem 0.75rem;
+  padding: 0.375rem 0.5rem;
   text-align: start;
   border-bottom: 1px solid var(--mat-sys-outline-variant, #e0e0e0);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.instruments-table th {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary, #687087);
 }
 
 .instruments-table th.num,
 .instruments-table td.num {
   text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Instrument cell: name first, ISIN · ticker · market as a secondary line */
+.instruments-table td.instrument-cell {
+  white-space: normal;
+  text-overflow: clip;
+}
+
+.instruments-table .instrument-name,
+.instruments-table .instrument-ids {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.instruments-table .instrument-ids {
+  font-size: 0.7rem;
+  color: var(--text-secondary, #687087);
+  font-variant-numeric: tabular-nums;
 }
 
 .instruments-table th.actions-col,
 .instruments-table td.actions-col {
-  width: 6rem;
   text-align: center;
+  padding: 0;
+}
+
+.instruments-table .actions-col .mat-mdc-icon-button {
+  width: 32px;
+  height: 32px;
+  padding: 4px;
+}
+
+.instruments-table .actions-col .mat-mdc-icon-button .mat-icon {
+  width: 18px;
+  height: 18px;
+  font-size: 18px;
+}
+
+.instruments-table .actions-col .delete-button {
+  color: var(--color-danger, #c62828);
 }
 
 .instruments-table tbody tr:hover {
   background: var(--bg-surface-hover, #f0f0f0);
+}
+
+/*
+ * Narrower panels: smaller digits and a rebalanced budget, so numbers keep all
+ * their decimals instead of being cut off. The instrument name is what gives
+ * room up (it truncates with an ellipsis and shows the full text in a tooltip).
+ */
+@container (max-width: 52rem) {
+  .instruments-table {
+    font-size: 0.72rem;
+  }
+
+  .instruments-table th,
+  .instruments-table td {
+    padding: 0.3rem;
+  }
+
+  .instruments-table .col-units { width: 17%; }
+  .instruments-table .col-price { width: 12%; }
+  .instruments-table .col-total { width: 15%; }
+  .instruments-table .col-pct { width: 10%; }
+}
+
+@container (max-width: 32rem) {
+  .instruments-table {
+    font-size: 0.68rem;
+  }
+
+  .instruments-table th,
+  .instruments-table td {
+    padding: 0.25rem 0.2rem;
+  }
+
+  .instruments-table .col-units { width: 19%; }
+  .instruments-table .col-price { width: 14%; }
+  .instruments-table .col-total { width: 16%; }
+  .instruments-table .col-pct { width: 11%; }
+  .instruments-table .col-actions { width: 3.5rem; }
+
+  .instruments-table .actions-col .mat-mdc-icon-button {
+    width: 28px;
+    height: 28px;
+    padding: 2px;
+  }
 }
 
 .add-instrument-btn mat-icon {

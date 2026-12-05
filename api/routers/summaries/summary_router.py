@@ -6,6 +6,8 @@ from sqlalchemy.orm import Session
 from pydantic import ValidationError
 
 from services.summaries.summary_service import SummaryService
+from services.summaries.wealth_summary_service import WealthSummaryService
+from services.auth.auth_dependencies import get_current_user_id, get_current_user_role
 from db.database import get_db
 from services.core.response_service import Response
 
@@ -91,6 +93,21 @@ def get_summary(start_date_str: str | None = Query(default=None, alias="start_da
 
     except ValueError:
         return Response.error("VALIDATION_ERROR", "SUMMARY_DATE_INVALID", 400, name)
+    except Exception:
+        return Response.error("DATABASE_ERROR", "UNEXPECTED_ERROR", 500, name)
+
+
+@router.get("/summary/wealth")
+def get_wealth_summary(
+    db: Session = Depends(get_db),
+    user_id: int | None = Depends(get_current_user_id),
+    user_role: str = Depends(get_current_user_role),
+):
+    try:
+        result = WealthSummaryService(db).get_summary(
+            None if user_role == "administrator" else user_id,
+        )
+        return Response.ok_data(result.model_dump(), "SUMMARY_FOUND", 200, name)
     except Exception:
         return Response.error("DATABASE_ERROR", "UNEXPECTED_ERROR", 500, name)
 

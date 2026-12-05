@@ -39,6 +39,8 @@ export interface DataTableColumn<T> {
   filterOptions?: readonly DataTableFilterOption[];
   /** Divisa para columnas de importe. Por defecto `'EUR'`. */
   currency?: string;
+  /** Decimales máximo de un importe. Por defecto `2`; los totales de fondos usan `3`. */
+  decimals?: number;
   /** Campo de la fila del que leer la divisa (tablas multidivisa). */
   currencyField?: Extract<keyof T, string>;
   /** Color del importe: `negative` para gastos, `positive` para ingresos, `auto` por signo. */

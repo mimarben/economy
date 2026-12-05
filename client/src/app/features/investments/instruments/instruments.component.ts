@@ -78,6 +78,7 @@ export class InstrumentsComponent implements OnInit {
           .map(field => {
             if (field.key === 'is_active') return { ...field, defaultValue: true };
             if (field.key === 'currency') return { ...field, type: 'select', options: currencyOptions };
+            if (field.key === 'asset_class') return { ...field, defaultValue: field.options?.[0]?.value ?? null };
             if (field.key === 'exchange' || field.key === 'quote_currency') {
               return {
                 ...field,

@@ -1,5 +1,6 @@
 from typing import List
-from datetime import date as DateType
+from datetime import date as DateType, datetime
+from decimal import Decimal
 from pydantic import BaseModel, Field
 
 
@@ -54,3 +55,48 @@ class SummaryResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class WealthAccount(BaseModel):
+    account_id: int
+    account_name: str
+    currency: str
+    owners: str
+    cash: Decimal | None
+    cash_reconciled: bool
+    deposits: Decimal
+    investments: Decimal
+    known_capital: Decimal
+    investment_items: int
+    unvalued_positions: int
+
+
+class WealthOwner(BaseModel):
+    owner_key: str
+    owner_name: str
+    account_count: int
+    cash: Decimal
+    deposits: Decimal
+    investments: Decimal
+    known_capital: Decimal
+    investment_items: int
+    unreconciled_accounts: int
+    unvalued_positions: int
+
+
+class WealthTotals(BaseModel):
+    cash: Decimal
+    deposits: Decimal
+    investments: Decimal
+    known_capital: Decimal
+    investment_items: int
+    unreconciled_accounts: int
+    unvalued_positions: int
+
+
+class WealthSummaryResponse(BaseModel):
+    generated_at: datetime
+    currency: str = "EUR"
+    totals: WealthTotals
+    owners: list[WealthOwner]
+    accounts: list[WealthAccount]

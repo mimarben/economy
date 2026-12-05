@@ -4,6 +4,8 @@
   [loading]="isLoading()"
   [errorMessage]="errorMessage()"
   [showAdd]="true"
+  [confirmDelete]="false"
   (edit)="edit($event)"
+  (delete)="delete($event)"
   (add)="add()"
 ></app-data-table>

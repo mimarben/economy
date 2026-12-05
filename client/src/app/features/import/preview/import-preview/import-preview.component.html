@@ -216,7 +216,7 @@
     <ng-container matColumnDef="amount">
       <th mat-header-cell *matHeaderCellDef class="col-amount"> {{ 'labels.amount' | translate }} </th>
       <td mat-cell *matCellDef="let t" class="col-amount" [class.amount-expense]="t.amount < 0" [class.amount-income]="t.amount >= 0">
-        {{ t.amount | number:'1.2-2' }} €
+        {{ t.amount | number:'1.2-2' }} {{ t.currency || 'EUR' }}
       </td>
     </ng-container>
 
