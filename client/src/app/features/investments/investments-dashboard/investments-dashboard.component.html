@@ -18,37 +18,43 @@
   }
 
   @if (listing(); as data) {
-    <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+    <div class="summary-grid-wrapper grid grid-cols-1 gap-3">
       @for (total of data.totals; track total.currency) {
-        <mat-card appearance="outlined" class="summary-card">
+        <mat-card appearance="outlined" class="summary-card summary-card-wide">
           <mat-card-content>
             <header class="flex items-center justify-between gap-3">
-              <h2>{{ total.currency }}</h2>
-              <span class="muted">{{ 'investments_dashboard.kpi.positions' | translate }}: {{ total.positions }}</span>
+              <div class="summary-heading">
+                <mat-icon aria-hidden="true">
+                  {{ (total.unrealized_pl ?? 0) >= 0 ? 'trending_up' : 'trending_down' }}
+                </mat-icon>
+                <div>
+                  <h2>{{ 'investments_dashboard.summary.title' | translate }}</h2>
+                  <span class="muted">{{ total.currency }} · {{ total.positions }} {{ 'investments_dashboard.kpi.positions' | translate }}</span>
+                </div>
+              </div>
             </header>
-            <dl class="summary-grid grid grid-cols-2 gap-3">
-              <div>
-                <dt>{{ 'investments_dashboard.kpi.market_value' | translate }}</dt>
-                <dd>{{ (total.market_value | number:'1.2-2') ?? '—' }}</dd>
-              </div>
-              <div>
-                <dt>{{ 'investments_dashboard.kpi.manual_value' | translate }}</dt>
-                <dd>{{ (total.bank_value | number:'1.2-2') ?? '—' }}</dd>
-              </div>
+            <dl class="summary-grid grid grid-cols-2 gap-3 md:grid-cols-4">
               <div>
                 <dt>{{ 'investments_dashboard.kpi.total_contributed' | translate }}</dt>
-                <dd>{{ total.net_contributed | number:'1.2-2' }}</dd>
+                <dd>{{ total.net_contributed | number:'1.2-2' }} {{ total.currency }}</dd>
               </div>
               <div>
-                <dt>{{ 'investments_dashboard.kpi.unrealized_pl' | translate }}</dt>
+                <dt>{{ 'investments_dashboard.kpi.market_value' | translate }}</dt>
+                <dd>{{ (total.market_value | number:'1.2-2') ?? '—' }} {{ total.currency }}</dd>
+              </div>
+              <div>
+                <dt>{{ 'investments_dashboard.kpi.gain_pct' | translate }}</dt>
+                <dd [class.positive]="(total.pl_pct ?? 0) >= 0" [class.negative]="(total.pl_pct ?? 0) < 0">
+                  {{ (total.pl_pct | number:'1.2-2') ?? '—' }} %
+                </dd>
+              </div>
+              <div>
+                <dt>{{ 'investments_dashboard.kpi.gain_eur' | translate }}</dt>
                 <dd [class.positive]="(total.unrealized_pl ?? 0) > 0" [class.negative]="(total.unrealized_pl ?? 0) < 0">
-                  {{ (total.unrealized_pl | number:'1.2-2') ?? '—' }}
+                  {{ (total.unrealized_pl | number:'1.2-2') ?? '—' }} {{ total.currency }}
                 </dd>
               </div>
             </dl>
-            @if (total.unvalued) {
-              <p class="muted">{{ 'investments_dashboard.unvalued' | translate: { count: total.unvalued } }}</p>
-            }
           </mat-card-content>
         </mat-card>
       }
@@ -205,7 +211,7 @@
                   <small>{{ 'managed_portfolio.gain' | translate }}</small>
                 } @else if (row.unrealized_pl != null) {
                   {{ row.unrealized_pl | number:'1.2-2' }} {{ row.currency }}
-                  @if (row.asset_class === 'MANAGED_PORTFOLIO' && row.pl_pct != null) {
+                  @if (row.pl_pct != null) {
                     <small>{{ row.pl_pct | number:'1.2-2' }} %</small>
                   }
                 } @else {
@@ -290,6 +296,8 @@
                         <strong>{{ part.name }}</strong>
                         @if (part.isin) { <small>{{ part.isin }}</small> }
                         @if (part.asset_class) { <small class="chip">{{ part.asset_class }}</small> }
+                        @if (part.units != null) { <small>{{ 'investments_dashboard.col.units' | translate }}: {{ part.units | number:'1.0-8' }}</small> }
+                        @if (part.avg_price != null) { <small>{{ 'investments_dashboard.avg_price' | translate }}: {{ part.avg_price | number:'1.2-8' }} {{ part.currency }}</small> }
                       </span>
                       <span class="composition-values">
                         <span class="weight">{{ part.weight | number:'1.1-1' }}%</span>
@@ -302,7 +310,15 @@
                       </span>
                       <span class="quote-info">
                         @if (part.last_price != null) {
-                          <span class="price">{{ part.last_price | number:'1.4-8' }} {{ part.quote_currency }}</span>
+                          <span class="price">{{ part.units | number:'1.0-8' }} × {{ part.last_price | number:'1.4-8' }} {{ part.quote_currency }}</span>
+                          @if (part.estimated_market_value != null) {
+                            <small>{{ 'investments_dashboard.col.market_value' | translate }}: {{ part.estimated_market_value | number:'1.2-2' }} {{ part.quote_currency }}</small>
+                          }
+                          @if (part.gain_abs != null) {
+                            <small [class.positive]="part.gain_abs > 0" [class.negative]="part.gain_abs < 0">
+                              {{ part.gain_abs | number:'1.2-2' }} {{ part.quote_currency }} · {{ part.gain_pct | number:'1.2-2' }} %
+                            </small>
+                          }
                           @if (part.quoted_at) { <small>{{ part.quoted_at | date:'dd/MM/yyyy HH:mm':'+0000' }}</small> }
                         } @else if (!part.isin && !part.note) {
                           <small class="no-ticker">{{ 'investments_dashboard.status.no_ticker' | translate }}</small>

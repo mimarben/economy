@@ -68,7 +68,11 @@ Implementación basada en la referencia oficial:
 
 La autenticación, URL base, timeout, throttling, caché, historial y normalización quedan centralizados en el proveedor/servicio backend.
 
-Al actualizar cotizaciones, el backend usa `EULERPOOL_API_URL`. Si hay ISIN y ticker, se comprueba que el perfil de la plaza elegida corresponde al ISIN antes de usar su precio. No se sustituye por otra plaza si no se puede verificar. En posiciones antiguas con solo ISIN no se verifica una plaza específica.
+Al actualizar cotizaciones, las acciones y ETF con ISIN y ticker solo usan el precio de la plaza elegida si se puede verificar el ISIN. Para un fondo identificado por ISIN, se busca primero su valor liquidativo en Yahoo Finance, sin exigir el ticker ni la plaza del catálogo; Eulerpool queda como alternativa. Cuando el fondo cotiza en otra divisa, la valoración puede usar el tipo de cambio publicado por Yahoo; el importe convertido no se registra como cierre oficial.
+
+Para criptomonedas con un par explícito como `BTC-EUR`, se consulta ese par sin añadir el sufijo de una bolsa. También se admite el formato antiguo `BTC--EUR`.
+
+El refresco del panel limita la espera de los proveedores a 40 segundos. Actualiza `market_quotes` con la primera cotización disponible para cada instrumento y conserva la anterior si no hay respuesta a tiempo. La fecha de consulta y la fecha de la cotización se guardan por separado.
 
 El panel abre con las últimas cotizaciones guardadas y permite refrescarlas globalmente o por posición. Muestra el coste medio unitario ponderado de las unidades que quedan (sin comisiones), la última cotización y su fecha, el valor de mercado y el último valor bancario por separado. Los totales no mezclan divisas.
 

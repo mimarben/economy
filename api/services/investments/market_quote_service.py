@@ -1,4 +1,6 @@
 """Market-data orchestration, quote persistence and investment dashboard."""
+from concurrent.futures import Future, ThreadPoolExecutor, wait
+from dataclasses import replace
 from datetime import date as DateType, datetime, time, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 import inspect
@@ -13,6 +15,7 @@ from models import (
     ActionEnum,
     Instrument,
     Investment,
+    InvestmentInstrument,
     InvestmentLog,
     MarketQuote,
     MarketQuoteHistory,
@@ -35,11 +38,11 @@ from schemas.investments.market_quote_schema import (
 )
 from schemas.investments.position_schema import PositionOut, PositionTotals
 from services.investments.eulerpool_market_provider import EulerpoolMarketProvider
-from services.investments.yahoo_market_provider import YahooMarketProvider
 from services.investments.market_provider import (
     HistoryPoint,
     MarketDataProvider,
     ProviderQuote,
+    crypto_pair_symbol,
     listing_symbol,
 )
 from services.investments.position_calculator import (
@@ -49,6 +52,7 @@ from services.investments.position_calculator import (
     SELL,
     WITHDRAW,
     MovementLine,
+    calculate,
 )
 from services.investments.yahoo_market_provider import YahooMarketProvider
 from services.logs.logger_service import setup_logger
@@ -59,6 +63,8 @@ STATUS_OK = "ok"
 STATUS_STALE = "stale"
 STATUS_UNAVAILABLE = "unavailable"
 STATUS_CURRENCY_MISMATCH = "currency_mismatch"
+_REFRESH_DEADLINE_SECONDS = 40  # Leave time to persist quotes before nginx's 60 s timeout.
+_QUOTE_WORKERS = ThreadPoolExecutor(max_workers=4, thread_name_prefix="market-quote")
 
 
 class MarketQuoteService:
@@ -130,39 +136,157 @@ class MarketQuoteService:
     def get_quote_for_instrument(
         self, instrument: Instrument, force_refresh: bool = False
     ) -> MarketQuoteOut:
+        return self.get_quotes_for_instruments([instrument], refresh=force_refresh)[instrument.id]
+
+    def get_quotes_for_instruments(
+        self, instruments: Sequence[Instrument], refresh: bool = False
+    ) -> Dict[int, MarketQuoteOut]:
+        cached = {instrument.id: self._cached_instrument_quote(instrument) for instrument in instruments}
+        if not refresh:
+            return {
+                instrument.id: self._to_out(cached[instrument.id], instrument=instrument)
+                for instrument in instruments
+            }
+
+        futures = {
+            instrument.id: self._submit_instrument_quote(instrument, identifier, cached[instrument.id])
+            for instrument in instruments if (identifier := instrument.isin or instrument.ticker)
+        }
+        done, pending = wait(futures.values(), timeout=_REFRESH_DEADLINE_SECONDS)
+        for future in pending:
+            future.cancel()
+        if pending:
+            logger.warning("Position quote refresh reached its deadline; %d quotes not updated", len(pending))
+
+        # Only provider I/O runs in workers. The request thread owns the ORM session.
+        results = {}
+        for instrument in instruments:
+            future = futures.get(instrument.id)
+            row = cached[instrument.id]
+            results[instrument.id] = (
+                self._save_instrument_quote(instrument, row, future.result())
+                if future is not None and future in done
+                else self._to_out(row, instrument=instrument)
+            )
+        return results
+
+    def _cached_instrument_quote(self, instrument: Instrument) -> Optional[MarketQuote]:
         cached = self.repository.get_by_instrument_id(instrument.id)
-        isin = instrument.isin
-        ticker = getattr(instrument, "ticker", None)
-        exchange = getattr(instrument, "exchange", None)
-        expected_symbol = (
-            listing_symbol(ticker, exchange)
-            if ticker and ticker.strip().upper() != (isin or "").strip().upper()
-            else None
-        )
+        isin, ticker, exchange = instrument.isin, instrument.ticker, instrument.exchange
+        expected_symbol = None
+        if _enum_value(instrument.asset_class) == "CRYPTO":
+            expected_symbol = crypto_pair_symbol(isin, ticker)
         if cached and (
             cached.isin != isin or (expected_symbol and cached.symbol != expected_symbol)
         ):
-            cached = None
-        if not force_refresh:
-            return self._to_out(cached, instrument=instrument)
-        # An instrument is quoted by its ISIN or by the listing the user
-        # chose (ticker + market); instruments with neither (managed
-        # portfolios, cash) have no market quote.
-        if isin is None and ticker is None:
-            return self._to_out(cached, instrument=instrument)
+            return None
+        return cached
 
-        provider_quote = self._fetch_from_providers(
-            isin or ticker,
+    def _submit_instrument_quote(
+        self, instrument: Instrument, identifier: str, cached: Optional[MarketQuote]
+    ) -> Future[Optional[ProviderQuote]]:
+        return _QUOTE_WORKERS.submit(
+            self._retrieve_instrument_quote,
+            identifier,
             cached.symbol if cached else None,
             _enum_value(instrument.asset_class),
-            ticker=ticker,
-            exchange=exchange,
+            instrument.ticker,
+            instrument.exchange,
+            instrument.quote_currency or _currency_code(instrument.currency),
+            _has_fund_isin(instrument),
         )
 
+    def _retrieve_instrument_quote(
+        self, identifier: str, known_symbol: Optional[str], asset_class: Optional[str],
+        ticker: Optional[str], exchange: Optional[str], currency: Optional[str], is_fund: bool,
+    ) -> Optional[ProviderQuote]:
+        quote = self._fetch_from_providers(
+            identifier, known_symbol, asset_class,
+            ticker=None if is_fund else ticker, exchange=None if is_fund else exchange,
+            prefer_yahoo=is_fund,
+        )
+        if quote and is_fund:
+            return self._convert_provider_quote_currency(quote, currency)
+        return quote
+
+    @staticmethod
+    def _normalize_quote_price(raw_price: Decimal, purchase_average: Optional[Decimal]) -> Decimal:
+        if purchase_average is None or purchase_average <= 0 or raw_price <= 0:
+            return raw_price
+
+        candidates = [raw_price]
+        scaled = raw_price
+        for _ in range(-6, 7):
+            candidate = scaled
+            candidates.append(candidate)
+            scaled = scaled / Decimal("10")
+        scaled = raw_price
+        for _ in range(-6, 7):
+            scaled = scaled * Decimal("10")
+            candidates.append(scaled)
+
+        return min(
+            candidates,
+            key=lambda candidate: abs(candidate / purchase_average - Decimal("1")),
+        )
+
+    def _normalize_fund_quote_scale(
+        self, instrument: Instrument, provider_quote: ProviderQuote
+    ) -> ProviderQuote:
+        if _enum_value(instrument.asset_class) not in {"FUND", "MUTUALFUND"}:
+            return provider_quote
+        if provider_quote.last_price is None:
+            return provider_quote
+
+        legs = self.db.execute(
+            select(InvestmentInstrument).where(
+                InvestmentInstrument.instrument_id == instrument.id
+            )
+        ).scalars().all()
+        averages = []
+        for leg in legs:
+            logs = self.investment_log_repository.get_by_investment(leg.investment_id)
+            leg_logs = [log for log in logs if log.investment_instrument_id == leg.id]
+            metrics, _ = calculate(leg_logs)
+            if metrics.avg_price is not None and metrics.avg_price > 0:
+                averages.append(metrics.avg_price)
+
+        if not averages:
+            return provider_quote
+        purchase_average = sum(averages, Decimal("0")) / Decimal(len(averages))
+        normalized = self._normalize_quote_price(provider_quote.last_price, purchase_average)
+        if normalized == provider_quote.last_price:
+            return provider_quote
+
+        previous_close = (
+            self._normalize_quote_price(provider_quote.previous_close, purchase_average)
+            if provider_quote.previous_close is not None else None
+        )
+        logger.info(
+            "Normalized fund quote scale for instrument %s: %s -> %s (purchase average %s)",
+            instrument.id,
+            provider_quote.last_price,
+            normalized,
+            purchase_average,
+        )
+        return replace(
+            provider_quote,
+            last_price=normalized,
+            previous_close=previous_close,
+        )
+
+    def _save_instrument_quote(
+        self, instrument: Instrument, cached: Optional[MarketQuote], provider_quote: Optional[ProviderQuote]
+    ) -> MarketQuoteOut:
         if provider_quote is None or provider_quote.last_price is None:
             logger.warning("No provider returned a quote for instrument %s", instrument.id)
             return self._to_out(cached, instrument=instrument)
 
+        if cached is not None and cached.source == "manual":
+            return self._to_out(cached, instrument=instrument)
+
+        provider_quote = self._normalize_fund_quote_scale(instrument, provider_quote)
+        isin, ticker, exchange = instrument.isin, instrument.ticker, instrument.exchange
         currency = self._quote_currency(provider_quote, cached, instrument)
         cached = self.repository.upsert(MarketQuote(
             instrument_id=instrument.id,
@@ -175,7 +299,7 @@ class MarketQuoteService:
             previous_close=provider_quote.previous_close,
             source=provider_quote.source,
             fetched_at=datetime.utcnow(),
-            quoted_at=provider_quote.quoted_at,
+            quoted_at=_utc_naive(provider_quote.quoted_at) if provider_quote.quoted_at else None,
             price_type=provider_quote.price_type or "EOD",
         ))
         listing = verified_close_key(instrument)
@@ -421,8 +545,13 @@ class MarketQuoteService:
         asset_class: Optional[str],
         ticker: Optional[str] = None,
         exchange: Optional[str] = None,
+        prefer_yahoo: bool = False,
     ) -> Optional[ProviderQuote]:
-        for provider in self.providers:
+        providers = (
+            sorted(self.providers, key=lambda provider: provider.source_name != "yahoo")
+            if prefer_yahoo else self.providers
+        )
+        for provider in providers:
             try:
                 parameters = inspect.signature(provider.fetch_quote).parameters
                 kwargs: dict = {}
@@ -442,6 +571,37 @@ class MarketQuoteService:
             if quote is not None and quote.last_price is not None:
                 return quote
         return None
+
+    def _convert_provider_quote_currency(
+        self, provider_quote: ProviderQuote, target_currency: Optional[str]
+    ) -> ProviderQuote:
+        source = (provider_quote.currency or "").upper()
+        target = (target_currency or "").upper()
+        if not source or not target or source == target:
+            return provider_quote
+
+        yahoo = next((provider for provider in self.providers if provider.source_name == "yahoo"), None)
+        if yahoo is None:
+            return provider_quote
+        pair = f"{source}{target}=X"
+        fx = yahoo.fetch_quote(pair, known_symbol=pair)
+        if fx is None or fx.last_price is None or not fx.last_price.is_finite() or fx.last_price <= 0:
+            logger.warning(
+                "Could not convert quote for identifier %s from %s to %s",
+                provider_quote.isin,
+                source,
+                target,
+            )
+            return provider_quote
+
+        rate = fx.last_price
+        return replace(
+            provider_quote,
+            currency=target,
+            last_price=(provider_quote.last_price * rate).quantize(Decimal("0.00000001")),
+            previous_close=None,
+            is_daily_close=False,
+        )
 
     @staticmethod
     def _quote_currency(
@@ -708,13 +868,16 @@ def _daily_listing(instrument: Instrument) -> Optional[str]:
     return f"{isin}:{symbol}@{instrument.exchange.strip().upper()}"
 
 
-def verified_close_key(instrument: Instrument) -> Optional[str]:
-    isin = instrument.isin or ""
-    if (
+def _has_fund_isin(instrument: Instrument) -> bool:
+    return (
         _enum_value(instrument.asset_class) == "FUND"
-        and re.fullmatch(ISIN_PATTERN, isin)
-    ):
-        return f"NAV:{isin}"
+        and re.fullmatch(ISIN_PATTERN, instrument.isin or "") is not None
+    )
+
+
+def verified_close_key(instrument: Instrument) -> Optional[str]:
+    if _has_fund_isin(instrument):
+        return f"NAV:{instrument.isin}"
     return _daily_listing(instrument)
 
 

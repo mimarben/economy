@@ -294,6 +294,9 @@
     "title": "Composiciones de Cartera"
   },
   "investments_dashboard": {
+    "summary": {
+      "title": "Resumen de la cartera"
+    },
     "group": {
       "funds": "Fondos de la cartera",
       "units": "Participaciones",
@@ -339,7 +342,9 @@
       "without_isin": "Sin ISIN",
       "updated": "Actualizado",
       "manual_value": "Valor registrado",
-      "manual_value_hint": "Incluye la última valoración registrada a mano de las posiciones sin ISIN"
+      "manual_value_hint": "Incluye la última valoración registrada a mano de las posiciones sin ISIN",
+      "gain_pct": "Ganancia",
+      "gain_eur": "Euros ganados"
     },
     "col": {
       "fund": "Fondo / ETF",

@@ -294,6 +294,9 @@
     "title": "Portfolio Compositions"
   },
   "investments_dashboard": {
+    "summary": {
+      "title": "Portfolio summary"
+    },
     "group": {
       "funds": "Portfolio funds",
       "units": "Units",
@@ -339,7 +342,9 @@
       "without_isin": "Without ISIN",
       "updated": "Updated",
       "manual_value": "Recorded value",
-      "manual_value_hint": "Includes the last hand-recorded valuation of positions without ISIN"
+      "manual_value_hint": "Includes the last hand-recorded valuation of positions without ISIN",
+      "gain_pct": "Gain",
+      "gain_eur": "Euros gained"
     },
     "col": {
       "fund": "Fund / ETF",

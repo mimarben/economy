@@ -17,7 +17,6 @@ endpoint; if Phase-0 live probes pin the exact JSON, narrow the parsers then.
 """
 import json
 import logging
-import time
 from dataclasses import dataclass, replace
 from datetime import date as DateType, datetime, timedelta, timezone
 from decimal import Decimal
@@ -33,7 +32,9 @@ from services.investments.market_provider import (
     InstrumentSearchResult,
     MarketDataProvider,
     ProviderQuote,
+    RequestThrottle,
     SearchProvider,
+    crypto_pair_symbol,
     listing_symbol,
 )
 from services.logs.logger_service import setup_logger
@@ -52,7 +53,7 @@ _FUND_PROFILE_ENDPOINT = "/api/{version}/mutual-fund/profile/{identifier}"
 _SEARCH_ENDPOINT = "/api/{version}/equity/search"
 
 # Throttle: Eulerpool free tier allows ~3.8 req/s (100k/month).
-_MIN_REQUEST_INTERVAL_SECONDS = 0.3
+_THROTTLE = RequestThrottle(0.3)
 
 
 @dataclass(frozen=True)
@@ -73,7 +74,6 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
     def __init__(self):
         self._api_url = Config.EULERPOOL_API_URL.rstrip("/")
         self._api_key = Config.EULERPOOL_API_KEY
-        self._last_request_at = 0.0
 
     @property
     def source_name(self) -> str:
@@ -108,7 +108,10 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
                 last_price=profile.last_price, previous_close=None, quoted_at=profile.nav_at,
                 price_type="NAV", source=self.source_name, is_daily_close=profile.nav_at is not None,
             )
-        currency_pair = self._currency_for_identifier(isin_upper)
+        currency_pair = (
+            crypto_pair_symbol(isin_upper, ticker)
+            if (asset_class or "").upper() == "CRYPTO" else None
+        ) or self._currency_for_identifier(isin_upper)
         # Listing chosen by the user (ticker + market): quote it or give up,
         # the same ISIN trades in several currencies.
         has_distinct_listing = bool(ticker_upper and ticker_upper != isin_upper)
@@ -119,6 +122,7 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
         identifier = currency_pair or listing or isin_upper
         if not identifier:
             return None
+        pair_currency = currency_pair.rsplit("-", 1)[1] if currency_pair else None
         explicit_isin = isin_upper if isin_upper != ticker_upper else ""
 
         endpoints = self._quote_endpoints(asset_class)
@@ -145,13 +149,15 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
             if len(points) >= 1:
                 last = points[-1]
                 previous = points[-2].price if len(points) >= 2 else None
-                profile = listing_profile if listing else self._resolve_profile(identifier, asset_class)
+                profile = listing_profile
+                if not listing and not currency_pair:
+                    profile = self._resolve_profile(identifier, asset_class)
                 return ProviderQuote(
                     isin=isin,
-                    symbol=listing or (profile.ticker if profile else known_symbol),
+                    symbol=currency_pair or listing or (profile.ticker if profile else known_symbol),
                     name=profile.name if profile else None,
                     instrument_type=profile.instrument_type if profile else None,
-                    currency=profile.currency if profile else None,
+                    currency=pair_currency or (profile.currency if profile else None),
                     last_price=last.price,
                     previous_close=previous,
                     quoted_at=last.quoted_at,
@@ -161,6 +167,10 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
                 )
             inline_quote = parse_inline_quote(payload)
             if inline_quote is not None:
+                if pair_currency:
+                    if inline_quote.currency and inline_quote.currency != pair_currency:
+                        continue
+                    return replace(inline_quote, isin=isin, symbol=currency_pair, currency=pair_currency)
                 if listing:
                     if explicit_isin and inline_quote.isin and inline_quote.isin.upper() != explicit_isin:
                         continue
@@ -174,7 +184,7 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
                     )
                 return inline_quote
 
-        if listing:
+        if listing or currency_pair:
             return None
         profile = self._resolve_profile(identifier, asset_class)
         if profile is None:
@@ -430,7 +440,7 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
 
     def _open_json(self, url: str, timeout: Optional[float] = None) -> Any:
         """Single throttled GET that raises transport errors to the caller."""
-        self._throttle()
+        _THROTTLE.wait()
         request = Request(
             url,
             headers={
@@ -446,14 +456,6 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
     @staticmethod
     def _normalize_instrument_type(raw_type: Optional[str], _source: str) -> Optional[str]:
         return normalize_instrument_type(raw_type)
-
-    def _throttle(self) -> None:
-        now = time.monotonic()
-        wait = self._last_request_at + _MIN_REQUEST_INTERVAL_SECONDS - now
-        if wait > 0:
-            time.sleep(wait)
-        self._last_request_at = time.monotonic()
-
 
 # ======================
 # Parsing helpers (module-level so tests can exercise them directly)

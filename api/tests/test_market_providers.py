@@ -86,6 +86,26 @@ class TestFetchQuote:
         assert quote is not None
         assert quote.symbol == SYMBOL
 
+    def test_fund_search_retries_locale_without_using_an_exchange_listing(self):
+        provider = YahooMarketProvider()
+        calls = []
+
+        def get_json(url):
+            calls.append(url)
+            if "region=US" in url:
+                return {"quotes": [{"symbol": "OTHER.MU", "quoteType": "ETF", "isin": ISIN}]}
+            if "region=GB" in url:
+                return _SEARCH_PAYLOAD
+            return _CHART_PAYLOAD
+
+        provider._get_json = get_json
+        quote = provider.fetch_quote(ISIN, asset_class="FUND")
+
+        assert quote is not None
+        assert (quote.symbol, quote.price_type) == (SYMBOL, "NAV")
+        assert len(calls) == 3
+        assert "/chart/OTHER.MU" not in " ".join(calls)
+
     def test_known_symbol_re_resolves_when_chart_empty(self):
         provider = YahooMarketProvider()
         empty_chart = {"chart": {"result": []}}
@@ -134,6 +154,31 @@ class TestFetchQuote:
         assert quote.currency == "EUR"
         assert len(calls) == 2
         assert calls[1].endswith("/chart/8PSG.DE?range=5d&interval=1d")
+
+    def test_single_isin_listing_fallback_accepts_stale_abbreviation(self):
+        provider = YahooMarketProvider()
+        calls = []
+        search = {"quotes": [
+            {"symbol": "IB28.DE", "quoteType": "ETF"},
+        ]}
+        chart = {
+            "chart": {"result": [{"meta": {
+                "symbol": "IB28.DE", "currency": "EUR",
+                "regularMarketPrice": 5.1278, "chartPreviousClose": 5.1298,
+            }}]}
+        }
+
+        def get_json(url):
+            calls.append(url)
+            return search if "search?" in url else chart
+
+        provider._get_json = get_json
+        quote = provider.fetch_quote("IE000264WWY0", ticker="IBE28", exchange="XETR")
+
+        assert quote is not None
+        assert quote.symbol == "IB28.DE"
+        assert quote.last_price == Decimal("5.1278")
+        assert calls[-1].endswith("/chart/IB28.DE?range=5d&interval=1d")
 
     def test_ticker_without_verified_isin_does_not_fetch_a_fallback_quote(self):
         provider = YahooMarketProvider()

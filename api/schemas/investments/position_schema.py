@@ -40,6 +40,8 @@ class CompositionPart(BaseModel):
     avg_price: Optional[Decimal] = None
     estimated_value: Optional[Decimal] = Field(None, description="Units times average acquisition price, in the position's currency")
     estimated_market_value: Optional[Decimal] = None
+    gain_abs: Optional[Decimal] = None
+    gain_pct: Optional[Decimal] = None
     last_price: Optional[Decimal] = None
     quote_currency: Optional[str] = None
     quoted_at: Optional[datetime] = None

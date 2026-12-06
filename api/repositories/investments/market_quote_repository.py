@@ -74,19 +74,34 @@ class MarketQuoteRepository(BaseRepository[MarketQuote]):
             self._base_query().where(MarketQuote.instrument_id == instrument_id)
         ).scalars().one_or_none()
 
+    def get_existing_by_instrument_id(self, instrument_id: int) -> Optional[MarketQuote]:
+        if instrument_id is None:
+            return None
+        return self.db.execute(
+            select(MarketQuote).where(MarketQuote.instrument_id == instrument_id)
+        ).scalars().first()
+
+    def get_existing_by_isin(self, isin: str | None) -> Optional[MarketQuote]:
+        if not isin:
+            return None
+        return self.db.execute(
+            select(MarketQuote).where(MarketQuote.isin == isin)
+        ).scalars().first()
+
     def upsert(self, quote: MarketQuote) -> MarketQuote:
         """Insert or update by instrument, falling back to legacy ISIN rows."""
         existing = (
-            self.get_by_instrument_id(quote.instrument_id)
+            self.get_existing_by_instrument_id(quote.instrument_id)
             if quote.instrument_id is not None
-            else self.get_by_isin(quote.isin)
+            else self.get_existing_by_isin(quote.isin)
         )
         if existing is None and quote.instrument_id is not None and quote.isin:
-            existing = self.get_by_isin(quote.isin)
+            existing = self.get_existing_by_isin(quote.isin)
 
         if existing is None:
             existing = self.create(quote)
         else:
+            existing.deleted_at = None
             existing.instrument_id = quote.instrument_id
             existing.isin = quote.isin
             existing.symbol = quote.symbol

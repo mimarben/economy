@@ -3,8 +3,10 @@
 All tests run against the in-memory SQLite session from conftest and a
 fake provider, so no network access is involved.
 """
+from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+from threading import Event
 from unittest.mock import patch
 
 import pytest
@@ -15,10 +17,17 @@ from position_helpers import make_instrument
 from services.investments.eulerpool_market_provider import EulerpoolMarketProvider
 from services.investments.market_provider import HistoryPoint, MarketDataProvider, ProviderQuote
 from services.investments.market_quote_service import MarketQuoteService
+from services.investments.yahoo_market_provider import YahooMarketProvider
 
 ISIN_A = "IE00B83YJG36"   # iShares Developed Real Estate
 ISIN_B = "LU0996175948"   # Amundi Index MSCI Emerging Markets
 ISIN_C = "IE0032126645"   # Vanguard U.S. 500
+
+
+def test_normalizes_mutual_fund_quote_with_decimal_scale_error():
+    assert MarketQuoteService._normalize_quote_price(
+        Decimal("115.655"), Decimal("11.19")
+    ) == Decimal("11.5655")
 
 
 class FakeProvider(MarketDataProvider):
@@ -53,6 +62,68 @@ def _quote(isin: str, last: str = "110.0", prev: str = "100.0") -> ProviderQuote
 def _service(db_session, quotes: dict | None = None) -> tuple[MarketQuoteService, FakeProvider]:
     provider = FakeProvider(quotes or {})
     return MarketQuoteService(db_session, providers=[provider]), provider
+
+
+def test_market_refresh_keeps_completed_quotes_when_a_provider_is_slow(db_session, monkeypatch):
+    fast = make_instrument(db_session, "Fast fund", ISIN_A)
+    slow = make_instrument(db_session, "Slow fund", ISIN_B)
+    service, provider = _service(db_session)
+    release = Event()
+
+    def fetch(isin, known_symbol=None):
+        if isin == ISIN_B:
+            release.wait(timeout=5)
+        return _quote(isin)
+
+    provider.fetch_quote = fetch
+    monkeypatch.setattr("services.investments.market_quote_service._REFRESH_DEADLINE_SECONDS", 0.5)
+    try:
+        refreshed = service.get_quotes_for_instruments([slow, fast], refresh=True)
+        assert refreshed[slow.id].status == "unavailable"
+        assert refreshed[fast.id].last_price == Decimal("110")
+        assert service.get_quote_for_instrument(fast).last_price == Decimal("110")
+        assert service.get_quote_for_instrument(slow).last_price is None
+    finally:
+        release.set()
+
+
+def test_fund_refresh_uses_isin_despite_catalog_ticker_and_keeps_converted_cache(db_session):
+    instrument = make_instrument(
+        db_session, "Fund", ISIN_C, ticker="VANUIEI", exchange="XNAV", quote_currency="EUR",
+    )
+    yahoo = YahooMarketProvider()
+    nav = replace(_quote(ISIN_C, "10", "9"), currency="USD", price_type="NAV", source="yahoo")
+    fx = _quote("USDEUR=X", "0.9")
+    service = MarketQuoteService(db_session, providers=[yahoo])
+    with patch.object(yahoo, "fetch_quote", autospec=True, side_effect=[nav, fx]) as fetch:
+        result = service.get_quote_for_instrument(instrument, force_refresh=True)
+        assert fetch.call_args_list[0].args == (ISIN_C,)
+        assert fetch.call_args_list[0].kwargs["ticker"] is None
+        assert fetch.call_args_list[0].kwargs["exchange"] is None
+        assert fetch.call_args_list[1].args == ("USDEUR=X",)
+        assert (result.currency, result.last_price, result.previous_close) == ("EUR", Decimal("9"), None)
+        assert service.get_quote_for_instrument(instrument) == result
+        assert fetch.call_count == 2
+
+
+def test_bitcoin_refresh_caches_eur_pair_with_legacy_ticker_and_exchange(db_session):
+    instrument = make_instrument(
+        db_session, "Bitcoin", "BTC", "CRYPTO", ticker="BTC--EUR", exchange="XETR", quote_currency="EUR",
+    )
+    eulerpool = EulerpoolMarketProvider()
+    yahoo = YahooMarketProvider()
+    service = MarketQuoteService(db_session, providers=[eulerpool, yahoo])
+    chart = {"chart": {"result": [{"meta": {
+        "symbol": "BTC-EUR", "instrumentType": "CRYPTOCURRENCY", "currency": "EUR",
+        "regularMarketPrice": 40722.81, "regularMarketTime": 1796540000,
+    }}]}}
+
+    with patch.object(eulerpool, "_get_json", return_value=None), patch.object(yahoo, "_get_json", return_value=chart) as fetch:
+        result = service.get_quote_for_instrument(instrument, force_refresh=True)
+        assert (result.symbol, result.currency, result.last_price) == ("BTC-EUR", "EUR", Decimal("40722.81"))
+        assert "/chart/BTC-EUR?" in fetch.call_args.args[0]
+        assert service.get_quote_for_instrument(instrument) == result
+        assert fetch.call_count == 1
 
 
 def test_fund_nav_requires_matching_isin_and_real_date_to_enter_history(db_session):

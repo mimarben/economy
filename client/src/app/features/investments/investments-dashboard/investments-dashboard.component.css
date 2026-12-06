@@ -16,11 +16,40 @@ h2, h3 {
 }
 
 .summary-card {
-  border-inline-start: 3px solid var(--mat-sys-primary);
+  border: 1px solid color-mix(in srgb, var(--mat-sys-primary) 20%, transparent);
+}
+
+.summary-card-wide {
+  width: 100%;
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--mat-sys-primary) 10%, white) 0%, white 58%, color-mix(in srgb, #16704c 7%, white) 100%);
+  box-shadow: 0 0.75rem 2rem color-mix(in srgb, var(--mat-sys-primary) 10%, transparent);
+}
+
+.summary-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.summary-heading mat-icon {
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0.65rem;
+  box-sizing: border-box;
+  border-radius: 999px;
+  color: white;
+  background: linear-gradient(135deg, var(--mat-sys-primary), #16704c);
+  box-shadow: 0 0.5rem 1.25rem color-mix(in srgb, var(--mat-sys-primary) 24%, transparent);
+}
+
+.summary-heading h2 {
+  margin: 0;
+  font-size: 1.1rem;
 }
 
 .summary-grid {
-  margin-block: 0.75rem;
+  margin-block: 1rem 0.25rem;
 }
 
 .summary-grid dt, .muted, td small {
@@ -28,8 +57,10 @@ h2, h3 {
 }
 
 .summary-grid dd {
-  font-size: 1.25rem;
-  font-weight: 600;
+  margin-top: 0.25rem;
+  font-size: clamp(1.35rem, 2.4vw, 2rem);
+  font-weight: 750;
+  letter-spacing: -0.02em;
 }
 
 .filters {

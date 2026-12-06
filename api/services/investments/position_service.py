@@ -117,12 +117,7 @@ class PositionService:
             list(instrument_ids)
         )
 
-        quotes = {
-            instrument_id: self.market.get_quote_for_instrument(
-                instrument, force_refresh=refresh
-            )
-            for instrument_id, instrument in instruments.items()
-        }
+        quotes = self.market.get_quotes_for_instruments(list(instruments.values()), refresh=refresh)
         ledgers = {
             row.id: _aggregate_ledgers(logs_by_investment.get(row.id, []))
             for row in rows
@@ -224,6 +219,17 @@ class PositionService:
                 quote = quotes.get(leg.instrument_id) if leg.instrument_id else None
                 leg_value, units, avg_price = leg_values[i]
                 pct = (leg_value * 100 / total_value).quantize(CENT) if total_value > ZERO else ZERO
+                market_value = market_values[i]
+                gain_abs = (
+                    (market_value - leg_value).quantize(CENT)
+                    if market_value is not None and leg_value is not None
+                    else None
+                )
+                gain_pct = (
+                    (gain_abs * 100 / leg_value).quantize(CENT)
+                    if gain_abs is not None and leg_value > ZERO
+                    else None
+                )
 
                 parts.append(CompositionPart(
                     instrument_id=leg.instrument_id or 0,
@@ -236,14 +242,19 @@ class PositionService:
                     units=units,
                     avg_price=avg_price,
                     estimated_value=leg_value,
-                    estimated_market_value=market_values[i],
+                    estimated_market_value=market_value,
+                    gain_abs=gain_abs,
+                    gain_pct=gain_pct,
                     last_price=quote.last_price if quote else None,
                     quote_currency=quote.currency if quote else None,
                     quoted_at=quote.quoted_at if quote else None,
-                    quote_status=quote.status if quote else STATUS_UNAVAILABLE,
+                    quote_status=_quote_status(quote, currency),
                 ))
 
-            if all(value is not None for value in market_values):
+            if len(legs) == 1 and metrics.bank_value is not None:
+                last_value = metrics.bank_value
+                val_source = "bank"
+            elif all(value is not None for value in market_values):
                 last_value = sum(market_values, ZERO)
                 val_source = "market"
                 has_market = True

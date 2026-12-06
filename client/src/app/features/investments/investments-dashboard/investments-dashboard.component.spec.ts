@@ -97,6 +97,7 @@ describe(InvestmentsDashboardComponent.name, () => {
     const numericHeaders = Array.from(view.querySelectorAll('th.numeric'));
     const row = view.querySelector('tr.mat-mdc-row')!;
     expect(numericHeaders.length).toBe(6);
+    expect(view.querySelector('th.mat-column-net_contributed + th.mat-column-value')).not.toBeNull();
     expect(row.textContent).toContain('5,200.00 EUR');
     expect(row.textContent).toContain('Recorded value');
     expect(row.textContent).toContain('No online coverage');

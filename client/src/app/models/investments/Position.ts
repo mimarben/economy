@@ -48,6 +48,8 @@ export interface CompositionPart {
   avg_price?: number | null;
   estimated_value?: number | null;
   estimated_market_value?: number | null;
+  gain_abs?: number | null;
+  gain_pct?: number | null;
   last_price?: number | null;
   quote_currency?: string | null;
   quoted_at?: string | null;

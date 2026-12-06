@@ -5,11 +5,30 @@ series for a security from an external service. They are tried in order by
 MarketQuoteService until one returns data, so a second free API can be added
 later by implementing this interface and appending it to the providers list.
 """
+import re
+import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from datetime import date as DateType, datetime
 from decimal import Decimal
+from threading import Lock
 from typing import Dict, List, Optional
+
+
+class RequestThrottle:
+    """Space request starts across threads without locking the network call."""
+
+    def __init__(self, interval: float):
+        self._interval = interval
+        self._lock = Lock()
+        self._last_started = 0.0
+
+    def wait(self) -> None:
+        with self._lock:
+            delay = self._last_started + self._interval - time.monotonic()
+            if delay > 0:
+                time.sleep(delay)
+            self._last_started = time.monotonic()
 
 
 @dataclass(frozen=True)
@@ -94,6 +113,15 @@ def listing_symbol(ticker: Optional[str], exchange: Optional[str]) -> Optional[s
     if dot and supplied_suffix in EXCHANGE_SUFFIXES.values():
         return ticker if supplied_suffix == suffix else None
     return f"{ticker}.{suffix}" if suffix else ticker
+
+
+def crypto_pair_symbol(identifier: Optional[str], ticker: Optional[str]) -> Optional[str]:
+    """Resolve an explicit crypto pair, including the legacy double dash."""
+    identifier = (identifier or "").strip().upper().replace("--", "-")
+    pair = (ticker or identifier).strip().upper().replace("--", "-")
+    if not re.fullmatch(r"[A-Z0-9]+-[A-Z]{3}", pair):
+        return None
+    return pair if identifier in {"", pair, pair.split("-")[0]} else None
 
 
 class MarketDataProvider(ABC):

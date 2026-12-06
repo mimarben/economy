@@ -43,7 +43,7 @@ export class InvestmentsDashboardComponent implements OnInit {
   private readonly instrumentLegService = inject(InvestmentInstrumentService);
   readonly translate = inject(TranslateService);
 
-  readonly columns = ['expand', 'name', 'category_name', 'units', 'avg_price', 'last_price', 'value', 'net_contributed', 'unrealized_pl', 'status', 'actions'];
+  readonly columns = ['expand', 'name', 'category_name', 'units', 'avg_price', 'last_price', 'net_contributed', 'value', 'unrealized_pl', 'status', 'actions'];
   readonly dataSource = new MatTableDataSource<Position>();
   readonly listing = signal<PositionList | null>(null);
   readonly busy = signal(false);
