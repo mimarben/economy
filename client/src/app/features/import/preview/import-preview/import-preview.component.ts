@@ -31,6 +31,11 @@ interface ReversalPair {
   reversal: ImportTransaction;
 }
 
+interface TransferPair {
+  outflow: ImportTransaction;
+  inflow: ImportTransaction;
+}
+
 /**
  * Review table for the Excel import flow (exception-first workflow).
  *
@@ -168,6 +173,51 @@ export class ImportPreviewComponent implements AfterViewInit, OnChanges, OnDestr
     return Array.from(groups.values())
       .filter((group) => group.charges.length === 1 && group.reversals.length === 1)
       .map((group) => ({ charge: group.charges[0], reversal: group.reversals[0] }));
+  }
+
+  get transferPairs(): TransferPair[] {
+    const outflows = this.transactions.filter(t =>
+      t.amount < 0 && t.account_id != null &&
+      /^\d{4}-\d{2}-\d{2}$/.test(t.date),
+    );
+    const inflows = this.transactions.filter(t =>
+      t.amount > 0 && t.account_id != null &&
+      /^\d{4}-\d{2}-\d{2}$/.test(t.date),
+    );
+    const pairs: TransferPair[] = [];
+
+    for (const outflow of outflows) {
+      if (outflow.transfer_account_id != null) continue;
+      const candidates = inflows.filter(inflow =>
+        inflow.transfer_account_id == null
+        && inflow.account_id !== outflow.account_id
+        && inflow.date === outflow.date
+        && Math.abs(inflow.amount) === Math.abs(outflow.amount),
+      );
+      if (candidates.length === 1) {
+        pairs.push({ outflow, inflow: candidates[0] });
+      }
+    }
+    return pairs;
+  }
+
+  setTransferConfirmed(pair: TransferPair, confirmed: boolean): void {
+    if (confirmed) {
+      pair.outflow.transfer_account_id = pair.inflow.account_id;
+      pair.inflow.transfer_account_id = pair.outflow.account_id;
+      pair.outflow.ignore_in_analysis = true;
+      pair.inflow.ignore_in_analysis = true;
+      pair.outflow.selected = false;
+      pair.inflow.selected = false;
+    } else {
+      pair.outflow.transfer_account_id = null;
+      pair.inflow.transfer_account_id = null;
+      pair.outflow.ignore_in_analysis = false;
+      pair.inflow.ignore_in_analysis = false;
+      pair.outflow.selected = true;
+      pair.inflow.selected = true;
+    }
+    this.updateDataSource();
   }
 
   setPairExcluded(pair: ReversalPair, excluded: boolean): void {

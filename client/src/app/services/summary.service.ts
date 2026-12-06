@@ -84,6 +84,7 @@ export interface WealthAccount {
   known_capital: number;
   investment_items: number;
   unvalued_positions: number;
+  wealth_type: 'bank' | 'investment' | 'mixed';
 }
 
 export interface WealthSummaryResponse {

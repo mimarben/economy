@@ -127,6 +127,20 @@ export class BanksAccountsComponent implements OnInit {
             multiple: true,
           };
         });
+        if (!this.formFields.some((field) => field.key === 'wealth_type')) {
+          this.formFields.push({
+            key: 'wealth_type',
+            label: 'labels.account_wealth_type',
+            type: 'select',
+            required: true,
+            defaultValue: 'bank',
+            options: [
+              { value: 'bank', label: 'labels.account_wealth_bank' },
+              { value: 'investment', label: 'labels.account_wealth_investment' },
+              { value: 'mixed', label: 'labels.account_wealth_mixed' },
+            ],
+          });
+        }
 
         this.columns.set([
           ...this.buildColumns(this.formFields),

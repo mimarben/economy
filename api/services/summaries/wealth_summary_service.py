@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
-from models.core.enums import CurrencyEnum
+from models.core.enums import AccountWealthTypeEnum, CurrencyEnum
 from repositories.finance.account_repository import AccountRepository
 from repositories.savings.saving_repository import SavingRepository
 from schemas.summaries.summary_schema import (
@@ -75,11 +75,17 @@ class WealthSummaryService:
                 if hasattr(account.currency, "value")
                 else str(account.currency)
             )
+            wealth_type = (
+                account.wealth_type.value
+                if hasattr(account.wealth_type, "value")
+                else str(account.wealth_type or "bank")
+            )
             cash = (
                 Decimal(str(account.balance))
                 if account.balance_reconciled
                 and account.balance is not None
                 and currency == "EUR"
+                and wealth_type != AccountWealthTypeEnum.INVESTMENT.value
                 else None
             )
             deposits = deposits_by_account[account.id]
@@ -95,6 +101,7 @@ class WealthSummaryService:
                 account_name=account.name,
                 currency=currency,
                 owners=owner_name,
+                wealth_type=wealth_type,
                 cash=cash,
                 cash_reconciled=bool(account.balance_reconciled),
                 deposits=deposits,

@@ -73,6 +73,12 @@ class CardTypeEnum(str, enum.Enum):
     REVOLVING = "revolving"
 
 
+class AccountWealthTypeEnum(str, enum.Enum):
+    BANK = "bank"
+    INVESTMENT = "investment"
+    MIXED = "mixed"
+
+
 class MarketEnum(str, enum.Enum):
     """MIC codes for the most common exchanges / trading venues."""
     XETR = "XETR"   # Xetra (Frankfurt)

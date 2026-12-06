@@ -451,7 +451,8 @@ export class ExcelImportComponent implements OnInit {
   confirmImport() {
     // Only process transactions marked as importable (selected: true)
     const importable = this.transactions.filter((t) => t.selected);
-    if (!importable.length) {
+    const transferRows = this.transactions.filter((t) => t.transfer_account_id != null);
+    if (!importable.length && !transferRows.length) {
       this.toastService.warning('excel_import.nothing_selected');
       return;
     }
@@ -459,13 +460,19 @@ export class ExcelImportComponent implements OnInit {
     // Only include transactions that have a category assigned
     const validTransactions = importable.filter((t) => t.suggestedCategoryId);
     const excludedNoCategory = importable.length - validTransactions.length;
-    if (!validTransactions.length) {
+    if (!validTransactions.length && !transferRows.length) {
       this.toastService.warning('excel_import.no_categories');
       return;
     }
 
-    const expenses = validTransactions.filter((t) => t.amount < 0);
-    const incomes = validTransactions.filter((t) => t.amount >= 0);
+    const expenses = [
+      ...validTransactions.filter((t) => t.amount < 0),
+      ...transferRows.filter((t) => t.amount < 0),
+    ];
+    const incomes = [
+      ...validTransactions.filter((t) => t.amount >= 0),
+      ...transferRows.filter((t) => t.amount >= 0),
+    ];
 
     const expensesDraftPayload = expenses.map((t) => ({
       name: String(t.description).trim().slice(0, 255),
@@ -477,6 +484,7 @@ export class ExcelImportComponent implements OnInit {
       account_id: t.account_id ?? this.selectedAccount?.id,
       card_id: t.card_id ?? this.selectedCard?.id ?? null,
       ignore_in_analysis: t.ignore_in_analysis ?? false,
+      transfer_account_id: t.transfer_account_id ?? null,
       currency: t.currency ?? CurrencyEnum.EUR,
       user_id: t.user_id ?? this.selectedUserId,
     }));
@@ -490,6 +498,7 @@ export class ExcelImportComponent implements OnInit {
       source_id: t.source_id ?? t.suggestedSourceId,
       account_id: t.account_id ?? this.selectedAccount?.id,
       ignore_in_analysis: t.ignore_in_analysis ?? false,
+      transfer_account_id: t.transfer_account_id ?? null,
       currency: t.currency ?? CurrencyEnum.EUR,
       user_id: t.user_id ?? this.selectedUserId,
     }));

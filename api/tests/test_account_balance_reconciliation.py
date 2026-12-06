@@ -2,7 +2,7 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from models import (
     Account,
@@ -12,6 +12,7 @@ from models import (
     IncomesCategory,
     Source,
     User,
+    Transfer,
 )
 from models.core.enums import CurrencyEnum, SourceTypeEnum, UserRoleEnum
 from schemas.expenses.expense_schema import ExpenseCreate, ExpenseUpdate
@@ -313,6 +314,77 @@ def test_unreconciled_account_is_not_reinterpreted_automatically(db_session):
     assert db_session.scalar(
         select(AccountBalanceLog.id).where(AccountBalanceLog.account_id == account.id)
     ) is None
+
+
+def test_imported_internal_transfer_updates_both_accounts_once(db_session):
+    account, expense_category, income_category, expense_source, income_source, user = _seed_context(db_session)
+    target = Account(
+        name="Destination account",
+        iban="ES12345678901234567892",
+        currency=CurrencyEnum.EUR,
+        balance=Decimal("100.00"),
+        balance_reconciled=True,
+        active=True,
+        bank=account.bank,
+        users=[user],
+    )
+    db_session.add(target)
+    db_session.commit()
+    AccountService(db_session).reconcile(
+        target.id,
+        AccountReconcile(
+            balance=Decimal("100.00"),
+            balance_date=date(2026, 12, 1),
+            balance_note="Saldo destino",
+        ),
+    )
+
+    payload = BulkImportRequest(
+        auto_categorize=False,
+        expenses=[
+            ExpenseImportCreate(
+                name="Traspaso interno",
+                description="Traspaso interno",
+                amount=100,
+                date="2026-12-12",
+                currency="EUR",
+                user_id=user.id,
+                account_id=account.id,
+                transfer_account_id=target.id,
+            )
+        ],
+        incomes=[
+            IncomeImportCreate(
+                description="Traspaso interno",
+                amount=100,
+                date="2026-12-12",
+                currency="EUR",
+                account_id=target.id,
+                transfer_account_id=account.id,
+            )
+        ],
+    )
+
+    result = ImportService(db_session).import_transactions_atomic(payload)
+    db_session.refresh(account)
+    db_session.refresh(target)
+
+    assert result["inserted"] == 0
+    assert account.balance == Decimal("900.00")
+    assert target.balance == Decimal("200.00")
+    transfer = db_session.scalar(
+        select(Transfer).where(Transfer.from_account_id == account.id)
+    )
+    assert transfer is not None
+    assert transfer.amount == Decimal("100.00")
+
+    ImportService(db_session).import_transactions_atomic(payload)
+    count = db_session.scalar(
+        select(func.count()).select_from(Transfer).where(
+            Transfer.from_account_id == account.id,
+        )
+    )
+    assert count == 1
 
 
 def test_backdated_movement_before_checkpoint_does_not_change_cached_balance(db_session):

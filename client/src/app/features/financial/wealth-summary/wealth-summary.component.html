@@ -143,6 +143,14 @@
                 <small>{{ row.currency }}</small>
               </td>
             </ng-container>
+            <ng-container matColumnDef="wealth_type">
+              <th mat-header-cell *matHeaderCellDef>{{ 'wealth.account_type' | translate }}</th>
+              <td mat-cell *matCellDef="let row">
+                <span class="status-chip">
+                  {{ ('wealth.account_type_' + row.wealth_type) | translate }}
+                </span>
+              </td>
+            </ng-container>
             <ng-container matColumnDef="owners">
               <th mat-header-cell *matHeaderCellDef>{{ 'wealth.owners' | translate }}</th>
               <td mat-cell *matCellDef="let row">{{ row.owners }}</td>

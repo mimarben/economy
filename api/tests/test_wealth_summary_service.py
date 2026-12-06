@@ -3,7 +3,11 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 from models import Account, Bank, Saving, User
-from models.core.enums import CurrencyEnum, UserRoleEnum
+from models.core.enums import (
+    AccountWealthTypeEnum,
+    CurrencyEnum,
+    UserRoleEnum,
+)
 from services.summaries.wealth_summary_service import WealthSummaryService
 
 
@@ -94,6 +98,44 @@ def test_wealth_summary_groups_shared_account_once_and_excludes_unreconciled_cas
     assert shared_owner.account_count == 1
     assert shared_owner.known_capital == Decimal("3500")
     assert shared_owner.investment_items == 1
+
+
+def test_wealth_summary_excludes_custody_balance_from_cash(db_session):
+    bank = Bank(name="Custody Bank", cif="W00000001", active=True)
+    miguel = _user("Miguel", "55555555D")
+    custody = Account(
+        name="Broker custody",
+        iban="ES5555555555555555555555",
+        currency=CurrencyEnum.EUR,
+        balance=Decimal("30000"),
+        balance_reconciled=True,
+        wealth_type=AccountWealthTypeEnum.INVESTMENT,
+        active=True,
+        bank=bank,
+        users=[miguel],
+    )
+    db_session.add_all([custody])
+    db_session.commit()
+
+    service = WealthSummaryService(db_session)
+    service.position_service = SimpleNamespace(
+        list_positions=lambda user_id=None: SimpleNamespace(positions=[
+            SimpleNamespace(
+                parent_investment_id=None,
+                account_id=custody.id,
+                currency="EUR",
+                value=Decimal("28000"),
+                position_status="ACTIVE",
+            ),
+        ])
+    )
+
+    result = service.get_summary()
+
+    assert result.totals.cash == Decimal("0")
+    assert result.totals.investments == Decimal("28000")
+    assert result.totals.known_capital == Decimal("28000")
+    assert result.accounts[0].wealth_type == "investment"
 
 
 def test_wealth_summary_scopes_accounts_to_user(db_session):

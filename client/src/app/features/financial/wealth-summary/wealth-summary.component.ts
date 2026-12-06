@@ -41,6 +41,7 @@ export class WealthSummaryComponent implements OnInit {
   readonly summary = signal<WealthSummaryResponse | null>(null);
   readonly displayedColumns = [
     'account',
+    'wealth_type',
     'owners',
     'cash',
     'deposits',

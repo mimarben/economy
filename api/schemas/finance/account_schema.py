@@ -4,7 +4,7 @@ from typing import List, Optional
 from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from models.core.enums import CurrencyEnum
+from models.core.enums import AccountWealthTypeEnum, CurrencyEnum
 from schemas.core.audit_schema import AuditFields
 from schemas.cards.card_schema import CardRead
 from schemas.users.user_schema import UserRead, UserCompact
@@ -20,6 +20,9 @@ class AccountBase(BaseModel):
         decimal_places=10
     )
     active: bool = Field(default=True)
+    wealth_type: AccountWealthTypeEnum = Field(
+        default=AccountWealthTypeEnum.BANK,
+    )
     bank_id: int = Field(..., gt=0, json_schema_extra={"ui_type": "select", "relation": "bank"})
     import_origin_id: Optional[int] = Field(None, gt=0, json_schema_extra={"ui_type": "select", "relation": "import-origin"})
     import_profile_id: Optional[int] = Field(None, gt=0, json_schema_extra={"ui_type": "select", "relation": "import-profile"})
@@ -59,6 +62,7 @@ class AccountUpdate(BaseModel):
     currency: Optional[CurrencyEnum] = None
     balance: Optional[Decimal] = None
     active: Optional[bool] = None
+    wealth_type: Optional[AccountWealthTypeEnum] = None
     bank_id: Optional[int] = Field(None, gt=0)
     import_origin_id: Optional[int] = Field(None, gt=0)
     import_profile_id: Optional[int] = Field(None, gt=0)

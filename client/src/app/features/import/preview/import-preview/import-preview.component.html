@@ -15,6 +15,32 @@
                 @if (pair.charge.ignore_in_analysis && pair.reversal.ignore_in_analysis) {
                   {{ 'excel_import.reversal_excluded' | translate }}
                 }
+
+                @if (transferPairs; as pairs) {
+                  @if (pairs.length > 0) {
+                    <section class="reversal-review" aria-labelledby="transfer-heading">
+                      <h2 id="transfer-heading">{{ 'excel_import.transfer_heading' | translate: { count: pairs.length } }}</h2>
+                      <p>{{ 'excel_import.transfer_help' | translate }}</p>
+                      <ul>
+                        @for (pair of pairs; track pair.outflow) {
+                          <li>
+                            <div class="reversal-details">
+                              <strong>
+                                {{ accountName(pair.outflow.account_id) }} → {{ accountName(pair.inflow.account_id) }}
+                              </strong>
+                              <span>{{ pair.outflow.description }} · {{ pair.outflow.date | date:'dd/MM/yyyy' }}</span>
+                              <span>{{ pair.outflow.amount | number:'1.2-2' }} € → {{ pair.inflow.amount | number:'1.2-2' }} €</span>
+                            </div>
+                            <button mat-stroked-button type="button"
+                                    (click)="setTransferConfirmed(pair, true)">
+                              {{ 'excel_import.transfer_confirm' | translate }}
+                            </button>
+                          </li>
+                        }
+                      </ul>
+                    </section>
+                  }
+                }
               </span>
             </div>
             <button mat-stroked-button type="button"

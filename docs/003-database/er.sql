@@ -123,6 +123,7 @@ CREATE TABLE IF NOT EXISTS accounts (
     iban VARCHAR NOT NULL,
     balance NUMERIC(20, 10),
     balance_reconciled BOOLEAN NOT NULL DEFAULT false,
+    wealth_type VARCHAR(10) NOT NULL DEFAULT 'bank',
     active BOOLEAN NOT NULL,
     bank_id INTEGER NOT NULL,
     import_origin_id INTEGER,
@@ -166,6 +167,21 @@ CREATE TABLE IF NOT EXISTS account_balance_logs (
     deleted_at TIMESTAMP,
     PRIMARY KEY (id),
     CONSTRAINT fk_account_balance_logs_account_id FOREIGN KEY (account_id) REFERENCES accounts (id)
+);
+
+CREATE TABLE IF NOT EXISTS transfers (
+    id SERIAL NOT NULL,
+    date DATE NOT NULL,
+    amount NUMERIC(12, 2) NOT NULL,
+    description VARCHAR,
+    from_account_id INTEGER NOT NULL,
+    to_account_id INTEGER NOT NULL,
+    created_at TIMESTAMP,
+    updated_at TIMESTAMP,
+    deleted_at TIMESTAMP,
+    PRIMARY KEY (id),
+    CONSTRAINT fk_transfers_from_account FOREIGN KEY (from_account_id) REFERENCES accounts (id),
+    CONSTRAINT fk_transfers_to_account FOREIGN KEY (to_account_id) REFERENCES accounts (id)
 );
 
 -- ======================

@@ -1,11 +1,12 @@
 from typing import Dict, Any
 from datetime import datetime
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from repositories.expenses.expense_repository import ExpenseRepository
 from repositories.incomes.income_repository import IncomeRepository
-from models import Expense, Income
+from models import Expense, Income, Transfer
 from services.rules.categorization_service import CategorizationService
 from services.core.dedup_service import generate_dedup_hash, generate_ordinal_dedup_hash
 from schemas.imports.import_schema import BulkImportRequest
@@ -84,6 +85,8 @@ class ImportService:
 
             # Step 2: Validate foreign keys for all expenses
             for item in data.expenses:
+                if item.transfer_account_id is not None:
+                    continue
                 # category_id can be None now (needs_review)
                 is_valid, error = self.expense_repo.validate_foreign_keys(
                     user_id=item.user_id,
@@ -96,6 +99,8 @@ class ImportService:
 
             # Step 3: Validate foreign keys for all incomes
             for item in data.incomes:
+                if item.transfer_account_id is not None:
+                    continue
                 # category_id can be None now (needs_review)
                 is_valid, error = self.income_repo.validate_foreign_keys(
                     source_id=item.source_id,
@@ -104,6 +109,65 @@ class ImportService:
                 )
                 if not is_valid:
                     raise ValueError(f"Income FK error: {error}")
+
+            # Internal transfers are imported as one transfer, never as both
+            # an expense and an income. Pairing requires explicit counterpart
+            # account IDs, equal date and amount, and opposite account directions.
+            skipped_expense_items: set[int] = set()
+            skipped_income_items: set[int] = set()
+            affected_accounts: set[int] = set()
+
+            for expense in data.expenses:
+                if expense.transfer_account_id is None or expense.account_id is None:
+                    continue
+                expense_date = (
+                    datetime.fromisoformat(expense.date).date()
+                    if isinstance(expense.date, str)
+                    else expense.date
+                )
+                for income in data.incomes:
+                    if income.transfer_account_id is None or income.account_id is None:
+                        continue
+                    income_date = (
+                        datetime.fromisoformat(income.date).date()
+                        if isinstance(income.date, str)
+                        else income.date
+                    )
+                    if (
+                        id(expense) in skipped_expense_items
+                        or id(income) in skipped_income_items
+                    ):
+                        continue
+                    if (
+                        expense_date == income_date
+                        and expense.amount == income.amount
+                        and expense.account_id == income.transfer_account_id
+                        and income.account_id == expense.transfer_account_id
+                    ):
+                        existing = self.db.scalar(
+                            select(Transfer).where(
+                                Transfer.date == expense_date,
+                                Transfer.amount == expense.amount,
+                                Transfer.from_account_id == expense.account_id,
+                                Transfer.to_account_id == expense.transfer_account_id,
+                                Transfer.deleted_at.is_(None),
+                            )
+                        )
+                        if existing is None:
+                            self.db.add(Transfer(
+                                date=expense_date,
+                                amount=expense.amount,
+                                description=expense.description or income.description,
+                                from_account_id=expense.account_id,
+                                to_account_id=expense.transfer_account_id,
+                            ))
+                        skipped_expense_items.add(id(expense))
+                        skipped_income_items.add(id(income))
+                        affected_accounts.update({
+                            expense.account_id,
+                            expense.transfer_account_id,
+                        })
+                        break
 
             # Step 4: Deduplicate and insert.
             # Dedup scheme: each row gets a deterministic ordinal = its
@@ -122,11 +186,12 @@ class ImportService:
             duplicates = 0
             expense_family_positions: Dict[Any, int] = {}
             income_family_positions: Dict[Any, int] = {}
-            affected_accounts: set[int] = set()
             affected_expense_ids: set[int] = set()
             affected_income_ids: set[int] = set()
 
             for item in data.expenses:
+                if id(item) in skipped_expense_items:
+                    continue
                 date = item.date
                 if isinstance(date, str):
                     date = datetime.fromisoformat(date)
@@ -198,6 +263,8 @@ class ImportService:
                         raise ValueError(f"Expense constraint error: {e.orig}")
 
             for item in data.incomes:
+                if id(item) in skipped_income_items:
+                    continue
                 date = item.date
                 if isinstance(date, str):
                     date = datetime.fromisoformat(date)

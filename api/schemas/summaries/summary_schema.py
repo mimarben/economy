@@ -69,6 +69,7 @@ class WealthAccount(BaseModel):
     known_capital: Decimal
     investment_items: int
     unvalued_positions: int
+    wealth_type: str = "bank"
 
 
 class WealthOwner(BaseModel):

@@ -12,11 +12,12 @@ class ExpenseImportCreate(BaseModel):
     date: str  # Import accepts string, parsed as datetime
     currency: str
     user_id: int = Field(..., gt=0)
-    source_id: int = Field(..., gt=0)
+    source_id: Optional[int] = Field(None, gt=0)
     category_id: Optional[int] = Field(None, gt=0)  # Optional - will be auto-categorized
     account_id: Optional[int] = Field(None, gt=0)
     card_id: Optional[int] = Field(None, gt=0)
     ignore_in_analysis: Optional[bool] = False
+    transfer_account_id: Optional[int] = Field(None, gt=0)
 
 
 class IncomeImportCreate(BaseModel):
@@ -27,10 +28,11 @@ class IncomeImportCreate(BaseModel):
     amount: float = Field(..., gt=0)
     date: str  # Import accepts string, parsed as datetime
     currency: str
-    source_id: int = Field(..., gt=0)
+    source_id: Optional[int] = Field(None, gt=0)
     category_id: Optional[int] = Field(None, gt=0)  # Optional - will be auto-categorized
     account_id: Optional[int] = Field(None, gt=0)
     ignore_in_analysis: Optional[bool] = False
+    transfer_account_id: Optional[int] = Field(None, gt=0)
 
 
 class BulkImportRequest(BaseModel):

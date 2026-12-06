@@ -16,6 +16,7 @@ export type Active = boolean;
 export type BankId = number;
 export type ImportOriginId = number;
 export type ImportProfileId = number;
+export type AccountWealthType = 'bank' | 'investment' | 'mixed';
 
 export interface AccountBase {
   id?: Id;
@@ -26,6 +27,7 @@ export interface AccountBase {
   balance_reconciled?: boolean;
   currency: string;
   active?: Active;
+  wealth_type?: AccountWealthType;
   bank_id: BankId;
   import_origin_id?: ImportOriginId;
   import_profile_id?: ImportProfileId;

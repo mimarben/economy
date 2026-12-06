@@ -2,7 +2,7 @@ from sqlalchemy import Column, Integer, String, Numeric, Boolean, ForeignKey, En
 from sqlalchemy.orm import relationship
 
 from ..core.base import Base, TimestampMixin
-from ..core.enums import CurrencyEnum
+from ..core.enums import AccountWealthTypeEnum, CurrencyEnum
 
 class Account(TimestampMixin, Base):
     __tablename__ = 'accounts'
@@ -17,6 +17,11 @@ class Account(TimestampMixin, Base):
     active = Column(Boolean, default=True, nullable=False)
     balance = Column(Numeric(20, 10), nullable=True)
     balance_reconciled = Column(Boolean, default=False, nullable=False)
+    wealth_type = Column(
+        SQLEnum(AccountWealthTypeEnum),
+        nullable=False,
+        default=AccountWealthTypeEnum.BANK,
+    )
     
     # Foreign Keys
     bank_id = Column(Integer, ForeignKey('banks.id'), nullable=False, index=True)
