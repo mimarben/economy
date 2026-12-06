@@ -145,11 +145,11 @@
               <td mat-cell *matCellDef="let row" class="numeric">
                 @if (row.last_price != null) {
                   {{ row.last_price | number:'1.2-8' }} {{ row.quote_currency }}
-                  <small>{{ row.quoted_at | date:'mediumDate':'+0000' }} {{ row.quote_source }} {{ row.price_type }}</small>
+                  <small>{{ row.quoted_at | date:'dd/MM/yyyy HH:mm':'+0000' }} · {{ row.quote_source }}</small>
                 } @else if (row.bank_price != null) {
                   {{ row.bank_price | number:'1.2-8' }} {{ row.currency }}
                   <small>{{ 'investments_dashboard.manual_nav' | translate }}</small>
-                  <small>{{ row.bank_date | date:'mediumDate':'+0000' }}</small>
+                  <small>{{ row.bank_date | date:'dd/MM/yyyy HH:mm':'+0000' }}</small>
                 }
                 @if (row.quote_status !== 'ok' && row.bank_price == null) {
                   <small>{{ 'investments_dashboard.status.' + row.quote_status | translate }}</small>
@@ -286,25 +286,33 @@
                 <ul class="composition-list">
                   @for (part of sortedComposition(row); track part.instrument_id) {
                     <li class="flex flex-wrap items-center justify-between gap-2">
-                      <span>{{ part.name }} <small>{{ part.isin }}</small></span>
                       <span>
-                        {{ part.weight | number:'1.0-4' }} %
+                        <strong>{{ part.name }}</strong>
+                        @if (part.isin) { <small>{{ part.isin }}</small> }
+                        @if (part.asset_class) { <small class="chip">{{ part.asset_class }}</small> }
+                      </span>
+                      <span class="composition-values">
+                        <span class="weight">{{ part.weight | number:'1.1-1' }}%</span>
                         @if (part.estimated_value != null) {
-                          · {{ 'investments_dashboard.composition.estimated_value' | translate }}:
-                          {{ part.estimated_value | number:'1.2-2' }} {{ row.currency }}
+                          · <span class="cost">{{ part.estimated_value | number:'1.2-2' }} {{ row.currency }}</span>
                         }
                         @if (part.estimated_market_value != null) {
-                          <small>{{ 'investments_dashboard.composition.market_estimate' | translate }}:
-                            {{ part.estimated_market_value | number:'1.2-2' }} {{ row.currency }}</small>
+                          → <span class="market">{{ part.estimated_market_value | number:'1.2-2' }} {{ row.currency }}</span>
                         }
                       </span>
-                      <span>
+                      <span class="quote-info">
                         @if (part.last_price != null) {
-                          {{ 'investments_dashboard.latest_price' | translate }}:
-                          {{ part.last_price | number:'1.2-8' }} {{ part.quote_currency }}
-                          @if (part.quoted_at) { <small>{{ part.quoted_at | date:'mediumDate':'+0000' }}</small> }
+                          <span class="price">{{ part.last_price | number:'1.4-8' }} {{ part.quote_currency }}</span>
+                          @if (part.quoted_at) { <small>{{ part.quoted_at | date:'dd/MM/yyyy HH:mm':'+0000' }}</small> }
+                        } @else if (!part.isin && !part.note) {
+                          <small class="no-ticker">{{ 'investments_dashboard.status.no_ticker' | translate }}</small>
+                        } @else if (part.quote_status === 'unavailable') {
+                          <small class="no-quote">{{ 'investments_dashboard.status.unavailable' | translate }}</small>
+                        } @else if (part.quote_status === 'currency_mismatch') {
+                          <small class="warn">{{ 'investments_dashboard.status.currency_mismatch' | translate }}</small>
+                        } @else if (part.quote_status === 'stale') {
+                          <small class="stale">{{ 'investments_dashboard.status.stale' | translate }}</small>
                         }
-                        @if (part.quote_status !== 'ok') { <small>{{ 'investments_dashboard.status.' + part.quote_status | translate }}</small> }
                       </span>
                       @if (part.isin) {
                         <button mat-button type="button" [disabled]="seriesLoading()" (click)="loadComponentHistory(part.instrument_id, part.name, row.investment_id)">

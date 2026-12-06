@@ -383,6 +383,7 @@
       "stale": "Cotización en caché",
       "unavailable": "Sin cotización",
       "currency_mismatch": "Divisa no comparable",
+      "no_ticker": "Sin ticker / ISIN",
       "ACTIVE": "Activa",
       "CLOSED": "Cerrada"
     },

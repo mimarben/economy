@@ -35,6 +35,7 @@ from schemas.investments.market_quote_schema import (
 )
 from schemas.investments.position_schema import PositionOut, PositionTotals
 from services.investments.eulerpool_market_provider import EulerpoolMarketProvider
+from services.investments.yahoo_market_provider import YahooMarketProvider
 from services.investments.market_provider import (
     HistoryPoint,
     MarketDataProvider,

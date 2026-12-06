@@ -134,4 +134,5 @@ db.sqlite3-journal
 # ============================================================
 
 docs/movements
-
+api/chrome
+api/chromedriver/*

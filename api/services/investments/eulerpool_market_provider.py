@@ -177,6 +177,11 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
         if listing:
             return None
         profile = self._resolve_profile(identifier, asset_class)
+        if profile is None:
+            # Try the opposite type (ETF ↔ FUND) — many UCITS Irish ISINs
+            # are indexed as mutual-fund but tagged ETF in the catalogue.
+            opposite = "FUND" if (asset_class or "").upper() in {"ETF", "ETC"} else "ETF"
+            profile = self._resolve_profile(identifier, opposite)
         if profile is not None:
             profile_quote = self._quote_from_profile(profile)
             if profile_quote is not None:
@@ -328,7 +333,14 @@ class EulerpoolMarketProvider(MarketDataProvider, SearchProvider):
         if normalized in {"BOND"}:
             return ()
         if normalized in {"FUND", "MUTUALFUND"}:
-            return ()
+            # FUNDS may not have intraday quotes, but many UCITS are
+            # indexable as ETFs or equities. Fall back to all endpoints
+            # so we try everything.
+            return (
+                _ETF_QUOTES_ENDPOINT,
+                _EQUITY_QUOTES_ENDPOINT,
+                _CRYPTO_QUOTES_ENDPOINT,
+            )
         if not normalized:
             return (
                 _EQUITY_QUOTES_ENDPOINT,
