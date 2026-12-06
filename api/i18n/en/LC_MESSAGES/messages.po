@@ -503,6 +503,18 @@ msgstr "A transfer leg cannot be edited separately; delete the complete transfer
 msgid "TRANSFER_PAIR_INVALID"
 msgstr "The transfer is incomplete. Review its movements before deleting it."
 
+msgid "TRANSFER_CREATED"
+msgstr "Transfer created successfully."
+
+msgid "TRANSFER_DELETED"
+msgstr "Transfer deleted successfully."
+
+msgid "TRANSFER_NOT_FOUND"
+msgstr "Transfer not found."
+
+msgid "TRANSFER_SAME_ACCOUNT"
+msgstr "Origin and destination must be different accounts."
+
 msgid "INSTRUMENT_HAS_MOVEMENTS"
 msgstr "This instrument has linked movements and cannot be changed or removed."
 

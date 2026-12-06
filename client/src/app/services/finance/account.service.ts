@@ -31,6 +31,13 @@ export class AccountService extends BaseCrudService<Account> {
     );
   }
 
+  recalculateBalance(accountId: number): Observable<ApiResponse<{ balance: number }>> {
+    return this.http.post<ApiResponse<{ balance: number }>>(
+      `${this.getUrl()}/${accountId}/recalculate-balance`,
+      {},
+    );
+  }
+
   reconcileBalance(
     accountId: number,
     balance: number,

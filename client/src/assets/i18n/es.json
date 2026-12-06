@@ -138,7 +138,20 @@
     "title": "Bancos"
   },
   "accounts": {
-    "title": "Cuentas"
+    "title": "Cuentas",
+    "transfer": "Transferir",
+    "recalculate_balance": "Recalcular saldo",
+    "transfer_dialog_title": "Nueva transferencia",
+    "transfer_dialog_help": "Transfiere dinero entre dos cuentas.",
+    "transfer_from": "Origen",
+    "transfer_to": "Destino",
+    "transfer_amount": "Importe",
+    "transfer_date": "Fecha",
+    "transfer_description": "Concepto (opcional)",
+    "recalculate_dialog_title": "Recalcular saldo",
+    "recalculate_dialog_help": "Calcula el saldo de la cuenta desde el último extracto, teniendo en cuenta ingresos, gastos, inversiones, depósitos y transferencias.",
+    "account": "Cuenta",
+    "no_reconciled_accounts": "No hay cuentas reconciliadas. Concilia primero el saldo de una cuenta."
   },
   "households": {
     "title": "Hogares"
@@ -337,6 +350,8 @@
       "units": "Unidades",
       "contributions": "Aportaciones",
       "contributed": "Aportado",
+      "current_value": "Valor actual",
+      "profit_loss": "Rentabilidad",
       "price": "Precio",
       "day_change": "Var. día",
       "market_value": "Valor",

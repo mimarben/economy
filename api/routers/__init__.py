@@ -12,6 +12,7 @@ from routers.expenses.expense_router import router as expense_router
 from routers.finance.account_router import router as account_router
 from routers.finance.bank_router import router as bank_router
 from routers.finance.source_router import router as source_router
+from routers.finance.transfer_router import router as transfer_router
 from routers.households.household_member_router import router as household_member_router
 from routers.households.household_router import router as household_router
 from routers.imports.import_origin_router import router as import_origin_router
@@ -60,6 +61,7 @@ _protected_routers: tuple[APIRouter, ...] = (
     card_router,
     import_origin_router,
     import_profile_router,
+    transfer_router,
 )
 
 

@@ -122,14 +122,29 @@ export class InvestmentsComponent implements OnInit {
           type: 'amount',
           currencyField: 'currency',
           footer: 'none',
+        }, {
+          field: 'current_value',
+          header: 'investments_dashboard.col.current_value',
+          type: 'amount',
+          currencyField: 'currency',
+          footer: 'none',
+        }, {
+          field: 'total_pl',
+          header: 'investments_dashboard.col.profit_loss',
+          type: 'amount',
+          currencyField: 'currency',
+          tone: 'auto',
+          footer: 'none',
         }]);
 
-        const netByInvestment = new Map(
-          positions.response.positions.map(position => [position.investment_id, position.net_contributed]),
+        const positionMap = new Map(
+          positions.response.positions.map(position => [position.investment_id, position]),
         );
         this.setInvestments(investments.response.map(investment => ({
           ...investment,
-          net_contributed: netByInvestment.get(investment.id as number),
+          net_contributed: positionMap.get(investment.id as number)?.net_contributed,
+          current_value: positionMap.get(investment.id as number)?.value,
+          total_pl: positionMap.get(investment.id as number)?.total_pl,
         })));
         this.isLoading.set(false);
       },

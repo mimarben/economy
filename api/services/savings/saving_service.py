@@ -11,6 +11,7 @@ from repositories.finance.account_repository import AccountRepository
 from repositories.savings.saving_repository import SavingRepository
 from schemas.savings.saving_schema import SavingCreate, SavingRead, SavingUpdate
 from services.core.base_service import BaseService
+from services.finance.account_balance_service import AccountBalanceService
 from services.savings.saving_calculator import add_months, calculate_deposit
 
 
@@ -25,6 +26,7 @@ class SavingService(BaseService[Saving, SavingRead, SavingCreate, SavingUpdate])
             read_schema=SavingRead
         )
         self.account_repository = AccountRepository(db)
+        self.balance_service = AccountBalanceService(db)
 
     def create(self, data: SavingCreate) -> SavingRead:
         with atomic(self.db):
@@ -44,7 +46,6 @@ class SavingService(BaseService[Saving, SavingRead, SavingCreate, SavingUpdate])
                     )
                 )
                 saving = self.repository.create(Saving(**values))
-                self._move_from_account(account, data.amount)
             else:
                 values.update(
                     term_months=None,
@@ -59,6 +60,8 @@ class SavingService(BaseService[Saving, SavingRead, SavingCreate, SavingUpdate])
 
             if saving is None:
                 saving = self.repository.create(Saving(**values))
+            self.db.flush()
+            self.balance_service.recalculate(data.account_id)
             self.db.refresh(saving)
             return self.read_schema.model_validate(saving)
 
@@ -132,10 +135,11 @@ class SavingService(BaseService[Saving, SavingRead, SavingCreate, SavingUpdate])
             saving = self.repository.lock_by_ids({id}).get(id)
             if saving is None:
                 return False
-            if saving.is_term_deposit and saving.status == "active":
-                account = self._get_account_for_update(saving.account_id)
-                self._move_to_account(account, Decimal(str(saving.amount)))
-            return self.repository.delete(id)
+            account_id = saving.account_id if saving.is_term_deposit and saving.status == "active" else None
+            result = self.repository.delete(id)
+            if account_id is not None:
+                self.balance_service.recalculate(account_id)
+            return result
 
     def get_all(self, page: int = 1, per_page: int = 50) -> list[SavingRead]:
         self.process_matured()
@@ -156,6 +160,7 @@ class SavingService(BaseService[Saving, SavingRead, SavingCreate, SavingUpdate])
                 {saving.account_id for saving in matured}
             )
             settled_ids: list[int] = []
+            account_ids_to_recalc: set[int] = set()
             for saving in matured:
                 account = accounts.get(saving.account_id)
                 if account is None:
@@ -170,11 +175,13 @@ class SavingService(BaseService[Saving, SavingRead, SavingCreate, SavingUpdate])
                 )
                 for key, value in values.items():
                     setattr(saving, key, value)
-                self._move_to_account(account, values["maturity_amount"])
                 saving.status = "matured"
                 saving.settled_at = datetime.now(UTC).replace(tzinfo=None)
                 settled_ids.append(saving.id)
+                account_ids_to_recalc.add(saving.account_id)
             self.db.flush()
+            for aid in account_ids_to_recalc:
+                self.balance_service.recalculate(aid)
             return settled_ids
 
     def _get_account_for_update(self, account_id: int) -> Account:
@@ -191,16 +198,6 @@ class SavingService(BaseService[Saving, SavingRead, SavingCreate, SavingUpdate])
             raise ValueError("ACCOUNT_BALANCE_REQUIRED")
         if Decimal(str(account.balance)) < Decimal(str(amount)):
             raise ValueError("INSUFFICIENT_ACCOUNT_BALANCE")
-
-    @staticmethod
-    def _move_from_account(account: Account, amount: Decimal) -> None:
-        account.balance = Decimal(str(account.balance)) - Decimal(str(amount))
-
-    @staticmethod
-    def _move_to_account(account: Account, amount: Decimal) -> None:
-        if account.balance is None:
-            raise ValueError("ACCOUNT_BALANCE_REQUIRED")
-        account.balance = Decimal(str(account.balance)) + Decimal(str(amount))
 
     @staticmethod
     def _deposit_values(

@@ -1,5 +1,12 @@
 import { Component, OnInit, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatSelectModule } from '@angular/material/select';
+import { MatInputModule } from '@angular/material/input';
+import { MatDatepickerModule } from '@angular/material/datepicker';
 import { forkJoin, finalize } from 'rxjs';
 import { AccountBase as Account } from '@finance_models/AccountBase';
 import { BankBase as Bank } from '@finance_models/BankBase';
@@ -7,6 +14,7 @@ import { UserBase as User } from '@users_models/UserBase';
 import { DataTableComponent } from '@shared/data-table/data-table.component';
 import { DataTableColumn } from '@shared/data-table/data-table.types';
 import { AccountService } from '@finance_services/account.service';
+import { TransferService } from '@finance_services/transfer.service';
 import { ApiResponse } from '@app/models/core/APIResponse';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
 import { FormFactoryService } from '@app/core/factories/form-factory.service';
@@ -19,11 +27,23 @@ import { MetaService } from '@core_services/meta.service';
 import { ImportOriginBase as ImportOrigin } from '@import_models/import-originBase';
 import { ImportProfileBase as ImportProfile } from '@import_models/import-profileBase';
 import { ImportOriginsService, ImportProfilesService } from '@import_services/import-profiles.service';
-import { TranslateService } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { MATERIAL_IMPORTS } from '@app/utils/material.imports';
 
 @Component({
   selector: 'app-banks-accounts',
-  imports: [DataTableComponent],
+  imports: [
+    DataTableComponent,
+    MatButtonModule,
+    MatIconModule,
+    MatFormFieldModule,
+    MatSelectModule,
+    MatInputModule,
+    MatDatepickerModule,
+    FormsModule,
+    TranslateModule,
+    ...MATERIAL_IMPORTS,
+  ],
   templateUrl: './banks-accounts.component.html',
   styleUrl: './banks-accounts.component.css'
 })
@@ -41,6 +61,7 @@ export class BanksAccountsComponent implements OnInit {
 
   constructor(
     private accountService: AccountService,
+    private transferService: TransferService,
     private bankService: BankService,
     private userService: UserService,
     private dialog: MatDialog,
@@ -290,6 +311,118 @@ export class BanksAccountsComponent implements OnInit {
         this.errorMessage.set('crud.create_account');
         this.toastService.showError(error);
       }
+    });
+  }
+
+  openTransferDialog(): void {
+    const accounts = this.accounts();
+    const accountOptions = accounts.map(a => ({
+      value: a.id!,
+      label: `${a.name} (${a.balance ?? 0} ${a.currency || 'EUR'})`,
+    }));
+
+    const dialogRef = this.dialog.open(GenericDialogComponent, {
+      data: {
+        title: 'accounts.transfer_dialog_title',
+        description: 'accounts.transfer_dialog_help',
+        fields: [
+          {
+            key: 'from_account_id',
+            label: 'accounts.transfer_from',
+            type: 'select',
+            required: true,
+            options: accountOptions,
+          },
+          {
+            key: 'to_account_id',
+            label: 'accounts.transfer_to',
+            type: 'select',
+            required: true,
+            options: accountOptions,
+          },
+          {
+            key: 'amount',
+            label: 'accounts.transfer_amount',
+            type: 'number',
+            required: true,
+            min: 0.01,
+          },
+          {
+            key: 'date',
+            label: 'accounts.transfer_date',
+            type: 'date',
+            required: true,
+            defaultValue: new Date(),
+          },
+          {
+            key: 'description',
+            label: 'accounts.transfer_description',
+            type: 'text',
+            required: false,
+          },
+        ],
+        initialData: {},
+      },
+    });
+
+    dialogRef.afterClosed().subscribe(result => {
+      if (!result) return;
+      const payload = {
+        from_account_id: result.from_account_id,
+        to_account_id: result.to_account_id,
+        amount: result.amount,
+        date: result.date,
+        description: result.description || null,
+      };
+      this.transferService.create(payload).subscribe({
+        next: (response) => {
+          this.toastService.showToast(response, environment.toastType.Success, {});
+          this.loadInitialData();
+        },
+        error: (err) => this.toastService.showError(err),
+      });
+    });
+  }
+
+  openRecalculateDialog(): void {
+    const accounts = this.accounts();
+    const reconciled = accounts.filter(a => a.balance_reconciled);
+    if (reconciled.length === 0) {
+      this.toastService.error('accounts.no_reconciled_accounts');
+      return;
+    }
+
+    const options = reconciled.map(a => ({
+      value: a.id!,
+      label: `${a.name} (${a.balance ?? 0} ${a.currency || 'EUR'})`,
+    }));
+
+    const dialogRef = this.dialog.open(GenericDialogComponent, {
+      data: {
+        title: 'accounts.recalculate_dialog_title',
+        description: 'accounts.recalculate_dialog_help',
+        fields: [
+          {
+            key: 'account_id',
+            label: 'accounts.account',
+            type: 'select',
+            required: true,
+            options,
+          },
+        ],
+        initialData: {},
+      },
+    });
+
+    dialogRef.afterClosed().subscribe(result => {
+      if (!result) return;
+      this.accountService.recalculateBalance(result.account_id).subscribe({
+        next: (response) => {
+          this.toastService.showToast(response, environment.toastType.Success, {});
+          this.loadInitialData();
+        },
+        error: (err) => this.toastService.showError(err),
+      });
     });
   }
 

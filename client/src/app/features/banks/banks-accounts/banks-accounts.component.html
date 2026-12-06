@@ -7,3 +7,14 @@
   (edit)="editAccount($event)"
   (add)="addAccount()"
 ></app-data-table>
+
+<div class="table-actions">
+  <button mat-stroked-button type="button" (click)="openTransferDialog()" [disabled]="accounts().length < 2">
+    <mat-icon aria-hidden="true">swap_horiz</mat-icon>
+    {{ 'accounts.transfer' | translate }}
+  </button>
+  <button mat-stroked-button type="button" (click)="openRecalculateDialog()">
+    <mat-icon aria-hidden="true">refresh</mat-icon>
+    {{ 'accounts.recalculate_balance' | translate }}
+  </button>
+</div>

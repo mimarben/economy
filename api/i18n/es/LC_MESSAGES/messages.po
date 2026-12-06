@@ -503,6 +503,18 @@ msgstr "No se puede editar una parte de la transferencia; elimina la operación 
 msgid "TRANSFER_PAIR_INVALID"
 msgstr "La transferencia está incompleta. Revisa sus movimientos antes de eliminarla."
 
+msgid "TRANSFER_CREATED"
+msgstr "Transferencia registrada correctamente."
+
+msgid "TRANSFER_DELETED"
+msgstr "Transferencia eliminada correctamente."
+
+msgid "TRANSFER_NOT_FOUND"
+msgstr "Transferencia no encontrada."
+
+msgid "TRANSFER_SAME_ACCOUNT"
+msgstr "El origen y el destino deben ser cuentas distintas."
+
 msgid "INSTRUMENT_HAS_MOVEMENTS"
 msgstr "Este instrumento tiene movimientos. No se puede cambiar ni eliminar mientras estén vinculados."
 

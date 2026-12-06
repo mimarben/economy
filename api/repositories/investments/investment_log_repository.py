@@ -60,9 +60,14 @@ class InvestmentLogRepository(BaseRepository[InvestmentLog]):
     ) -> Decimal:
         """Net cash that left the account through investment logs after the checkpoint.
 
+        Only actions that move money (BUY, SELL, DEPOSIT, WITHDRAW, DIVIDEND, FEE)
+        are counted. Pure valuations (HOLD) and internal transfers are ignored.
+        Filters by log date >= checkpoint_date so past movements don't double-count.
+
         Returns a negative value (money taken from the account) or positive
         (money returned to the account).
         """
+        cash_actions = CASH_OUT_ACTIONS | CASH_IN_ACTIONS
         stmt = (
             select(
                 func.coalesce(func.sum(InvestmentLog.invested_amount), 0),
@@ -73,6 +78,8 @@ class InvestmentLogRepository(BaseRepository[InvestmentLog]):
             .where(
                 InvestmentLog.investment.has(account_id=account_id),
                 InvestmentLog.deleted_at.is_(None),
+                InvestmentLog.action.in_(cash_actions),
+                InvestmentLog.date >= checkpoint_date,
                 func.coalesce(InvestmentLog.invested_amount, 0) != 0,
             )
             .group_by(InvestmentLog.action)
@@ -85,7 +92,6 @@ class InvestmentLogRepository(BaseRepository[InvestmentLog]):
                 effect -= total  # money left the account
             elif action in CASH_IN_ACTIONS:
                 effect += total  # money returned to the account
-            # hold, transfer ignore (no cash impact)
         return effect
 
     def get_by_investment_between(

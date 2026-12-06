@@ -19,4 +19,6 @@ export interface InvestmentBase {
   account_id: number;
   category_id: number;
   net_contributed?: number;
+  current_value?: number | null;
+  total_pl?: number | null;
 }

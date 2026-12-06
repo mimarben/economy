@@ -138,7 +138,20 @@
     "title": "Banks"
   },
   "accounts": {
-    "title": "Accounts"
+    "title": "Accounts",
+    "transfer": "Transfer",
+    "recalculate_balance": "Recalculate balance",
+    "transfer_dialog_title": "New transfer",
+    "transfer_dialog_help": "Transfer money between two accounts.",
+    "transfer_from": "From",
+    "transfer_to": "To",
+    "transfer_amount": "Amount",
+    "transfer_date": "Date",
+    "transfer_description": "Description (optional)",
+    "recalculate_dialog_title": "Recalculate balance",
+    "recalculate_dialog_help": "Computes the account balance from the last checkpoint, including incomes, expenses, investments, deposits and transfers.",
+    "account": "Account",
+    "no_reconciled_accounts": "No reconciled accounts. Reconcile an account first."
   },
   "households": {
     "title": "Households"
@@ -337,6 +350,8 @@
       "units": "Units",
       "contributions": "Contributions",
       "contributed": "Contributed",
+      "current_value": "Current value",
+      "profit_loss": "Profit / Loss",
       "price": "Price",
       "day_change": "Day change",
       "market_value": "Value",

@@ -15,7 +15,7 @@ from .core.enums import (
 from .users import User
 
 # Finance
-from .finance import AccountBalanceLog, Bank, Account, Source, Place, AccountUser
+from .finance import AccountBalanceLog, Bank, Account, Source, Place, AccountUser, Transfer
 
 # Incomes
 from .incomes import Income, IncomesCategory
@@ -87,4 +87,5 @@ __all__ = [
     'Card',
     'ImportOrigin',
     'ImportProfile',
+    'Transfer',
 ]

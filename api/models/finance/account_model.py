@@ -39,3 +39,13 @@ class Account(TimestampMixin, Base):
         back_populates="account",
         cascade="all, delete-orphan",
     )
+    transfers_from = relationship(
+        "Transfer", back_populates="from_account",
+        foreign_keys="Transfer.from_account_id",
+        cascade="all, delete-orphan",
+    )
+    transfers_to = relationship(
+        "Transfer", back_populates="to_account",
+        foreign_keys="Transfer.to_account_id",
+        cascade="all, delete-orphan",
+    )
