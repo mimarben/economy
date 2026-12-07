@@ -1,12 +1,13 @@
 from typing import Dict, Any
 from datetime import datetime
+from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from repositories.expenses.expense_repository import ExpenseRepository
 from repositories.incomes.income_repository import IncomeRepository
-from models import Expense, Income, Transfer
+from models import Expense, Income, Transfer, TransferSide
 from services.rules.categorization_service import CategorizationService
 from services.core.dedup_service import generate_dedup_hash, generate_ordinal_dedup_hash
 from schemas.imports.import_schema import BulkImportRequest
@@ -110,64 +111,145 @@ class ImportService:
                 if not is_valid:
                     raise ValueError(f"Income FK error: {error}")
 
-            # Internal transfers are imported as one transfer, never as both
-            # an expense and an income. Pairing requires explicit counterpart
-            # account IDs, equal date and amount, and opposite account directions.
+            # Internal transfers are imported by known side. A side may remain
+            # pending until its opposite side is imported later.
             skipped_expense_items: set[int] = set()
             skipped_income_items: set[int] = set()
             affected_accounts: set[int] = set()
 
             for expense in data.expenses:
-                if expense.transfer_account_id is None or expense.account_id is None:
+                if expense.transfer_direction != "out" or expense.account_id is None:
                     continue
                 expense_date = (
                     datetime.fromisoformat(expense.date).date()
                     if isinstance(expense.date, str)
                     else expense.date
                 )
-                for income in data.incomes:
-                    if income.transfer_account_id is None or income.account_id is None:
-                        continue
-                    income_date = (
-                        datetime.fromisoformat(income.date).date()
-                        if isinstance(income.date, str)
-                        else income.date
+                base_hash = generate_dedup_hash(
+                    account_id=expense.account_id,
+                    txn_date=expense_date,
+                    amount=expense.amount,
+                    description=expense.description,
+                )
+                dedup_hash = f"{base_hash}|out"
+                existing = self.db.scalar(
+                    select(TransferSide).where(
+                        TransferSide.dedup_hash == dedup_hash,
+                        TransferSide.deleted_at.is_(None),
                     )
+                )
+                if existing is None:
+                    existing = TransferSide(
+                        date=expense_date,
+                        amount=expense.amount,
+                        description=expense.description,
+                        direction="out",
+                        account_id=expense.account_id,
+                        counterpart_account_id=expense.transfer_account_id,
+                        dedup_hash=dedup_hash,
+                    )
+                    self.db.add(existing)
+                    self.db.flush()
+                skipped_expense_items.add(id(expense))
+                affected_accounts.update({expense.account_id})
+                if expense.transfer_account_id is not None:
+                    affected_accounts.add(expense.transfer_account_id)
+
+            for income in data.incomes:
+                if income.transfer_direction != "in" or income.account_id is None:
+                    continue
+                income_date = (
+                    datetime.fromisoformat(income.date).date()
+                    if isinstance(income.date, str)
+                    else income.date
+                )
+                base_hash = generate_dedup_hash(
+                    account_id=income.account_id,
+                    txn_date=income_date,
+                    amount=income.amount,
+                    description=income.description,
+                )
+                dedup_hash = f"{base_hash}|in"
+                existing = self.db.scalar(
+                    select(TransferSide).where(
+                        TransferSide.dedup_hash == dedup_hash,
+                        TransferSide.deleted_at.is_(None),
+                    )
+                )
+                if existing is None:
+                    existing = TransferSide(
+                        date=income_date,
+                        amount=income.amount,
+                        description=income.description,
+                        direction="in",
+                        account_id=income.account_id,
+                        counterpart_account_id=income.transfer_account_id,
+                        dedup_hash=dedup_hash,
+                    )
+                    self.db.add(existing)
+                    self.db.flush()
+                skipped_income_items.add(id(income))
+                affected_accounts.update({income.account_id})
+                if income.transfer_account_id is not None:
+                    affected_accounts.add(income.transfer_account_id)
+
+            unmatched_out = list(self.db.scalars(
+                select(TransferSide).where(
+                    TransferSide.direction == "out",
+                    TransferSide.matched_transfer_id.is_(None),
+                    TransferSide.deleted_at.is_(None),
+                )
+            ).all())
+            unmatched_in = list(self.db.scalars(
+                select(TransferSide).where(
+                    TransferSide.direction == "in",
+                    TransferSide.matched_transfer_id.is_(None),
+                    TransferSide.deleted_at.is_(None),
+                )
+            ).all())
+
+            for out_side in unmatched_out:
+                for in_side in unmatched_in:
+                    if in_side.matched_transfer_id is not None:
+                        continue
+                    if abs((in_side.date - out_side.date).days) > 2:
+                        continue
+                    if Decimal(str(in_side.amount)) != Decimal(str(out_side.amount)):
+                        continue
                     if (
-                        id(expense) in skipped_expense_items
-                        or id(income) in skipped_income_items
+                        out_side.counterpart_account_id is not None
+                        and out_side.counterpart_account_id != in_side.account_id
                     ):
                         continue
                     if (
-                        expense_date == income_date
-                        and expense.amount == income.amount
-                        and expense.account_id == income.transfer_account_id
-                        and income.account_id == expense.transfer_account_id
+                        in_side.counterpart_account_id is not None
+                        and in_side.counterpart_account_id != out_side.account_id
                     ):
-                        existing = self.db.scalar(
-                            select(Transfer).where(
-                                Transfer.date == expense_date,
-                                Transfer.amount == expense.amount,
-                                Transfer.from_account_id == expense.account_id,
-                                Transfer.to_account_id == expense.transfer_account_id,
-                                Transfer.deleted_at.is_(None),
-                            )
+                        continue
+
+                    transfer = self.db.scalar(
+                        select(Transfer).where(
+                            Transfer.date == out_side.date,
+                            Transfer.amount == out_side.amount,
+                            Transfer.from_account_id == out_side.account_id,
+                            Transfer.to_account_id == in_side.account_id,
+                            Transfer.deleted_at.is_(None),
                         )
-                        if existing is None:
-                            self.db.add(Transfer(
-                                date=expense_date,
-                                amount=expense.amount,
-                                description=expense.description or income.description,
-                                from_account_id=expense.account_id,
-                                to_account_id=expense.transfer_account_id,
-                            ))
-                        skipped_expense_items.add(id(expense))
-                        skipped_income_items.add(id(income))
-                        affected_accounts.update({
-                            expense.account_id,
-                            expense.transfer_account_id,
-                        })
-                        break
+                    )
+                    if transfer is None:
+                        transfer = Transfer(
+                            date=out_side.date,
+                            amount=out_side.amount,
+                            description=out_side.description or in_side.description,
+                            from_account_id=out_side.account_id,
+                            to_account_id=in_side.account_id,
+                        )
+                        self.db.add(transfer)
+                        self.db.flush()
+                    out_side.matched_transfer_id = transfer.id
+                    in_side.matched_transfer_id = transfer.id
+                    affected_accounts.update({out_side.account_id, in_side.account_id})
+                    break
 
             # Step 4: Deduplicate and insert.
             # Dedup scheme: each row gets a deterministic ordinal = its

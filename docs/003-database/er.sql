@@ -184,6 +184,25 @@ CREATE TABLE IF NOT EXISTS transfers (
     CONSTRAINT fk_transfers_to_account FOREIGN KEY (to_account_id) REFERENCES accounts (id)
 );
 
+CREATE TABLE IF NOT EXISTS transfer_sides (
+    id SERIAL NOT NULL,
+    date DATE NOT NULL,
+    amount NUMERIC(12, 2) NOT NULL,
+    description VARCHAR,
+    direction VARCHAR(3) NOT NULL,
+    account_id INTEGER NOT NULL,
+    counterpart_account_id INTEGER,
+    dedup_hash VARCHAR(64) NOT NULL,
+    matched_transfer_id INTEGER,
+    created_at TIMESTAMP,
+    updated_at TIMESTAMP,
+    deleted_at TIMESTAMP,
+    PRIMARY KEY (id),
+    CONSTRAINT fk_transfer_sides_account FOREIGN KEY (account_id) REFERENCES accounts (id),
+    CONSTRAINT fk_transfer_sides_counterpart FOREIGN KEY (counterpart_account_id) REFERENCES accounts (id),
+    CONSTRAINT fk_transfer_sides_transfer FOREIGN KEY (matched_transfer_id) REFERENCES transfers (id)
+);
+
 -- ======================
 -- FINANCIAL TRANSACTIONS
 -- ======================

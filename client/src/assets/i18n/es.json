@@ -162,6 +162,14 @@
   "savings": {
     "title": "Ahorros"
   },
+  "transfers": {
+    "title": "Traspasos",
+    "eyebrow": "Movimientos entre cuentas",
+    "create": "Nuevo traspaso",
+    "from": "Cuenta origen",
+    "to": "Cuenta destino",
+    "same_account": "La cuenta origen y destino deben ser distintas"
+  },
   "wealth": {
     "title": "Capital",
     "eyebrow": "Analytics",
@@ -604,6 +612,10 @@
     "transfer_heading": "Posibles traspasos internos: {{count}} parejas",
     "transfer_help": "Dos movimientos opuestos coinciden en fecha e importe entre cuentas distintas. Confirma solo si el destino es correcto.",
     "transfer_confirm": "Confirmar traspaso",
+    "transfer_column": "Traspaso",
+    "transfer_destination": "Cuenta destino",
+    "transfer_origin": "Cuenta origen",
+    "not_transfer": "No es traspaso",
     "filter_status": "Filtrar por estado",
     "uncategorized": "Sin categoría",
     "balance_filter": "Saldo incorrecto",

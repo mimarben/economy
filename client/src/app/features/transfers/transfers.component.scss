@@ -1,0 +1,5 @@
+.transfers-page { display: flex; flex-direction: column; gap: var(--space-lg); }
+.page-heading { display:flex; justify-content:space-between; align-items:flex-start; }
+.eyebrow { color:var(--color-accent); text-transform:uppercase; letter-spacing:.08em; font-size:.75rem; }
+.transfers-table { width:100%; }
+.state-panel { min-height:180px; display:grid; place-items:center; }

@@ -95,6 +95,7 @@ const SECTIONS: MenuSection[] = [
     links: [
       { label: 'banks.title',    route: '/banks' },
       { label: 'accounts.title', route: '/accounts' },
+      { label: 'transfers.title', route: '/transfers' },
       { label: 'cards.title',    route: '/cards' }
     ]
   },

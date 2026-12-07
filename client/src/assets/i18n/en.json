@@ -162,6 +162,14 @@
   "savings": {
     "title": "Savings"
   },
+  "transfers": {
+    "title": "Transfers",
+    "eyebrow": "Movements between accounts",
+    "create": "New transfer",
+    "from": "From account",
+    "to": "To account",
+    "same_account": "Origin and destination accounts must be different"
+  },
   "wealth": {
     "title": "Capital",
     "eyebrow": "Analytics",
@@ -603,6 +611,10 @@
     "transfer_heading": "Possible internal transfers: {{count}} pairs",
     "transfer_help": "Opposite movements match in date and amount across different accounts. Confirm only if the destination is correct.",
     "transfer_confirm": "Confirm transfer",
+    "transfer_column": "Transfer",
+    "transfer_destination": "Destination account",
+    "transfer_origin": "Origin account",
+    "not_transfer": "Not a transfer",
     "filter_status": "Filter by status",
     "uncategorized": "Uncategorized",
     "balance_filter": "Balance mismatch",

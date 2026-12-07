@@ -18,6 +18,7 @@ class ExpenseImportCreate(BaseModel):
     card_id: Optional[int] = Field(None, gt=0)
     ignore_in_analysis: Optional[bool] = False
     transfer_account_id: Optional[int] = Field(None, gt=0)
+    transfer_direction: Optional[str] = Field(None, pattern="^(out|in)$")
 
 
 class IncomeImportCreate(BaseModel):
@@ -33,6 +34,7 @@ class IncomeImportCreate(BaseModel):
     account_id: Optional[int] = Field(None, gt=0)
     ignore_in_analysis: Optional[bool] = False
     transfer_account_id: Optional[int] = Field(None, gt=0)
+    transfer_direction: Optional[str] = Field(None, pattern="^(out|in)$")
 
 
 class BulkImportRequest(BaseModel):

@@ -1,0 +1,53 @@
+<section class="transfers-page">
+  <header class="page-heading">
+    <div>
+      <p class="eyebrow">{{ 'transfers.eyebrow' | translate }}</p>
+      <h1>{{ 'transfers.title' | translate }}</h1>
+    </div>
+    <button mat-flat-button color="primary" type="button" (click)="openCreate()">
+      <mat-icon>swap_horiz</mat-icon>
+      {{ 'transfers.create' | translate }}
+    </button>
+  </header>
+
+  <mat-card>
+    <mat-card-content>
+      @if (loading()) {
+        <div class="state-panel"><mat-spinner diameter="36"></mat-spinner></div>
+      } @else {
+        <table mat-table [dataSource]="transfers()" class="transfers-table">
+          <ng-container matColumnDef="date">
+            <th mat-header-cell *matHeaderCellDef>{{ 'labels.date' | translate }}</th>
+            <td mat-cell *matCellDef="let row">{{ row.date | date:'dd/MM/yyyy' }}</td>
+          </ng-container>
+          <ng-container matColumnDef="from">
+            <th mat-header-cell *matHeaderCellDef>{{ 'transfers.from' | translate }}</th>
+            <td mat-cell *matCellDef="let row">{{ accountName(row.from_account_id) }}</td>
+          </ng-container>
+          <ng-container matColumnDef="to">
+            <th mat-header-cell *matHeaderCellDef>{{ 'transfers.to' | translate }}</th>
+            <td mat-cell *matCellDef="let row">{{ accountName(row.to_account_id) }}</td>
+          </ng-container>
+          <ng-container matColumnDef="amount">
+            <th mat-header-cell *matHeaderCellDef>{{ 'labels.amount' | translate }}</th>
+            <td mat-cell *matCellDef="let row">{{ row.amount | number:'1.2-2' }} €</td>
+          </ng-container>
+          <ng-container matColumnDef="description">
+            <th mat-header-cell *matHeaderCellDef>{{ 'labels.description' | translate }}</th>
+            <td mat-cell *matCellDef="let row">{{ row.description || '—' }}</td>
+          </ng-container>
+          <ng-container matColumnDef="actions">
+            <th mat-header-cell *matHeaderCellDef></th>
+            <td mat-cell *matCellDef="let row">
+              <button mat-icon-button type="button" (click)="deleteTransfer(row)" [attr.aria-label]="'labels.delete' | translate">
+                <mat-icon>delete</mat-icon>
+              </button>
+            </td>
+          </ng-container>
+          <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+          <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+        </table>
+      }
+    </mat-card-content>
+  </mat-card>
+</section>

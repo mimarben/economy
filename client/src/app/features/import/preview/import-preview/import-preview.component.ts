@@ -86,6 +86,7 @@ export class ImportPreviewComponent implements AfterViewInit, OnChanges, OnDestr
     'source',
     'user',
     'account',
+    'transfer',
   ];
 
   // ── Advanced filters (panel) ──
@@ -205,6 +206,8 @@ export class ImportPreviewComponent implements AfterViewInit, OnChanges, OnDestr
     if (confirmed) {
       pair.outflow.transfer_account_id = pair.inflow.account_id;
       pair.inflow.transfer_account_id = pair.outflow.account_id;
+      pair.outflow.transfer_direction = 'out';
+      pair.inflow.transfer_direction = 'in';
       pair.outflow.ignore_in_analysis = true;
       pair.inflow.ignore_in_analysis = true;
       pair.outflow.selected = false;
@@ -216,6 +219,20 @@ export class ImportPreviewComponent implements AfterViewInit, OnChanges, OnDestr
       pair.inflow.ignore_in_analysis = false;
       pair.outflow.selected = true;
       pair.inflow.selected = true;
+    }
+    this.updateDataSource();
+  }
+
+  setTransferForTransaction(transaction: ImportTransaction, counterpartyId: number | null): void {
+    transaction.transfer_account_id = counterpartyId;
+    transaction.transfer_direction = transaction.amount < 0 ? 'out' : 'in';
+    if (counterpartyId != null) {
+      transaction.ignore_in_analysis = true;
+      transaction.selected = false;
+    } else {
+      transaction.transfer_direction = null;
+      transaction.ignore_in_analysis = false;
+      transaction.selected = true;
     }
     this.updateDataSource();
   }

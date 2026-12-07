@@ -4,7 +4,7 @@ from .source_model import Source
 from .place_model import Place
 from .account_user_model import AccountUser
 from .account_balance_log_model import AccountBalanceLog
-from .transfer_model import Transfer
+from .transfer_model import Transfer, TransferSide
 
 __all__ = [
     'Bank',
@@ -14,4 +14,5 @@ __all__ = [
     'AccountUser',
     'AccountBalanceLog',
     'Transfer',
+    'TransferSide',
 ]

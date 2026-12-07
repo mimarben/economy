@@ -485,6 +485,7 @@ export class ExcelImportComponent implements OnInit {
       card_id: t.card_id ?? this.selectedCard?.id ?? null,
       ignore_in_analysis: t.ignore_in_analysis ?? false,
       transfer_account_id: t.transfer_account_id ?? null,
+      transfer_direction: t.transfer_direction ?? null,
       currency: t.currency ?? CurrencyEnum.EUR,
       user_id: t.user_id ?? this.selectedUserId,
     }));
@@ -499,6 +500,7 @@ export class ExcelImportComponent implements OnInit {
       account_id: t.account_id ?? this.selectedAccount?.id,
       ignore_in_analysis: t.ignore_in_analysis ?? false,
       transfer_account_id: t.transfer_account_id ?? null,
+      transfer_direction: t.transfer_direction ?? null,
       currency: t.currency ?? CurrencyEnum.EUR,
       user_id: t.user_id ?? this.selectedUserId,
     }));

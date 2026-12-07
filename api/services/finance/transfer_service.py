@@ -51,3 +51,26 @@ class TransferService(BaseService[Transfer, TransferRead, TransferCreate, Transf
             if result:
                 self.balance_service.recalculate_many(account_ids)
             return result
+
+    def update(self, id: int, data: TransferUpdate) -> TransferRead | None:
+        with atomic(self.db):
+            transfer = self.repository.get_by_id(id)
+            if transfer is None:
+                return None
+
+            old_account_ids = {transfer.from_account_id, transfer.to_account_id}
+            update_data = data.model_dump(exclude_unset=True)
+            if (
+                update_data.get("from_account_id", transfer.from_account_id)
+                == update_data.get("to_account_id", transfer.to_account_id)
+            ):
+                raise ValueError("TRANSFER_SAME_ACCOUNT")
+
+            for key, value in update_data.items():
+                setattr(transfer, key, value)
+            self.db.flush()
+
+            new_account_ids = {transfer.from_account_id, transfer.to_account_id}
+            self.balance_service.recalculate_many(old_account_ids | new_account_ids)
+            self.db.refresh(transfer)
+            return self.read_schema.model_validate(transfer)

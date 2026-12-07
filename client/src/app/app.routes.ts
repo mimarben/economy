@@ -20,6 +20,7 @@ export const routes: Routes = [
       { path: 'users', loadComponent: () => import('./features/users/users.component').then((m) => m.UsersComponent), canActivate: [adminGuard], data: { title: 'users.title' } },
       { path: 'banks', loadComponent: () => import('./features/banks/banks.component').then((m) => m.BanksComponent), data: { title: 'banks.title' } },
       { path: 'accounts', loadComponent: () => import('./features/banks/banks-accounts/banks-accounts.component').then((m) => m.BanksAccountsComponent), data: { title: 'accounts.title' } },
+      { path: 'transfers', loadComponent: () => import('./features/transfers/transfers.component').then((m) => m.TransfersComponent), data: { title: 'transfers.title' } },
       { path: 'households', loadComponent: () => import('./features/households/households.component').then((m) => m.HouseholdsComponent), data: { title: 'households.title' } },
       { path: 'household-members', loadComponent: () => import('./features/households/household-members/household-members.component').then((m) => m.HouseholdmembersComponent), data: { title: 'households_members.title' } },
       { path: 'savings', loadComponent: () => import('./features/savings/savings.component').then((m) => m.SavingsComponent), data: { title: 'savings.title' } },

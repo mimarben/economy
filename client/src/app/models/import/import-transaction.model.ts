@@ -13,6 +13,7 @@ export interface ImportTransaction {
   suggestedSourceId?: number | null;
   suggestedAccountId?: number | null;
   transfer_account_id?: number | null;
+  transfer_direction?: 'out' | 'in' | null;
   ignore_in_analysis?: boolean;
   user_id?: number | null;
   /** Set in preview when balance[i] - balance[i-1] != amount[i] (reconciliation check). */

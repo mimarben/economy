@@ -33,3 +33,27 @@ class Transfer(TimestampMixin, Base):
     to_account = relationship(
         "Account", back_populates="transfers_to", foreign_keys=[to_account_id],
     )
+
+
+class TransferSide(TimestampMixin, Base):
+    __tablename__ = "transfer_sides"
+
+    id = Column(Integer, primary_key=True, nullable=False, autoincrement=True)
+    date = Column(Date, nullable=False)
+    amount = Column(Numeric(12, 2), nullable=False)
+    description = Column(String, nullable=True)
+    direction = Column(String(3), nullable=False)
+    account_id = Column(Integer, ForeignKey("accounts.id"), nullable=False, index=True)
+    counterpart_account_id = Column(
+        Integer,
+        ForeignKey("accounts.id"),
+        nullable=True,
+        index=True,
+    )
+    dedup_hash = Column(String(64), nullable=False)
+    matched_transfer_id = Column(
+        Integer,
+        ForeignKey("transfers.id"),
+        nullable=True,
+        index=True,
+    )

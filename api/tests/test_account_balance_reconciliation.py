@@ -13,6 +13,7 @@ from models import (
     Source,
     User,
     Transfer,
+    TransferSide,
 )
 from models.core.enums import CurrencyEnum, SourceTypeEnum, UserRoleEnum
 from schemas.expenses.expense_schema import ExpenseCreate, ExpenseUpdate
@@ -351,6 +352,7 @@ def test_imported_internal_transfer_updates_both_accounts_once(db_session):
                 user_id=user.id,
                 account_id=account.id,
                 transfer_account_id=target.id,
+                transfer_direction="out",
             )
         ],
         incomes=[
@@ -361,6 +363,7 @@ def test_imported_internal_transfer_updates_both_accounts_once(db_session):
                 currency="EUR",
                 account_id=target.id,
                 transfer_account_id=account.id,
+                transfer_direction="in",
             )
         ],
     )
@@ -385,6 +388,84 @@ def test_imported_internal_transfer_updates_both_accounts_once(db_session):
         )
     )
     assert count == 1
+
+
+def test_imported_transfer_side_remains_pending_then_matches_without_duplicates(db_session):
+    account, expense_category, income_category, expense_source, income_source, user = _seed_context(db_session)
+    target = Account(
+        name="Pending destination",
+        iban="ES12345678901234567893",
+        currency=CurrencyEnum.EUR,
+        balance=Decimal("100.00"),
+        balance_reconciled=True,
+        active=True,
+        bank=account.bank,
+        users=[user],
+    )
+    db_session.add(target)
+    db_session.commit()
+    AccountService(db_session).reconcile(
+        target.id,
+        AccountReconcile(
+            balance=Decimal("100.00"),
+            balance_date=date(2026, 12, 1),
+            balance_note="Saldo destino pendiente",
+        ),
+    )
+
+    out_payload = BulkImportRequest(
+        auto_categorize=False,
+        expenses=[
+            ExpenseImportCreate(
+                name="Traspaso pendiente",
+                description="Traspaso pendiente",
+                amount=75,
+                date="2026-12-12",
+                currency="EUR",
+                user_id=user.id,
+                account_id=account.id,
+                transfer_account_id=target.id,
+                transfer_direction="out",
+            )
+        ],
+    )
+    ImportService(db_session).import_transactions_atomic(out_payload)
+    pending_out = db_session.scalar(
+        select(TransferSide).where(
+            TransferSide.direction == "out",
+            TransferSide.matched_transfer_id.is_(None),
+        )
+    )
+    assert pending_out is not None
+
+    in_payload = BulkImportRequest(
+        auto_categorize=False,
+        incomes=[
+            IncomeImportCreate(
+                description="Traspaso pendiente",
+                amount=75,
+                date="2026-12-12",
+                currency="EUR",
+                account_id=target.id,
+                transfer_account_id=account.id,
+                transfer_direction="in",
+            )
+        ],
+    )
+    ImportService(db_session).import_transactions_atomic(in_payload)
+
+    db_session.refresh(account)
+    db_session.refresh(target)
+    assert account.balance == Decimal("925.00")
+    assert target.balance == Decimal("175.00")
+    assert db_session.scalar(
+        select(func.count()).select_from(Transfer)
+    ) == 1
+    assert db_session.scalar(
+        select(func.count()).select_from(TransferSide).where(
+            TransferSide.matched_transfer_id.is_not(None),
+        )
+    ) == 2
 
 
 def test_backdated_movement_before_checkpoint_does_not_change_cached_balance(db_session):
