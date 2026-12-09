@@ -1,0 +1,97 @@
+# Producción: servidor Ubuntu 192.168.1.203
+#
+# Las imágenes se construyen en desarrollo y se copian con docker save/load.
+# No hay `build:` aquí a propósito: el servidor no necesita el código fuente.
+#
+#   docker compose -f docker-compose.prod.yml up -d
+#   docker compose -f docker-compose.prod.yml --profile ai up -d ai   # opcional
+#
+# La base de datos vive en el share de TrueNAS montado en /mnt/database.
+# NO uses `docker compose down -v` pensando que borra la base: es un bind mount,
+# pero sigue siendo una mala costumbre en producción.
+
+name: economy
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      TZ: Europe/Madrid
+    volumes:
+      # TrueNAS: /mnt/database/postgres -> /var/lib/postgresql/18/docker
+      # El directorio del host debe ser propiedad de 999:999 (usuario postgres).
+      # create_host_path: false evita que Docker cree un directorio local vacío
+      # si el share de TrueNAS no está montado.
+      - type: bind
+        source: /opt/economy/postgres
+        target: /var/lib/postgresql
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - economy-net
+
+  backend:
+    image: economy-api:${APP_VERSION:?Set APP_VERSION en .env}
+    restart: unless-stopped
+    logging: *default-logging
+    env_file:
+      - ./.env
+    environment:
+      APP_ENV: production
+      # date.today() en los resúmenes usa la zona del contenedor.
+      TZ: Europe/Madrid
+      # nginx está delante; confía en X-Forwarded-*.
+      FORWARDED_ALLOW_IPS: "*"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5001/health')",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - economy-net
+
+  frontend:
+    image: economy-web:${APP_VERSION:?Set APP_VERSION en .env}
+    restart: unless-stopped
+    logging: *default-logging
+    # Solo en la IP de la LAN; NPM (192.168.1.102) es quien publica el dominio.
+    ports:
+      - "192.168.1.203:8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - economy-net
+
+networks:
+  economy-net:
+    driver: bridge

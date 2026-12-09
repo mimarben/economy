@@ -1,0 +1,11 @@
+.venv
+__pycache__
+*.py[cod]
+.pytest_cache
+.mypy_cache
+.ruff_cache
+/tests
+/.env
+# OJO: /logs con barra. Sin barra excluye también api/services/logs y el
+# backend arranca con ModuleNotFoundError: No module named 'services.logs'.
+/logs
