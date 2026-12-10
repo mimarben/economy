@@ -671,9 +671,8 @@ class MarketQuoteService:
 def dashboard_entry_from_position(position: PositionOut) -> DashboardEntry:
     """DashboardEntry (existing endpoint contract) built from a position."""
     pct = (
-        (position.unrealized_pl / (position.units * position.avg_price) * 100).quantize(Decimal("0.01"))
-        if position.unrealized_pl is not None
-        and position.units and position.avg_price and position.units * position.avg_price != 0
+        (position.unrealized_pl / position.cash_in * 100).quantize(Decimal("0.01"))
+        if position.unrealized_pl is not None and position.cash_in > 0
         else None
     )
     return DashboardEntry(
@@ -690,7 +689,7 @@ def dashboard_entry_from_position(position: PositionOut) -> DashboardEntry:
         reported_value=position.bank_value,
         last_log_date=position.last_movement_date,
         current_value=position.value,
-        market_value=position.value if position.valuation_source == "market" else None,
+        market_value=position.market_value,
         value=position.value,
         valuation_source=position.valuation_source,
         unrealized_pl=position.unrealized_pl,

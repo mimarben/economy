@@ -73,6 +73,18 @@ def money(value: Optional[Decimal]) -> Optional[Decimal]:
     return value.quantize(CENT) if value is not None else None
 
 
+def pl_pct(total_pl: Optional[Decimal], cash_in: Optional[Decimal]) -> Optional[Decimal]:
+    """Total P/L relative to the money put in.
+
+    The only definition of the percentage used by positions, groups and
+    totals: it is always derived from the same ``total_pl`` that the UI shows
+    in euros, so the two figures can never diverge.
+    """
+    if total_pl is None or cash_in is None or cash_in <= ZERO:
+        return None
+    return (total_pl / cash_in * 100).quantize(CENT)
+
+
 @dataclass(frozen=True)
 class Movement:
     """One log row, normalized."""
@@ -156,10 +168,7 @@ class PositionMetrics:
 
     def pl_pct(self, value: Optional[Decimal]) -> Optional[Decimal]:
         """Total P/L relative to the money put in."""
-        total = self.total_pl(value)
-        if total is None or self.cash_in <= ZERO:
-            return None
-        return (total / self.cash_in * 100).quantize(CENT)
+        return pl_pct(self.total_pl(value), self.cash_in)
 
 
 def movement_amount(

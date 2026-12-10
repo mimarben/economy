@@ -54,5 +54,15 @@ class Instrument(TimestampMixin, Base):
     # Relationships
     category = relationship('InvestmentsCategory', back_populates='instruments')
     investment_instruments = relationship('InvestmentInstrument', back_populates='instrument')
+    composition = relationship(
+        'InvestmentComposition',
+        back_populates='instrument',
+        foreign_keys='InvestmentComposition.instrument_id',
+    )
+    component_of = relationship(
+        'InvestmentComposition',
+        back_populates='component_instrument',
+        foreign_keys='InvestmentComposition.component_instrument_id',
+    )
     market_quotes = relationship('MarketQuote', back_populates='instrument')
     market_quote_history = relationship('MarketQuoteHistory', back_populates='instrument')

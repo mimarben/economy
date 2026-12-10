@@ -9,7 +9,7 @@
 export type MovementAction = 'buy' | 'sell' | 'deposit' | 'transfer' | 'dividend' | 'fee' | 'hold';
 
 /** market = units x quote, bank = latest valuation recorded from the bank, none */
-export type ValuationSource = 'market' | 'bank' | 'none';
+export type ValuationSource = 'market' | 'bank' | 'cost' | 'none';
 
 /** ok = fresh, stale = cached, unavailable = no data, currency_mismatch = quote in another currency */
 export type QuoteStatus = 'ok' | 'stale' | 'unavailable' | 'currency_mismatch';
@@ -93,6 +93,8 @@ export interface Position {
 
   value?: number | null;
   valuation_source: ValuationSource;
+  market_value?: number | null;
+  cost_value?: number | null;
   unrealized_pl?: number | null;
   total_pl?: number | null;
   pl_pct?: number | null;
@@ -191,6 +193,7 @@ export interface PositionTotals {
   value?: number | null;
   market_value?: number | null;
   bank_value?: number | null;
+  cost_value?: number | null;
   dividends: number;
   fees: number;
   realized_pl: number;

@@ -91,7 +91,13 @@ class PositionOut(BaseModel):
 
     # Valuation: market when a usable quote exists, else the bank's snapshot
     value: Optional[Decimal] = None
-    valuation_source: str = Field("none", description="market | bank | none")
+    valuation_source: str = Field("none", description="market | bank | cost | none")
+    market_value: Optional[Decimal] = Field(
+        None, description="Part of the value backed by a market quote"
+    )
+    cost_value: Optional[Decimal] = Field(
+        None, description="Part of the value that is only the acquisition cost"
+    )
     unrealized_pl: Optional[Decimal] = None
     total_pl: Optional[Decimal] = None
     pl_pct: Optional[Decimal] = None
@@ -135,6 +141,7 @@ class PositionTotals(BaseModel):
     value: Optional[Decimal] = None
     market_value: Optional[Decimal] = None
     bank_value: Optional[Decimal] = None
+    cost_value: Optional[Decimal] = None
     dividends: Decimal = Decimal("0")
     fees: Decimal = Decimal("0")
     realized_pl: Decimal = Decimal("0")

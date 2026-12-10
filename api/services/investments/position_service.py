@@ -1,5 +1,6 @@
 """Positions: an investment with its instruments and movements added up and valued."""
 from datetime import date as DateType, datetime
+from dataclasses import dataclass
 from decimal import Decimal
 from typing import Dict, List, Optional, Sequence
 
@@ -41,7 +42,7 @@ from services.investments.position_calculator import (
     SUPPORTED_ACTIONS,
     PositionMetrics,
     calculate,
-    money,
+    pl_pct,
 )
 from services.logs.logger_service import setup_logger
 
@@ -49,6 +50,14 @@ logger = setup_logger("position_service")
 
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
+
+# Where a position's value comes from. ``market`` is a quote, ``bank`` the
+# latest snapshot recorded from a statement, ``cost`` the acquisition cost when
+# neither exists (shown as an estimate, never as a market price).
+VALUATION_MARKET = "market"
+VALUATION_BANK = "bank"
+VALUATION_COST = "cost"
+VALUATION_NONE = "none"
 
 
 class PositionService:
@@ -178,116 +187,59 @@ class PositionService:
     ) -> PositionDetailOut:
         currency = _currency_code(row.currency) or "EUR"
 
-        # Build composition parts from instruments (legs)
+        # Composition parts come from the instrument legs (funds of a portfolio).
         parts: List[CompositionPart] = []
-        total_value = ZERO
-        has_market = False
-        val_source = "none"
-        last_value = None
-
-        if legs:
-            # Calculate total value for % distribution
-            leg_values = []
-            market_values: list[Optional[Decimal]] = []
-            for leg in legs:
-                ledger = leg_ledgers.get(leg.id)
-                units = (
-                    ledger.units if ledger and ledger.units is not None
-                    else Decimal(str(leg.units)) if leg.units is not None
-                    else None
-                )
-                avg_price = (
-                    ledger.avg_price if ledger and ledger.avg_price is not None
-                    else Decimal(str(leg.price_per_unit)) if leg.price_per_unit is not None
-                    else None
-                )
-                if units is not None and avg_price is not None:
-                    v = units * avg_price
-                else:
-                    v = ZERO
-                leg_values.append((v, units, avg_price))
-                total_value += v
-                quote = quotes.get(leg.instrument_id) if leg.instrument_id else None
-                market_values.append(
-                    _market_value(units, quote.last_price)
-                    if quote and _quote_status(quote, currency) not in (STATUS_UNAVAILABLE, STATUS_CURRENCY_MISMATCH)
-                    else None
-                )
-
-            for i, leg in enumerate(legs):
-                instrument = instruments.get(leg.instrument_id) if leg.instrument_id else None
-                quote = quotes.get(leg.instrument_id) if leg.instrument_id else None
-                leg_value, units, avg_price = leg_values[i]
-                pct = (leg_value * 100 / total_value).quantize(CENT) if total_value > ZERO else ZERO
-                market_value = market_values[i]
-                gain_abs = (
-                    (market_value - leg_value).quantize(CENT)
-                    if market_value is not None and leg_value is not None
-                    else None
-                )
-                gain_pct = (
-                    (gain_abs * 100 / leg_value).quantize(CENT)
-                    if gain_abs is not None and leg_value > ZERO
-                    else None
-                )
-
-                parts.append(CompositionPart(
-                    instrument_id=leg.instrument_id or 0,
-                    name=instrument.name if instrument else (leg.isin or leg.ticker or "—"),
-                    isin=instrument.isin if instrument and instrument.isin else leg.isin,
-                    asset_class=str(instrument.asset_class.value) if instrument and instrument.asset_class else None,
-                    currency=currency,
-                    weight=pct,
-                    note=instrument.ticker if instrument and instrument.ticker else leg.ticker,
-                    units=units,
-                    avg_price=avg_price,
-                    estimated_value=leg_value,
-                    estimated_market_value=market_value,
-                    gain_abs=gain_abs,
-                    gain_pct=gain_pct,
-                    last_price=quote.last_price if quote else None,
-                    quote_currency=quote.currency if quote else None,
-                    quoted_at=quote.quoted_at if quote else None,
-                    quote_status=_quote_status(quote, currency),
-                ))
-
-            if len(legs) == 1 and metrics.bank_value is not None:
-                last_value = metrics.bank_value
-                val_source = "bank"
-            elif all(value is not None for value in market_values):
-                last_value = sum(market_values, ZERO)
-                val_source = "market"
-                has_market = True
-            elif metrics.bank_value is not None:
-                last_value = metrics.bank_value
-                val_source = "bank"
-            elif total_value > ZERO:
-                # Fallback: use the sum of estimated values (cost) when
-                # neither market quotes nor bank valuations are available.
-                last_value = total_value
-                val_source = "bank"
-
-        elif metrics.bank_value is not None:
-            last_value = metrics.bank_value
-            val_source = "bank"
-        elif total_value > ZERO:
-            # Same fallback for single-leg positions with cost data.
-            last_value = total_value
-            val_source = "bank"
-
-        value = last_value
-        valuation_source = val_source
-        known_leg_units = [
-            ledger.units for ledger in (leg_ledgers.get(leg.id) for leg in legs)
-            if ledger is not None and ledger.units is not None
+        leg_rows = [
+            _value_leg(leg, leg_ledgers.get(leg.id), quotes, currency)
+            for leg in legs
         ]
+        total_cost = sum((row.cost for row in leg_rows), ZERO)
+
+        for leg, leg_row in zip(legs, leg_rows):
+            instrument = instruments.get(leg.instrument_id) if leg.instrument_id else None
+            quote = quotes.get(leg.instrument_id) if leg.instrument_id else None
+            pct = (leg_row.cost * 100 / total_cost).quantize(CENT) if total_cost > ZERO else ZERO
+            market_value = leg_row.market_value
+            gain_abs = (
+                (market_value - leg_row.cost).quantize(CENT)
+                if market_value is not None
+                else None
+            )
+            gain_pct = (
+                (gain_abs * 100 / leg_row.cost).quantize(CENT)
+                if gain_abs is not None and leg_row.cost > ZERO
+                else None
+            )
+
+            parts.append(CompositionPart(
+                instrument_id=leg.instrument_id or 0,
+                name=instrument.name if instrument else (leg.isin or leg.ticker or "—"),
+                isin=instrument.isin if instrument and instrument.isin else leg.isin,
+                asset_class=str(instrument.asset_class.value) if instrument and instrument.asset_class else None,
+                currency=currency,
+                weight=pct,
+                note=instrument.ticker if instrument and instrument.ticker else leg.ticker,
+                units=leg_row.units,
+                avg_price=leg_row.avg_price,
+                estimated_value=leg_row.cost,
+                estimated_market_value=market_value,
+                gain_abs=gain_abs,
+                gain_pct=gain_pct,
+                last_price=quote.last_price if quote else None,
+                quote_currency=quote.currency if quote else None,
+                quoted_at=quote.quoted_at if quote else None,
+                quote_status=_quote_status(quote, currency),
+            ))
+
+        value, valuation_source = _resolve_valuation(leg_rows, metrics.bank_value)
+        known_leg_units = [row.units for row in leg_rows if row.units is not None]
         if len(legs) > 1:
             position_units = None
             position_avg_price = None
             is_closed = bool(known_leg_units) and all(units <= ZERO for units in known_leg_units)
         elif legs and known_leg_units:
             position_units = known_leg_units[0]
-            position_avg_price = leg_ledgers[legs[0].id].avg_price
+            position_avg_price = leg_rows[0].avg_price
             is_closed = position_units <= ZERO
         else:
             position_units = metrics.units
@@ -356,6 +308,8 @@ class PositionService:
             last_movement_date=metrics.last_movement_date,
             value=value,
             valuation_source=valuation_source,
+            market_value=value if valuation_source == VALUATION_MARKET else None,
+            cost_value=value if valuation_source == VALUATION_COST else None,
             unrealized_pl=metrics.unrealized_pl(value),
             total_pl=metrics.total_pl(value),
             pl_pct=metrics.pl_pct(value),
@@ -485,6 +439,62 @@ def _aggregate_ledgers(logs: Sequence) -> tuple[PositionMetrics, List[MovementLi
     return metrics, lines
 
 
+@dataclass(frozen=True)
+class _LegValuation:
+    """One instrument of the position: units, acquisition cost and market value."""
+
+    units: Optional[Decimal]
+    avg_price: Optional[Decimal]
+    cost: Decimal
+    market_value: Optional[Decimal]
+
+
+def _value_leg(leg, ledger, quotes: Dict[int, MarketQuoteOut], currency: str) -> _LegValuation:
+    units = (
+        ledger.units if ledger and ledger.units is not None
+        else Decimal(str(leg.units)) if leg.units is not None
+        else None
+    )
+    avg_price = (
+        ledger.avg_price if ledger and ledger.avg_price is not None
+        else Decimal(str(leg.price_per_unit)) if leg.price_per_unit is not None
+        else None
+    )
+    cost = units * avg_price if units is not None and avg_price is not None else ZERO
+    quote = quotes.get(leg.instrument_id) if leg.instrument_id else None
+    market_value = (
+        _market_value(units, quote.last_price)
+        if quote
+        and quote.last_price is not None
+        and _quote_status(quote, currency) not in (STATUS_UNAVAILABLE, STATUS_CURRENCY_MISMATCH)
+        else None
+    )
+    return _LegValuation(units=units, avg_price=avg_price, cost=cost, market_value=market_value)
+
+
+def _resolve_valuation(
+    leg_rows: Sequence[_LegValuation], bank_value: Optional[Decimal]
+) -> tuple[Optional[Decimal], str]:
+    """The position's value and where it comes from.
+
+    A single-leg position may prefer the bank's snapshot; with several legs the
+    value is only the sum when every leg has a quote (a partial sum would
+    understate the position). Otherwise the bank snapshot wins, then the
+    acquisition cost as an explicit estimate, and with neither the position
+    stays unvalued.
+    """
+    if len(leg_rows) == 1 and bank_value is not None:
+        return bank_value, VALUATION_BANK
+    if leg_rows and all(row.market_value is not None for row in leg_rows):
+        return sum((row.market_value for row in leg_rows), ZERO), VALUATION_MARKET
+    if bank_value is not None:
+        return bank_value, VALUATION_BANK
+    total_cost = sum((row.cost for row in leg_rows), ZERO)
+    if total_cost > ZERO:
+        return total_cost, VALUATION_COST
+    return None, VALUATION_NONE
+
+
 def _quote_status(quote: Optional[MarketQuoteOut], currency: str) -> str:
     if quote is None or quote.last_price is None or quote.status == STATUS_UNAVAILABLE:
         return STATUS_UNAVAILABLE
@@ -493,20 +503,51 @@ def _quote_status(quote: Optional[MarketQuoteOut], currency: str) -> str:
     return quote.status
 
 
+def _sum_present(rows: Sequence, field: str) -> Optional[Decimal]:
+    """Sum the values a collection actually has; None when none of them does."""
+    values = [getattr(row, field) for row in rows if getattr(row, field) is not None]
+    return sum(values, ZERO) if values else None
+
+
 def _summarize_group(parent: PositionDetailOut, members: list[PositionDetailOut]) -> None:
+    """Turn the parent of a fund portfolio into the sum of its funds.
+
+    The parent has no movements of its own, so every figure is aggregated from
+    the members. Market and bank valuations stay separate so the totals can
+    still split them, and the P/L percentage is derived from the same
+    ``total_pl`` shown in euros.
+    """
     parent.has_members = True
     parent.has_composition = False
     parent.composition = []
     for field in ("cash_in", "cash_out", "net_contributed", "dividends", "fees", "realized_pl"):
         setattr(parent, field, getattr(parent, field) + sum((getattr(child, field) for child in members), ZERO))
-    for field in ("value", "total_pl", "unrealized_pl"):
+    for field in ("value", "unrealized_pl", "total_pl"):
         values = [getattr(child, field) for child in members]
-        setattr(parent, field, sum(values, ZERO) if all(value is not None for value in values) else None)
+        setattr(
+            parent,
+            field,
+            sum(values, ZERO) if values and all(value is not None for value in values) else None,
+        )
+
     if parent.value is None:
-        parent.valuation_source = "none"
+        parent.market_value = None
+        parent.cost_value = None
+        parent.valuation_source = VALUATION_NONE
     else:
-        parent.valuation_source = "bank" if any(child.valuation_source == "bank" for child in members) else "market"
-    parent.pl_pct = money(parent.total_pl * 100 / parent.cash_in) if parent.total_pl is not None and parent.cash_in > ZERO else None
+        parent.market_value = _sum_present(members, "market_value")
+        parent.cost_value = _sum_present(members, "cost_value")
+        if parent.market_value == parent.value:
+            parent.valuation_source = VALUATION_MARKET
+        elif parent.cost_value == parent.value:
+            parent.valuation_source = VALUATION_COST
+        else:
+            parent.valuation_source = VALUATION_BANK
+
+    parent.bank_value = sum(
+        (child.bank_value for child in members if child.bank_value is not None), ZERO
+    ) or None
+    parent.pl_pct = pl_pct(parent.total_pl, parent.cash_in)
     parent.position_status = "CLOSED" if all(child.position_status == "CLOSED" for child in members) else "ACTIVE"
 
 
@@ -528,10 +569,13 @@ def _totals(positions: Sequence[PositionOut]) -> List[PositionTotals]:
             total.realized_pl += position.realized_pl
             if position.value is not None:
                 total.value = (total.value or ZERO) + position.value
-                if position.valuation_source == "market":
-                    total.market_value = (total.market_value or ZERO) + position.value
-                if position.valuation_source == "bank":
-                    total.bank_value = (total.bank_value or ZERO) + position.value
+                if position.market_value is not None:
+                    total.market_value = (total.market_value or ZERO) + position.market_value
+                if position.cost_value is not None:
+                    total.cost_value = (total.cost_value or ZERO) + position.cost_value
+                bank_part = position.value - (position.market_value or ZERO) - (position.cost_value or ZERO)
+                if bank_part > ZERO:
+                    total.bank_value = (total.bank_value or ZERO) + bank_part
             elif position.units is None or position.units != 0:
                 total.unvalued += 1
             if position.unrealized_pl is not None:
@@ -539,8 +583,7 @@ def _totals(positions: Sequence[PositionOut]) -> List[PositionTotals]:
             if position.total_pl is not None:
                 total.total_pl = (total.total_pl or ZERO) + position.total_pl
         total.net_contributed = total.cash_in - total.cash_out
-        if total.total_pl is not None and total.cash_in > ZERO:
-            total.pl_pct = (total.total_pl / total.cash_in * 100).quantize(CENT)
+        total.pl_pct = pl_pct(total.total_pl, total.cash_in)
         totals.append(total)
     return totals
 

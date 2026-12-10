@@ -348,6 +348,7 @@
     "incomplete": "Operaciones incompletas",
     "kpi": {
       "total_contributed": "Total aportado",
+      "total_value": "Valor total",
       "market_value": "Valor de mercado",
       "unrealized_pl": "P/L latente",
       "positions": "Posiciones",
@@ -355,6 +356,7 @@
       "updated": "Actualizado",
       "manual_value": "Valor registrado",
       "manual_value_hint": "Incluye la última valoración registrada a mano de las posiciones sin ISIN",
+      "estimated_cost": "Valor estimado a coste",
       "gain_pct": "Ganancia",
       "gain_eur": "Euros ganados"
     },

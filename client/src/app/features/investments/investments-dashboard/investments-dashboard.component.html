@@ -39,8 +39,18 @@
                 <dd>{{ total.net_contributed | number:'1.2-2' }} {{ total.currency }}</dd>
               </div>
               <div>
-                <dt>{{ 'investments_dashboard.kpi.market_value' | translate }}</dt>
-                <dd>{{ (total.market_value | number:'1.2-2') ?? '—' }} {{ total.currency }}</dd>
+                <dt>{{ 'investments_dashboard.kpi.total_value' | translate }}</dt>
+                <dd>{{ (total.value | number:'1.2-2') ?? '—' }} {{ total.currency }}</dd>
+                @if (total.bank_value) {
+                  <small class="muted">
+                    {{ total.bank_value | number:'1.2-2' }} {{ 'investments_dashboard.kpi.manual_value' | translate }}
+                  </small>
+                }
+                @if (total.cost_value) {
+                  <small class="muted">
+                    {{ total.cost_value | number:'1.2-2' }} {{ 'investments_dashboard.kpi.estimated_cost' | translate }}
+                  </small>
+                }
               </div>
               <div>
                 <dt>{{ 'investments_dashboard.kpi.gain_pct' | translate }}</dt>
@@ -50,8 +60,8 @@
               </div>
               <div>
                 <dt>{{ 'investments_dashboard.kpi.gain_eur' | translate }}</dt>
-                <dd [class.positive]="(total.unrealized_pl ?? 0) > 0" [class.negative]="(total.unrealized_pl ?? 0) < 0">
-                  {{ (total.unrealized_pl | number:'1.2-2') ?? '—' }} {{ total.currency }}
+                <dd [class.positive]="(total.total_pl ?? 0) > 0" [class.negative]="(total.total_pl ?? 0) < 0">
+                  {{ (total.total_pl | number:'1.2-2') ?? '—' }} {{ total.currency }}
                 </dd>
               </div>
             </dl>
@@ -157,7 +167,7 @@
                   <small>{{ 'investments_dashboard.manual_nav' | translate }}</small>
                   <small>{{ row.bank_date | date:'dd/MM/yyyy HH:mm':'+0000' }}</small>
                 }
-                @if (row.quote_status !== 'ok' && row.bank_price == null) {
+                @if (row.quote_status !== 'ok' && row.bank_price == null && !row.has_members) {
                   <small>{{ 'investments_dashboard.status.' + row.quote_status | translate }}</small>
                 }
                 @if (row.last_price == null && row.bank_price == null && row.bank_value == null && !row.has_members) {
@@ -175,6 +185,9 @@
                   @if (row.managed_portfolio; as ledger) {
                     <small>{{ ledger.valuation_date | date:'mediumDate':'+0000' }}</small>
                   }
+                } @else if (row.valuation_source === 'cost' && row.value != null) {
+                  {{ row.value | number:'1.2-2' }} {{ row.currency }}
+                  <small>{{ 'investments_dashboard.kpi.estimated_cost' | translate }}</small>
                 } @else if (row.managed_portfolio?.funds_value != null) {
                   {{ row.managed_portfolio?.funds_value | number:'1.2-2' }} {{ row.currency }}
                   <small>{{ 'managed_portfolio.funds_only' | translate }} · {{ row.managed_portfolio?.valuation_date | date:'mediumDate':'+0000' }}</small>
