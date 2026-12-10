@@ -6,9 +6,8 @@
 #   docker compose -f docker-compose.prod.yml up -d
 #   docker compose -f docker-compose.prod.yml --profile ai up -d ai   # opcional
 #
-# La base de datos vive en el share de TrueNAS montado en /mnt/database.
-# NO uses `docker compose down -v` pensando que borra la base: es un bind mount,
-# pero sigue siendo una mala costumbre en producción.
+# La base de datos vive en un disco iSCSI (zvol de TrueNAS) montado en
+# /opt/economy/database. NO uses `docker compose down -v` en producción.
 
 name: economy
 
@@ -29,12 +28,13 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
       TZ: Europe/Madrid
     volumes:
-      # TrueNAS: /mnt/database/postgres -> /var/lib/postgresql/18/docker
-      # El directorio del host debe ser propiedad de 999:999 (usuario postgres).
+      # Base de datos en disco iSCSI (TrueNAS zvol) montado en /opt/economy/database.
+      # El directorio debe ser propiedad de 999:999 (usuario postgres), modo 700.
       # create_host_path: false evita que Docker cree un directorio local vacío
-      # si el share de TrueNAS no está montado.
+      # si el iSCSI no está montado (protege contra arranque con BD vacía).
+      # Backups: pg_dump (lógico) + copia fría solo con postgres parado.
       - type: bind
-        source: /opt/economy/postgres
+        source: /opt/economy/database
         target: /var/lib/postgresql
         bind:
           create_host_path: false
