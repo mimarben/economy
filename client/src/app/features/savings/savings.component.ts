@@ -1,4 +1,5 @@
-import { Component, ChangeDetectionStrategy, OnInit, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { Component, ChangeDetectionStrategy, OnInit, computed, signal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { FormGroup } from '@angular/forms';
 import { forkJoin, switchMap } from 'rxjs';
@@ -17,17 +18,37 @@ import { SavingService } from '@savings_services/saving.service';
 import { AccountService } from '@finance_services/account.service';
 import { MetaService } from '@core_services/meta.service';
 import { UtilsService } from '@app/utils/utils.service';
-import { TranslateService } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { MATERIAL_IMPORTS } from '@app/utils/material.imports';
 
 @Component({
   selector: 'app-savings',
-  imports: [DataTableComponent],
+  standalone: true,
+  imports: [CommonModule, TranslateModule, DataTableComponent, ...MATERIAL_IMPORTS],
   templateUrl: './savings.component.html',
   styleUrl: './savings.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SavingsComponent implements OnInit {
   readonly savings = signal<Saving[]>([]);
+  readonly activeDeposits = computed(() =>
+    this.savings().filter(saving =>
+      saving.is_term_deposit && (saving.status ?? 'active') === 'active'
+    )
+  );
+  readonly depositPrincipal = computed(() =>
+    this.activeDeposits().reduce((total, saving) => total + Number(saving.amount || 0), 0)
+  );
+  readonly netInterest = computed(() =>
+    this.activeDeposits().reduce((total, saving) => total + Number(saving.net_interest || 0), 0)
+  );
+  readonly nextMaturity = computed(() => {
+    const future = this.activeDeposits()
+      .map(saving => saving.maturity_date)
+      .filter((date): date is string => Boolean(date))
+      .sort();
+    return future[0] ?? null;
+  });
   readonly isLoading = signal(false);
   readonly errorMessage = signal('');
   formFields: FormFieldConfig[] = [];
@@ -94,6 +115,18 @@ export class SavingsComponent implements OnInit {
 
   editSaving(saving: Saving): void {
     this.openDialog(saving);
+  }
+
+  formatCurrency(value: number): string {
+    return new Intl.NumberFormat('es-ES', {
+      style: 'currency',
+      currency: 'EUR',
+      maximumFractionDigits: 2,
+    }).format(value);
+  }
+
+  formatDate(value: string): string {
+    return this.utilsService.formatDateShortStr(value);
   }
 
   addSaving(): void {

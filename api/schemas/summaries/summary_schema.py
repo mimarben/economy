@@ -62,6 +62,8 @@ class WealthAccount(BaseModel):
     account_name: str
     currency: str
     owners: str
+    owner_ids: list[int] = Field(default_factory=list)
+    owner_names: list[str] = Field(default_factory=list)
     cash: Decimal | None
     cash_reconciled: bool
     deposits: Decimal

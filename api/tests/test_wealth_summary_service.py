@@ -95,6 +95,12 @@ def test_wealth_summary_groups_shared_account_once_and_excludes_unreconciled_cas
         owner for owner in result.owners
         if owner.owner_name == "Miguel Test + Silvia Test"
     )
+    shared_account = next(
+        account for account in result.accounts
+        if account.account_name == "Shared"
+    )
+    assert shared_account.owner_ids == [miguel.id, silvia.id]
+    assert shared_account.owner_names == ["Miguel Test", "Silvia Test"]
     assert shared_owner.account_count == 1
     assert shared_owner.known_capital == Decimal("3500")
     assert shared_owner.investment_items == 1

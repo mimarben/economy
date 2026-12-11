@@ -1,9 +1,7 @@
 <section class="wealth-page">
   <header class="page-heading">
     <div>
-      <p class="eyebrow">{{ 'wealth.eyebrow' | translate }}</p>
       <h1>{{ 'wealth.title' | translate }}</h1>
-      <p>{{ 'wealth.subtitle' | translate }}</p>
     </div>
     <button mat-stroked-button type="button" (click)="load()" [disabled]="loading()">
       <mat-icon aria-hidden="true">refresh</mat-icon>
@@ -27,162 +25,80 @@
         {{ 'wealth.retry' | translate }}
       </button>
     </mat-card>
-  } @else if (summary(); as data) {
-    <div class="metric-grid">
-      <mat-card class="metric-card metric-card--primary">
-        <mat-card-content>
-          <span>{{ 'wealth.known_capital' | translate }}</span>
-          <strong>{{ formatCurrency(data.totals.known_capital) }}</strong>
-          <small>{{ 'wealth.known_capital_help' | translate }}</small>
-        </mat-card-content>
-      </mat-card>
-      <mat-card class="metric-card">
-        <mat-card-content>
-          <span>{{ 'wealth.cash' | translate }}</span>
-          <strong>{{ formatCurrency(data.totals.cash) }}</strong>
-          <small>{{ 'wealth.cash_help' | translate }}</small>
-        </mat-card-content>
-      </mat-card>
-      <mat-card class="metric-card">
-        <mat-card-content>
-          <span>{{ 'wealth.deposits' | translate }}</span>
-          <strong>{{ formatCurrency(data.totals.deposits) }}</strong>
-          <small>{{ 'wealth.deposits_help' | translate }}</small>
-        </mat-card-content>
-      </mat-card>
-      <mat-card class="metric-card">
-        <mat-card-content>
-          <span>{{ 'wealth.investments' | translate }}</span>
-          <strong>{{ formatCurrency(data.totals.investments) }}</strong>
-          <small>{{ 'wealth.investments_help' | translate: { count: data.totals.investment_items } }}</small>
-        </mat-card-content>
-      </mat-card>
-    </div>
-
-    @if (data.totals.unreconciled_accounts > 0 || data.totals.unvalued_positions > 0) {
-      <aside class="completeness-warning" aria-label="{{ 'wealth.warning_title' | translate }}">
-        <mat-icon aria-hidden="true">info</mat-icon>
+  } @else if (summary()) {
+    <section class="owner-section" aria-labelledby="wealth-owner-heading">
+      <div class="section-heading">
         <div>
-          <strong>{{ 'wealth.warning_title' | translate }}</strong>
-          <span>
-            {{ 'wealth.warning_body' | translate: {
-              accounts: data.totals.unreconciled_accounts,
-              positions: data.totals.unvalued_positions
-            } }}
-          </span>
+          <h2 id="wealth-owner-heading">{{ 'wealth.by_owner' | translate }}</h2>
+          <p>{{ 'wealth.by_owner_help' | translate }}</p>
         </div>
-      </aside>
-    }
-
-    <div class="content-grid">
-      <mat-card class="chart-card">
-        <mat-card-header>
-          <mat-card-title>{{ 'wealth.by_owner' | translate }}</mat-card-title>
-          <mat-card-subtitle>{{ 'wealth.by_owner_help' | translate }}</mat-card-subtitle>
-        </mat-card-header>
-        <mat-card-content>
-          @if (data.owners.length) {
-            <canvas baseChart
-              role="img"
-              [attr.aria-label]="'wealth.chart_aria' | translate"
-              [type]="chartConfig.type"
-              [data]="chartConfig.data"
-              [options]="chartConfig.options">
-            </canvas>
-          } @else {
-            <div class="empty-chart">
-              <mat-icon aria-hidden="true">donut_large</mat-icon>
-              <p>{{ 'wealth.empty' | translate }}</p>
-            </div>
-          }
-        </mat-card-content>
-      </mat-card>
-
-      <mat-card class="owner-card">
-        <mat-card-header>
-          <mat-card-title>{{ 'wealth.owner_totals' | translate }}</mat-card-title>
-        </mat-card-header>
-        <mat-card-content>
-          <div class="owner-list">
-            @for (owner of data.owners; track owner.owner_key) {
-              <div class="owner-row">
-                <div>
-                  <strong>{{ owner.owner_name }}</strong>
-                  <small>
-                    {{ 'wealth.account_count' | translate: { count: owner.account_count } }} ·
-                    {{ 'wealth.item_count' | translate: { count: owner.investment_items } }}
-                  </small>
-                  <small class="owner-breakdown">
-                    {{ formatCurrency(owner.cash) }} ·
-                    {{ formatCurrency(owner.deposits) }} ·
-                    {{ formatCurrency(owner.investments) }}
-                  </small>
-                </div>
-                <span>{{ formatCurrency(owner.known_capital) }}</span>
+      </div>
+      @if (holderBalances().length) {
+        <div class="owner-grid">
+          <mat-card class="chart-card">
+            <mat-card-content>
+              <div class="chart-container">
+                <canvas
+                  baseChart
+                  [type]="holderChartType"
+                  [data]="holderChartData()"
+                  [options]="holderChartOptions"
+                  role="img"
+                  [attr.aria-label]="'wealth.chart_aria' | translate">
+                </canvas>
               </div>
-            } @empty {
-              <p>{{ 'wealth.empty' | translate }}</p>
-            }
-          </div>
-        </mat-card-content>
-      </mat-card>
-    </div>
+            </mat-card-content>
+          </mat-card>
+
+          <mat-card class="holder-summary-card">
+            <mat-card-header>
+              <mat-card-title>{{ 'wealth.owner_totals' | translate }}</mat-card-title>
+            </mat-card-header>
+            <mat-card-content>
+              <div class="holder-list">
+                @for (holder of holderBalances(); track holder.key) {
+                  <div class="holder-row">
+                    <span>{{ holder.name }}</span>
+                    <strong>{{ formatCurrency(holder.cash) }}</strong>
+                  </div>
+                }
+              </div>
+              <div class="cash-total">
+                <span>{{ 'wealth.total_cash' | translate }}</span>
+                <strong>{{ formatCurrency(cashTotal()) }}</strong>
+              </div>
+            </mat-card-content>
+          </mat-card>
+        </div>
+      } @else {
+        <p class="empty-state">{{ 'wealth.empty_accounts' | translate }}</p>
+      }
+    </section>
 
     <mat-card class="accounts-card">
       <mat-card-header>
-        <mat-card-title>{{ 'wealth.accounts_title' | translate }}</mat-card-title>
-        <mat-card-subtitle>{{ 'wealth.accounts_help' | translate }}</mat-card-subtitle>
+        <mat-card-title>{{ 'wealth.account_details' | translate }}</mat-card-title>
       </mat-card-header>
       <mat-card-content>
-        <div class="table-scroll">
-          <table mat-table [dataSource]="data.accounts" aria-label="{{ 'wealth.accounts_title' | translate }}">
-            <ng-container matColumnDef="account">
-              <th mat-header-cell *matHeaderCellDef>{{ 'wealth.account' | translate }}</th>
-              <td mat-cell *matCellDef="let row">
-                <strong>{{ row.account_name }}</strong>
-                <small>{{ row.currency }}</small>
-              </td>
-            </ng-container>
-            <ng-container matColumnDef="wealth_type">
-              <th mat-header-cell *matHeaderCellDef>{{ 'wealth.account_type' | translate }}</th>
-              <td mat-cell *matCellDef="let row">
-                <span class="status-chip">
-                  {{ ('wealth.account_type_' + row.wealth_type) | translate }}
-                </span>
-              </td>
-            </ng-container>
-            <ng-container matColumnDef="owners">
-              <th mat-header-cell *matHeaderCellDef>{{ 'wealth.owners' | translate }}</th>
-              <td mat-cell *matCellDef="let row">{{ row.owners }}</td>
-            </ng-container>
-            <ng-container matColumnDef="cash">
-              <th mat-header-cell *matHeaderCellDef class="number-cell">{{ 'wealth.cash' | translate }}</th>
-              <td mat-cell *matCellDef="let row" class="number-cell">{{ formatCurrency(row.cash) }}</td>
-            </ng-container>
-            <ng-container matColumnDef="deposits">
-              <th mat-header-cell *matHeaderCellDef class="number-cell">{{ 'wealth.deposits' | translate }}</th>
-              <td mat-cell *matCellDef="let row" class="number-cell">{{ formatCurrency(row.deposits) }}</td>
-            </ng-container>
-            <ng-container matColumnDef="investments">
-              <th mat-header-cell *matHeaderCellDef class="number-cell">{{ 'wealth.investments' | translate }}</th>
-              <td mat-cell *matCellDef="let row" class="number-cell">{{ formatCurrency(row.investments) }}</td>
-            </ng-container>
-            <ng-container matColumnDef="capital">
-              <th mat-header-cell *matHeaderCellDef class="number-cell">{{ 'wealth.capital' | translate }}</th>
-              <td mat-cell *matCellDef="let row" class="number-cell capital-cell">{{ formatCurrency(row.known_capital) }}</td>
-            </ng-container>
-            <ng-container matColumnDef="status">
-              <th mat-header-cell *matHeaderCellDef>{{ 'wealth.status' | translate }}</th>
-              <td mat-cell *matCellDef="let row">
-                <span class="status-chip" [class.status-chip--warning]="hasWarning(row)">
-                  {{ (hasWarning(row) ? 'wealth.review' : 'wealth.complete') | translate }}
-                </span>
-              </td>
-            </ng-container>
-            <tr mat-header-row *matHeaderRowDef="displayedColumns; sticky: true"></tr>
-            <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
-          </table>
-        </div>
+        @if (cashAccounts().length) {
+          <div class="table-scroll">
+            <table mat-table [dataSource]="cashAccounts()">
+              <caption class="sr-only">{{ 'wealth.account_details' | translate }}</caption>
+              <ng-container matColumnDef="account">
+                <th mat-header-cell *matHeaderCellDef scope="col">{{ 'wealth.account' | translate }}</th>
+                <td mat-cell *matCellDef="let row"><strong>{{ row.account_name }}</strong></td>
+              </ng-container>
+              <ng-container matColumnDef="cash">
+                <th mat-header-cell *matHeaderCellDef scope="col" class="number-cell">{{ 'wealth.cash' | translate }}</th>
+                <td mat-cell *matCellDef="let row" class="number-cell">{{ formatCurrency(row.cash) }}</td>
+              </ng-container>
+              <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+              <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+            </table>
+          </div>
+        } @else {
+          <p class="empty-state">{{ 'wealth.empty_accounts' | translate }}</p>
+        }
       </mat-card-content>
     </mat-card>
   }

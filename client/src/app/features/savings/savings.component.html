@@ -1,12 +1,67 @@
-<app-data-table
-  [data]="savings()"
-  [columns]="columns()"
-  [loading]="isLoading()"
-  [errorMessage]="errorMessage()"
-  [showAdd]="true"
-  [showRefresh]="true"
-  (edit)="editSaving($event)"
-  (add)="addSaving()"
-  (refresh)="ngOnInit()"
-  (delete)="deleteSaving($event)"
-></app-data-table>
+<section class="savings-dashboard">
+  <header class="savings-heading">
+    <div>
+      <p>{{ 'savings.eyebrow' | translate }}</p>
+      <h1>{{ 'savings.title' | translate }}</h1>
+      <span>{{ 'savings.dashboard_help' | translate }}</span>
+    </div>
+  </header>
+
+  <div class="savings-metrics">
+    <mat-card>
+      <mat-card-content>
+        <mat-icon aria-hidden="true">account_balance_wallet</mat-icon>
+        <span>{{ 'savings.active_principal' | translate }}</span>
+        <strong>{{ formatCurrency(depositPrincipal()) }}</strong>
+      </mat-card-content>
+    </mat-card>
+    <mat-card>
+      <mat-card-content>
+        <mat-icon aria-hidden="true">savings</mat-icon>
+        <span>{{ 'savings.active_deposits' | translate }}</span>
+        <strong>{{ activeDeposits().length }}</strong>
+      </mat-card-content>
+    </mat-card>
+    <mat-card>
+      <mat-card-content>
+        <mat-icon aria-hidden="true">trending_up</mat-icon>
+        <span>{{ 'savings.expected_net_interest' | translate }}</span>
+        <strong>{{ formatCurrency(netInterest()) }}</strong>
+      </mat-card-content>
+    </mat-card>
+    <mat-card>
+      <mat-card-content>
+        <mat-icon aria-hidden="true">event</mat-icon>
+        <span>{{ 'savings.next_maturity' | translate }}</span>
+        <strong>
+          @if (nextMaturity(); as maturity) {
+            {{ formatDate(maturity) }}
+          } @else {
+            {{ 'savings.no_maturity' | translate }}
+          }
+        </strong>
+      </mat-card-content>
+    </mat-card>
+  </div>
+
+  <mat-card class="savings-table-card">
+    <mat-card-header>
+      <mat-card-title>{{ 'savings.register_title' | translate }}</mat-card-title>
+      <mat-card-subtitle>{{ 'savings.register_help' | translate }}</mat-card-subtitle>
+    </mat-card-header>
+    <mat-card-content>
+      <app-data-table
+        [data]="savings()"
+        [columns]="columns()"
+        [loading]="isLoading()"
+        [errorMessage]="errorMessage()"
+        [showAdd]="true"
+        [showRefresh]="true"
+        (edit)="editSaving($event)"
+        (add)="addSaving()"
+        (refresh)="ngOnInit()"
+        (delete)="deleteSaving($event)"
+      ></app-data-table>
+    </mat-card-content>
+  </mat-card>
+</section>

@@ -327,7 +327,7 @@ export class InvestmentsLogComponent implements OnInit {
       const investmentAccount = investment == null
         ? null
         : this.accounts.find(account => account.id === investment.account_id);
-      const options = investmentAccount == null
+      const options = investment == null || investmentAccount == null
         ? []
         : this.accounts
           .filter(account =>

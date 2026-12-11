@@ -64,12 +64,14 @@ class WealthSummaryService:
                 unvalued_by_account[position.account_id] += 1
 
         for account in accounts:
-            user_ids = sorted(user.id for user in account.users)
-            owner_key = ",".join(str(user_id) for user_id in user_ids) or "unassigned"
-            owner_name = " + ".join(
+            account_users = sorted(account.users, key=lambda item: item.id)
+            user_ids = [user.id for user in account_users]
+            owner_names = [
                 f"{user.name} {user.surname1}".strip()
-                for user in sorted(account.users, key=lambda item: item.id)
-            ) or "Sin propietario"
+                for user in account_users
+            ]
+            owner_key = ",".join(str(user_id) for user_id in user_ids) or "unassigned"
+            owner_name = " + ".join(owner_names) or "Sin propietario"
             currency = (
                 account.currency.value
                 if hasattr(account.currency, "value")
@@ -101,6 +103,8 @@ class WealthSummaryService:
                 account_name=account.name,
                 currency=currency,
                 owners=owner_name,
+                owner_ids=user_ids,
+                owner_names=owner_names,
                 wealth_type=wealth_type,
                 cash=cash,
                 cash_reconciled=bool(account.balance_reconciled),

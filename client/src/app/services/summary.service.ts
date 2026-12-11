@@ -77,6 +77,8 @@ export interface WealthAccount {
   account_name: string;
   currency: string;
   owners: string;
+  owner_ids?: number[];
+  owner_names?: string[];
   cash: number | null;
   cash_reconciled: boolean;
   deposits: number;
