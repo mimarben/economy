@@ -1082,6 +1082,7 @@
     "invested_amount": "Importe invertido",
     "investment_id": "Inversión",
     "investment_instrument_id": "Instrumento de la inversión",
+    "source_account_id": "Cuenta de cargo o abono",
     "is_active": "Activo",
     "is_personal": "Personal",
     "is_term_deposit": "Depósito a plazo",

@@ -108,6 +108,7 @@ def add_movement(
     """Insert a log row directly (bypasses the service validation)."""
     log = InvestmentLog(
         investment_id=position.id,
+        source_account_id=position.account_id,
         date=when,
         action=action,
         quantity=_decimal(quantity),

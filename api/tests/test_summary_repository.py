@@ -22,6 +22,7 @@ def test_investment_category_totals_include_active_positions(db_session):
     db_session.add(
         InvestmentLog(
             investment_id=investment.id,
+            source_account_id=investment.account_id,
             date=date(2026, 1, 15),
             action=ActionEnum.BUY,
             invested_amount=Decimal("125.50"),

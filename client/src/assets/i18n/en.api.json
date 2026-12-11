@@ -1,5 +1,6 @@
 {
   "ACCOUNT_CREATED": "Account created successfully.",
+  "ACCOUNT_BALANCE_REQUIRED": "The account needs a reconciled balance before recording this investment movement.",
   "ACCOUNT_DELETED": "Account deleted successfully.",
   "ACCOUNT_FOUND": "Account found.",
   "ACCOUNT_LIST": "Accounts retrieved successfully.",
@@ -115,6 +116,7 @@
   "INSTRUMENT_SEARCH_RESULTS": "Instrument search results retrieved.",
   "INSTRUMENT_UPDATED": "Instrument updated successfully.",
   "INSUFFICIENT_UNITS": "The position does not hold enough units.",
+  "INSUFFICIENT_ACCOUNT_BALANCE": "The selected account does not have enough balance for this transaction.",
   "INTERNAL_ERROR": "An internal error occurred. Please try again later.",
   "INVALID_CREDENTIALS": "The email or password is incorrect.",
   "INVALID_DATA": "The submitted data is invalid.",
@@ -145,6 +147,8 @@
   "INVESTMENT_LOG_UPDATED": "Investment log updated successfully.",
   "INVESTMENT_NOT_FOUND": "Investment not found.",
   "INVESTMENT_UPDATED": "Investment updated successfully.",
+  "INVESTMENT_FUNDING_ACCOUNT_BANK_MISMATCH": "The funding or settlement account must belong to the same bank as the investment's default account.",
+  "INVESTMENT_FUNDING_ACCOUNT_CURRENCY_MISMATCH": "The account currency must match the investment currency.",
   "LAST_ADMIN_PROTECTED": "The last active administrator cannot be demoted or deactivated.",
   "LOGIN_SUCCESS": "You have signed in successfully.",
   "LOGOUT_SUCCESS": "Session closed successfully.",

@@ -14,11 +14,18 @@ class InvestmentRepository(BaseRepository[Investment]):
     def __init__(self, db):
         super().__init__(db, Investment)
 
-    def exists_by_dedup(self, account_id: int, dedup_hash: str) -> bool:
+    def exists_by_dedup(
+        self,
+        account_id: int,
+        dedup_hash: str,
+        exclude_investment_ids: set[int] | None = None,
+    ) -> bool:
         stmt = self._base_query().where(
             Investment.account_id == account_id,
             Investment.dedup_hash == dedup_hash
         )
+        if exclude_investment_ids:
+            stmt = stmt.where(Investment.id.not_in(exclude_investment_ids))
         return self.db.execute(stmt).scalar_one_or_none() is not None
 
     def has_group_members(self, investment_id: int) -> bool:
@@ -26,6 +33,18 @@ class InvestmentRepository(BaseRepository[Investment]):
             Investment.parent_investment_id == investment_id,
             Investment.deleted_at.is_(None),
         ))))
+
+    def lock_group(self, investment_id: int) -> List[Investment]:
+        stmt = (
+            self._base_query()
+            .where(
+                (Investment.id == investment_id)
+                | (Investment.parent_investment_id == investment_id)
+            )
+            .order_by(Investment.id)
+            .with_for_update()
+        )
+        return list(self.db.execute(stmt).scalars().all())
 
     def get_group_members(self, investment_ids: List[int]) -> List[Investment]:
         if not investment_ids:

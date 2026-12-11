@@ -118,6 +118,7 @@ def main():
                 
                 log = InvestmentLog(
                     investment_id=inv.id,
+                    source_account_id=inv.account_id,
                     date=compra_fecha,
                     action="BUY",
                     quantity=compra_btc,
@@ -134,6 +135,7 @@ def main():
             # 5. Log HOLD final con el saldo actual (incluye intereses)
             hold_log = InvestmentLog(
                 investment_id=inv.id,
+                source_account_id=inv.account_id,
                 date=date.today(),
                 action="HOLD",
                 quantity=TOTAL_BTC,

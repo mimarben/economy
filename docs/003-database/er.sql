@@ -468,18 +468,22 @@ CREATE TABLE IF NOT EXISTS investments_logs (
     origin VARCHAR(16) NOT NULL DEFAULT 'manual',
     currency VARCHAR(8),
     investment_id INTEGER NOT NULL,
+    source_account_id INTEGER NOT NULL,
     investment_instrument_id INTEGER,
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     updated_at TIMESTAMP NOT NULL DEFAULT now(),
     deleted_at TIMESTAMP,
     PRIMARY KEY (id),
     CONSTRAINT fk_investments_logs_investment_id FOREIGN KEY (investment_id) REFERENCES investments (id),
+    CONSTRAINT fk_investments_logs_source_account_id FOREIGN KEY (source_account_id) REFERENCES accounts (id),
     CONSTRAINT fk_investments_logs_investment_instrument FOREIGN KEY (investment_instrument_id)
         REFERENCES investment_instruments (id) ON DELETE SET NULL
 );
 
 CREATE INDEX ix_investments_logs_investment_instrument
     ON investments_logs (investment_instrument_id);
+CREATE INDEX ix_investments_logs_source_account_id
+    ON investments_logs (source_account_id);
 
 CREATE TABLE managed_portfolio_openings (
     investment_id INTEGER PRIMARY KEY REFERENCES investments (id),

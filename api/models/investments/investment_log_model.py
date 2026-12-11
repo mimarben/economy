@@ -54,6 +54,9 @@ class InvestmentLog(TimestampMixin, Base):
 
     # Foreign Keys
     investment_id = Column(Integer, ForeignKey('investments.id'), nullable=False, index=True)
+    source_account_id = Column(
+        Integer, ForeignKey("accounts.id"), nullable=False, index=True
+    )
     investment_instrument_id = Column(
         Integer, ForeignKey('investment_instruments.id', ondelete='SET NULL'),
         nullable=True, index=True,
@@ -61,6 +64,7 @@ class InvestmentLog(TimestampMixin, Base):
 
     # Relationships
     investment = relationship('Investment', back_populates='investment_logs')
+    source_account = relationship("Account")
     investment_instrument = relationship(
         'InvestmentInstrument', back_populates='logs',
         foreign_keys=[investment_instrument_id],

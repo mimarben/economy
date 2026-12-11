@@ -75,6 +75,7 @@ def _movement(db, position, leg, action, when, quantity=None, price=None,
               amount=None, current_value=None):
     log = InvestmentLog(
         investment_id=position.id,
+        source_account_id=position.account_id,
         investment_instrument_id=leg.id if leg else None,
         date=when,
         action=action,

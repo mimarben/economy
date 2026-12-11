@@ -1,5 +1,6 @@
 {
   "ACCOUNT_CREATED": "Cuenta creada correctamente.",
+  "ACCOUNT_BALANCE_REQUIRED": "La cuenta debe tener un saldo conciliado antes de registrar este movimiento de inversión.",
   "ACCOUNT_DELETED": "Cuenta eliminada correctamente.",
   "ACCOUNT_FOUND": "Se encontró la cuenta.",
   "ACCOUNT_LIST": "Cuentas recuperadas correctamente.",
@@ -115,6 +116,7 @@
   "INSTRUMENT_SEARCH_RESULTS": "Se obtuvieron los resultados de la búsqueda de instrumentos.",
   "INSTRUMENT_UPDATED": "Instrumento actualizado correctamente.",
   "INSUFFICIENT_UNITS": "La posición no tiene unidades suficientes.",
+  "INSUFFICIENT_ACCOUNT_BALANCE": "La cuenta seleccionada no tiene saldo suficiente para esta operación.",
   "INTERNAL_ERROR": "Se produjo un error interno. Inténtalo de nuevo más tarde.",
   "INVALID_CREDENTIALS": "El correo electrónico o la contraseña son incorrectos.",
   "INVALID_DATA": "Los datos enviados no son válidos.",
@@ -145,6 +147,8 @@
   "INVESTMENT_LOG_UPDATED": "Registro de inversión actualizado correctamente.",
   "INVESTMENT_NOT_FOUND": "No se encontró la inversión.",
   "INVESTMENT_UPDATED": "Inversión actualizada correctamente.",
+  "INVESTMENT_FUNDING_ACCOUNT_BANK_MISMATCH": "La cuenta de cargo o abono debe pertenecer al mismo banco que la cuenta predeterminada de la inversión.",
+  "INVESTMENT_FUNDING_ACCOUNT_CURRENCY_MISMATCH": "La moneda de la cuenta debe coincidir con la moneda de la inversión.",
   "LAST_ADMIN_PROTECTED": "No se puede degradar o desactivar al último administrador activo.",
   "LOGIN_SUCCESS": "Has iniciado sesión correctamente.",
   "LOGOUT_SUCCESS": "Sesión cerrada correctamente.",

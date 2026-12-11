@@ -15,6 +15,8 @@ import { InvestmentLogBase as InvestmentLog } from '@investments_models/Investme
 import { InvestmentBase as Investment } from '@investments_models/InvestmentBase';
 import { Instrument } from '@investments_models/Instrument';
 import { InvestmentInstrument } from '@investments_models/InvestmentInstrument';
+import { AccountBase as Account } from '@finance_models/AccountBase';
+import { AccountService } from '@finance_services/account.service';
 import { FormFieldConfig } from '@shared/generic-form/form-config';
 import { InvestmentLogService, InvestmentTransfer } from '@investments_services/investment-log.service';
 import { InvestmentService } from '@investments_services/investment.service';
@@ -45,6 +47,7 @@ export class InvestmentsLogComponent implements OnInit {
   /** ISIN (o ticker) de cada pierna; vacío cuando el instrumento no lo tiene. */
   instrumentCodeMap: Record<number, string> = {};
   private investmentById: Record<number, Investment> = {};
+  private accounts: Account[] = [];
   private instrumentsByInvestment: Record<number, InvestmentInstrument[]> = {};
   private instrumentLegById: Record<number, InvestmentInstrument> = {};
   private instrumentMap: Record<number, Instrument> = {};
@@ -53,6 +56,7 @@ export class InvestmentsLogComponent implements OnInit {
   constructor(
     private investmentlogService: InvestmentLogService,
     private investmentService: InvestmentService,
+    private accountService: AccountService,
     private instrumentService: InstrumentService,
     private instrumentLegService: InvestmentInstrumentService,
     private metaService: MetaService,
@@ -73,8 +77,9 @@ export class InvestmentsLogComponent implements OnInit {
       meta: this.metaService.getMeta('investment-log'),
       investments: this.investmentService.getAll(),
       instruments: this.instrumentService.getAll(),
+      accounts: this.accountService.getAll(),
     }).subscribe({
-      next: ({ logs, meta, investments, instruments }) => {
+      next: ({ logs, meta, investments, instruments, accounts }) => {
         this.investmentlogs.set((logs.response as InvestmentLog[])
           .map(log => this.withCalculatedTotal(log))
           .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
@@ -85,6 +90,7 @@ export class InvestmentsLogComponent implements OnInit {
             .filter((instrument: Instrument) => instrument.id != null)
             .map((instrument: Instrument) => [instrument.id as number, instrument]),
         );
+        this.accounts = accounts.response as Account[];
         const names = new Map(investments.response.map(i => [i.id, i.description]));
         this.investmentById = Object.fromEntries(
           investments.response.map((investment: Investment) => [
@@ -104,11 +110,16 @@ export class InvestmentsLogComponent implements OnInit {
           (investment: Investment) => investment.id as number,
         );
         if (!investmentIds.length) {
-          this.finishLoading(meta.fields, investments.response, {});
+          this.finishLoading(meta.fields, investments.response, {}, this.accounts);
           return;
         }
         this.instrumentLegService.getByInvestments(investmentIds).subscribe({
-          next: legs => this.finishLoading(meta.fields, investments.response, legs.response),
+          next: legs => this.finishLoading(
+            meta.fields,
+            investments.response,
+            legs.response,
+            this.accounts,
+          ),
           error: () => {
             this.errorMessage.set('crud.load_investment_log');
             this.isLoading.set(false);
@@ -126,6 +137,7 @@ export class InvestmentsLogComponent implements OnInit {
     metadataFields: FormFieldConfig[],
     investments: Investment[],
     legsByInvestment: Record<string, InvestmentInstrument[]>,
+    accounts: Account[],
   ): void {
     this.instrumentsByInvestment = {};
     this.instrumentLegById = {};
@@ -174,6 +186,10 @@ export class InvestmentsLogComponent implements OnInit {
         value: investment.id as number,
         label: investment.description,
       })),
+      account: accounts.map(account => ({
+        value: account.id as number,
+        label: this.accountLabel(account),
+      })),
       'investment-instrument': Object.keys(this.instrumentLegMap).map(id => ({
         value: Number(id),
         label: this.legLabel(Number(id)),
@@ -189,6 +205,9 @@ export class InvestmentsLogComponent implements OnInit {
         options: field.options?.map(option => option.value === 'deposit'
           ? { ...option, label: 'investments_log.contribution' }
           : option),
+      } : field.key === 'source_account_id' ? {
+        ...field,
+        required: true,
       } : field);
 
     const instrumentField = this.formFields.find(field => field.key === 'investment_instrument_id');
@@ -206,6 +225,15 @@ export class InvestmentsLogComponent implements OnInit {
       if (col.field === 'investment_id') return { ...col, formatter: (value: unknown) => this.investmentMap[value as number] ?? String(value) };
       if (col.field === 'investment_instrument_id') {
         return { ...col, formatter: (value: unknown) => this.instrumentCellText(value) };
+      }
+      if (col.field === 'source_account_id') {
+        return {
+          ...col,
+          formatter: (value: unknown) => {
+            const account = this.accounts.find(item => item.id === Number(value));
+            return account ? this.accountLabel(account) : String(value ?? '—');
+          },
+        };
       }
       if (col.field === 'date') return { ...col, formatter: (value: unknown) => this.utilsService.formatDateShortStr(value as string) };
       if (col.field === 'invested_amount') {
@@ -244,6 +272,7 @@ export class InvestmentsLogComponent implements OnInit {
       ),
     }));
     const investmentField = fields.find(field => field.key === 'investment_id');
+    const sourceAccountField = fields.find(field => field.key === 'source_account_id');
     const instrumentField = fields.find(field => field.key === 'investment_instrument_id');
     const actionField = fields.find(field => field.key === 'action');
     const currentValueField = fields.find(field => field.key === 'current_value');
@@ -289,6 +318,49 @@ export class InvestmentsLogComponent implements OnInit {
     const selectedInvestmentId = data?.investment_id == null
       ? null
       : this.rootInvestmentId(Number(data.investment_id));
+    const setSourceAccountOptions = (
+      investmentId: number | null,
+      form?: { get: (name: string) => { value: unknown; setValue: (value: unknown) => void } | null },
+    ) => {
+      if (!sourceAccountField) return;
+      const investment = investmentId == null ? null : this.investmentById[investmentId];
+      const investmentAccount = investment == null
+        ? null
+        : this.accounts.find(account => account.id === investment.account_id);
+      const options = investmentAccount == null
+        ? []
+        : this.accounts
+          .filter(account =>
+            account.bank_id === investmentAccount.bank_id
+            && account.currency === investment.currency,
+          )
+          .map(account => ({
+            value: account.id as number,
+            label: this.accountLabel(account),
+          }));
+      const existingSource = data?.source_account_id == null
+        ? null
+        : this.accounts.find(account => account.id === data.source_account_id);
+      if (
+        existingSource
+        && !options.some(option => option.value === existingSource.id)
+      ) {
+        options.push({
+          value: existingSource.id as number,
+          label: this.accountLabel(existingSource),
+        });
+      }
+      sourceAccountField.options = options;
+
+      const control = form?.get('source_account_id');
+      if (
+        control
+        && !options.some(option => option.value === Number(control.value))
+      ) {
+        control.setValue(investmentAccount?.id ?? null);
+      }
+    };
+    setSourceAccountOptions(selectedInvestmentId);
     const setInstrumentOptions = (investmentId: number | null) => {
       const legs = investmentId == null ? [] : this.instrumentLegsFor(investmentId);
       if (instrumentField) {
@@ -305,6 +377,7 @@ export class InvestmentsLogComponent implements OnInit {
       investmentField.onChange = (value, form) => {
         const selectedId = value == null || value === '' ? null : Number(value);
         setInstrumentOptions(selectedId);
+        setSourceAccountOptions(selectedId, form);
         const selectedLegId = form?.get('investment_instrument_id')?.value;
         if (selectedLegId != null && !instrumentField?.options?.some(option => option.value === selectedLegId)) {
           form?.get('investment_instrument_id')?.setValue(null);
@@ -335,6 +408,12 @@ export class InvestmentsLogComponent implements OnInit {
 
   private rootInvestmentId(investmentId: number): number {
     return this.investmentById[investmentId]?.parent_investment_id ?? investmentId;
+  }
+
+  private accountLabel(account: Account): string {
+    return account.iban
+      ? `${account.name} · ${account.iban}`
+      : account.name;
   }
 
   private instrumentLegsFor(investmentId: number): InvestmentInstrument[] {

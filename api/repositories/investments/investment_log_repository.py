@@ -3,7 +3,7 @@ from datetime import date as DateType, datetime
 from decimal import Decimal
 from typing import Dict, List
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 
 from models import InvestmentLog, ActionEnum
 from repositories.core.base_repository import BaseRepository
@@ -76,10 +76,16 @@ class InvestmentLogRepository(BaseRepository[InvestmentLog]):
             .select_from(InvestmentLog)
             .join(InvestmentLog.investment)
             .where(
-                InvestmentLog.investment.has(account_id=account_id),
+                InvestmentLog.source_account_id == account_id,
                 InvestmentLog.deleted_at.is_(None),
                 InvestmentLog.action.in_(cash_actions),
-                InvestmentLog.date >= checkpoint_date,
+                or_(
+                    InvestmentLog.date > checkpoint_date,
+                    and_(
+                        InvestmentLog.date == checkpoint_date,
+                        InvestmentLog.created_at >= checkpoint_created_at,
+                    ),
+                ),
                 func.coalesce(InvestmentLog.invested_amount, 0) != 0,
             )
             .group_by(InvestmentLog.action)

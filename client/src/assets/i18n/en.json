@@ -1081,6 +1081,7 @@
     "invested_amount": "Amount invested",
     "investment_id": "Investment",
     "investment_instrument_id": "Investment instrument",
+    "source_account_id": "Funding or settlement account",
     "is_active": "Active",
     "is_personal": "Personal",
     "is_term_deposit": "Term deposit",

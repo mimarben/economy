@@ -28,6 +28,9 @@ class InvestmentLogBase(BaseModel):
     date: DateType = Field(default_factory=DateType.today)
     action: ActionEnum = Field(...)
     investment_id: int = Field(..., gt=0, json_schema_extra={"ui_type": "select", "relation": "investment"})
+    source_account_id: Optional[int] = Field(
+        None, gt=0, json_schema_extra={"ui_type": "select", "relation": "account"}
+    )
     investment_instrument_id: Optional[int] = Field(
         None, gt=0,
         json_schema_extra={"ui_type": "select", "relation": "investment-instrument"},
@@ -52,6 +55,7 @@ class InvestmentLogRead(InvestmentLogBase, AuditFields):
     """Response schema for InvestmentLog."""
 
     id: int
+    source_account_id: int
     external_ref: Optional[str] = None
 
     class Config:
@@ -97,6 +101,7 @@ class InvestmentLogUpdate(BaseModel):
     origin: Optional[LogOriginEnum] = Field(None)
     currency: Optional[str] = Field(None, min_length=3, max_length=8)
     investment_id: Optional[int] = Field(None, gt=0)
+    source_account_id: Optional[int] = Field(None, gt=0)
     investment_instrument_id: Optional[int] = Field(None, gt=0)
 
 
