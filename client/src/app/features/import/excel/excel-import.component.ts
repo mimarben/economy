@@ -67,6 +67,20 @@ export class ExcelImportComponent implements OnInit {
 
   selectedAccount: Account | null = null;
 
+  /**
+   * Balance snapshot of the destination account, shown in the balance card.
+   * `balanceBeforeImport` is a TEMPORARY value captured when the account is
+   * picked: it keeps what the account had BEFORE the import so the card can
+   * show old → new once the import finishes. `balanceAfterImport` stays null
+   * until the balance is refreshed after a successful import.
+   */
+  balanceBeforeImport: number | null = null;
+  balanceAfterImport: number | null = null;
+  isRefreshingBalance = false;
+
+  /** Counts from the last completed import, shown under the balance comparison. */
+  lastImportSummary: { inserted: number; duplicates: number } | null = null;
+
   selectedProfile: ImportProfile | null = null;
 
   transactions: ImportTransaction[] = [];
@@ -197,6 +211,7 @@ export class ExcelImportComponent implements OnInit {
       this.selectedCard = null;
     }
     this.selectedAccount = null;
+    this.resetBalanceSnapshot();
   }
 
   onOriginSelected(originId: number | null) {
@@ -255,6 +270,7 @@ export class ExcelImportComponent implements OnInit {
 
   private applyAccountSelection(account: Account) {
     this.selectedAccount = account;
+    this.captureBalanceSnapshot(account);
     this.accountUsers = account.users || [];
     const currentUserId = this.authService.getUserId();
     const defaultUser =
@@ -514,6 +530,7 @@ export class ExcelImportComponent implements OnInit {
       next: (res) => {
         const inserted = res.response?.inserted ?? (res.response?.expenses_created ?? 0) + (res.response?.incomes_created ?? 0);
         const duplicates = res.response?.duplicates ?? 0;
+        this.lastImportSummary = { inserted, duplicates };
 
         if (excludedNoCategory > 0) {
           this.toastService.warning('excel_import.partial_success', { inserted, duplicates, excluded: excludedNoCategory });
@@ -522,11 +539,98 @@ export class ExcelImportComponent implements OnInit {
         }
         this.transactions = [];
         this.excelRows = [];
+        this.refreshDestinationBalance();
       },
       error: (err) => {
         console.error('Error importing atomic transactions:', err);
         this.toastService.showError(err, 'excel_import.failed');
       }
+    });
+  }
+
+  // ── Destination balance snapshot ──
+
+  /**
+   * Capture the account's current balance when it is picked. The value lives
+   * in `balanceBeforeImport` (temporary, display-only) so after the import
+   * the card can show what the account had before and what it has now.
+   */
+  private captureBalanceSnapshot(account: Account): void {
+    this.balanceBeforeImport = account.balance ?? null;
+    this.balanceAfterImport = null;
+    this.isRefreshingBalance = false;
+    this.lastImportSummary = null;
+  }
+
+  private resetBalanceSnapshot(): void {
+    this.balanceBeforeImport = null;
+    this.balanceAfterImport = null;
+    this.isRefreshingBalance = false;
+    this.lastImportSummary = null;
+  }
+
+  /** Balance change produced by the import (new − old). Null until refreshed. */
+  get importBalanceDelta(): number | null {
+    if (this.balanceAfterImport == null || this.balanceBeforeImport == null) {
+      return null;
+    }
+    return Number(this.balanceAfterImport) - Number(this.balanceBeforeImport);
+  }
+
+  /** Signed, localized delta label for the card chip (e.g. "+1.000,00 €"). */
+  get importBalanceDeltaLabel(): string | null {
+    const delta = this.importBalanceDelta;
+    if (delta == null) return null;
+    const sign = delta > 0 ? '+' : delta < 0 ? '−' : '';
+    return `${sign}${this.formatBalance(Math.abs(delta))}`;
+  }
+
+  formatBalance(value: number | null | undefined): string {
+    if (value == null || Number.isNaN(Number(value))) return '—';
+    return new Intl.NumberFormat('es-ES', {
+      style: 'currency',
+      currency: this.selectedAccount?.currency || 'EUR',
+      maximumFractionDigits: 2,
+    }).format(Number(value));
+  }
+
+  /**
+   * After a successful import the backend has already recalculated the
+   * account balance in the same transaction, so re-fetching the account
+   * returns the post-import balance. The pre-import value is kept in
+   * `balanceBeforeImport` so the card shows old → new.
+   */
+  private refreshDestinationBalance(): void {
+    const accountId = this.selectedAccount?.id;
+    if (accountId == null) {
+      return;
+    }
+    this.isRefreshingBalance = true;
+    this.accountService.getById(accountId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (res) => {
+        const fresh = res.response;
+        if (fresh?.id != null) {
+          // Mutate the cached account so every list pointing at it
+          // (accounts, filteredAccounts, selectedAccount) shows the new
+          // balance without re-fetching everything.
+          const cached = this.accounts.find((a) => a.id === fresh.id);
+          if (cached) {
+            if (fresh.balance != null) {
+              cached.balance = fresh.balance;
+            }
+            if (fresh.balance_date != null) {
+              cached.balance_date = fresh.balance_date;
+            }
+          }
+          this.balanceAfterImport = fresh.balance ?? this.balanceBeforeImport;
+        }
+        this.isRefreshingBalance = false;
+      },
+      error: (error) => {
+        console.warn('Could not refresh the account balance after import', error);
+        this.isRefreshingBalance = false;
+        this.toastService.error('excel_import.balance_refresh_error');
+      },
     });
   }
 }

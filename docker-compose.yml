@@ -5,6 +5,7 @@ networks:
 
 services:
   backend:
+    container_name: economy-backend
     build:
       context: ./api
       network: host
@@ -25,6 +26,7 @@ services:
       - economy-net
 
   frontend:
+    container_name: economy-frontend
     build:
       context: ./client
       network: host
@@ -61,7 +63,7 @@ services:
       - economy-net
   postgres:
     image: postgres:18
-    container_name: economy_db
+    container_name: economy-db
     restart: "no"
 
     environment:
@@ -86,7 +88,7 @@ services:
       - economy-net
   nginx:
     image: nginx:latest
-    container_name: economy_nginx
+    container_name: economy-nginx
     ports:
       - "80:80"
       - "443:443"

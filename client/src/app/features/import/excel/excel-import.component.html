@@ -88,6 +88,71 @@
       }
     </fieldset>
 
+    @if (selectedAccount; as account) {
+      <section class="balance-card" aria-labelledby="balance-card-heading">
+        <span class="balance-card-icon" aria-hidden="true">
+          <mat-icon>account_balance</mat-icon>
+        </span>
+
+        <div class="balance-card-head" id="balance-card-heading">
+          <span class="balance-card-kicker">{{ 'excel_import.balance_card_heading' | translate }}</span>
+          <span class="balance-card-account">
+            {{ account.name }}
+            @if (selectedBank; as bank) {
+              <span class="balance-card-bank">· {{ bank.name }}</span>
+            }
+          </span>
+        </div>
+
+        <div class="balance-card-body">
+          @if (isRefreshingBalance) {
+            <div class="balance-card-refreshing">
+              <mat-spinner diameter="18"></mat-spinner>
+              <span>{{ 'excel_import.balance_refreshing' | translate }}</span>
+            </div>
+          } @else if (balanceAfterImport !== null) {
+            <div class="balance-card-comparison" role="group"
+                 [attr.aria-label]="'excel_import.balance_comparison_label' | translate">
+              <div class="balance-stat balance-stat-before">
+                <span class="balance-stat-label">{{ 'excel_import.balance_before_import' | translate }}</span>
+                <span class="balance-stat-amount">{{ formatBalance(balanceBeforeImport) }}</span>
+              </div>
+              <mat-icon class="balance-stat-arrow" aria-hidden="true">east</mat-icon>
+              <div class="balance-stat balance-stat-after"
+                   [class.balance-stat-after-up]="(importBalanceDelta ?? 0) > 0"
+                   [class.balance-stat-after-down]="(importBalanceDelta ?? 0) < 0">
+                <span class="balance-stat-label">{{ 'excel_import.balance_after_import' | translate }}</span>
+                <span class="balance-stat-amount">{{ formatBalance(balanceAfterImport) }}</span>
+              </div>
+              @if (importBalanceDeltaLabel; as deltaLabel) {
+                <span class="balance-card-delta"
+                      [class.balance-card-delta-negative]="(importBalanceDelta ?? 0) < 0"
+                      [class.balance-card-delta-neutral]="importBalanceDelta === 0">
+                  <mat-icon aria-hidden="true">{{ (importBalanceDelta ?? 0) > 0 ? 'trending_up' : (importBalanceDelta ?? 0) < 0 ? 'trending_down' : 'trending_flat' }}</mat-icon>
+                  @if (importBalanceDelta === 0) {
+                    {{ 'excel_import.balance_delta_equal' | translate }}
+                  } @else {
+                    {{ deltaLabel }}
+                  }
+                </span>
+              }
+            </div>
+            @if (lastImportSummary; as summary) {
+              <span class="balance-card-summary">
+                {{ 'excel_import.balance_summary' | translate: { inserted: summary.inserted, duplicates: summary.duplicates } }}
+              </span>
+            }
+          } @else {
+            <div class="balance-card-current">
+              <span class="balance-card-current-amount"
+                    [class.balance-amount-negative]="(balanceBeforeImport ?? 0) < 0">{{ formatBalance(balanceBeforeImport) }}</span>
+              <span class="balance-card-current-label">{{ 'excel_import.balance_current' | translate }}</span>
+            </div>
+          }
+        </div>
+      </section>
+    }
+
     <section class="file-step" aria-labelledby="file-heading">
       <div class="file-step-copy">
         <span class="file-step-icon" aria-hidden="true">
