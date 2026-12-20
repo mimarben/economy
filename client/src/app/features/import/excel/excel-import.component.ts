@@ -35,6 +35,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { MATERIAL_IMPORTS } from '@utils/material.imports';
 import { FormsModule } from '@angular/forms';
 import { CurrencyEnum } from '@app/core/const/Currency.enum';
+import { SearchableSelectComponent } from '@shared/searchable-select/searchable-select.component';
 
 /**
  * Excel import screen (parent): destination selection (origin/profile →
@@ -44,7 +45,7 @@ import { CurrencyEnum } from '@app/core/const/Currency.enum';
 @Component({
   selector: 'app-excel-import',
   standalone: true,
-  imports: [CommonModule, TranslateModule, ...MATERIAL_IMPORTS, FormsModule, ImportPreviewComponent],
+  imports: [CommonModule, TranslateModule, ...MATERIAL_IMPORTS, FormsModule, ImportPreviewComponent, SearchableSelectComponent],
   templateUrl: './excel-import.component.html',
   styleUrl: './excel-import.component.scss',
 })
@@ -292,6 +293,58 @@ export class ExcelImportComponent implements OnInit {
     this.transactions.forEach((t) => {
       t.user_id = userId;
     });
+  }
+
+  selectOriginOption(value: unknown): void {
+    this.onOriginSelected(this.numberOrNull(value));
+  }
+
+  selectProfileOption(value: unknown): void {
+    this.onProfileSelected(this.numberOrNull(value));
+  }
+
+  selectCardOption(value: unknown): void {
+    const id = this.numberOrNull(value);
+    this.onCardSelected(id === null ? null : this.cards.find(card => card.id === id) ?? null);
+  }
+
+  selectBankOption(value: unknown): void {
+    const id = this.numberOrNull(value);
+    if (id === null) {
+      this.selectedBank = null;
+      this.filteredAccounts = [];
+      this.selectedAccount = null;
+      this.resetBalanceSnapshot();
+      return;
+    }
+    this.onBankSelected(id);
+  }
+
+  selectAccountOption(value: unknown): void {
+    const id = this.numberOrNull(value);
+    if (id === null) {
+      this.selectedAccount = null;
+      this.resetBalanceSnapshot();
+      return;
+    }
+    this.onAccountSelected(id);
+  }
+
+  selectUserOption(value: unknown): void {
+    this.onUserSelected(this.numberOrNull(value));
+  }
+
+  userSelectOptions(): Array<Record<string, unknown> & { id: number; fullName: string }> {
+    return this.users.map(user => ({
+      ...user,
+      id: user.id,
+      fullName: `${user.name ?? ''} ${user.surname1 ?? ''}`.trim(),
+    }));
+  }
+
+  private numberOrNull(value: unknown): number | null {
+    const parsed = Number(value);
+    return value !== null && value !== undefined && Number.isFinite(parsed) ? parsed : null;
   }
 
   private filterAccountsByBank(bankId: number): void {

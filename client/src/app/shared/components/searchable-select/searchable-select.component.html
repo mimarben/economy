@@ -1,0 +1,120 @@
+<mat-form-field appearance="outline" class="searchable-select">
+  @if (label()) {
+    <mat-label>{{ label() }}</mat-label>
+  }
+
+  <mat-icon matPrefix aria-hidden="true">search</mat-icon>
+
+  @if (multiple()) {
+    <mat-chip-grid #chipGrid [attr.aria-label]="label() || placeholder()">
+      @for (option of selectedOptions(); track $index) {
+        <mat-chip-row [removable]="!disabled() && !formDisabled()" (removed)="remove(option)">
+          {{ optionLabel(option) }}
+          <button
+            matChipRemove
+            type="button"
+            [disabled]="disabled() || formDisabled()"
+            [attr.aria-label]="'Quitar ' + optionLabel(option)"
+          >
+            <mat-icon>cancel</mat-icon>
+          </button>
+        </mat-chip-row>
+      }
+      <input
+        #searchInput
+        matInput
+        [matChipInputFor]="chipGrid"
+        [matAutocomplete]="optionsPanel"
+        [placeholder]="placeholder()"
+        [disabled]="disabled() || formDisabled()"
+        [required]="required()"
+        [value]="query()"
+        autocomplete="off"
+        spellcheck="false"
+        [attr.id]="inputId() || null"
+        [attr.aria-describedby]="describedBy() || null"
+        [attr.aria-label]="label() || placeholder()"
+        [attr.aria-invalid]="errorMessage() && touched() ? 'true' : null"
+        (input)="onInput(searchInput.value)"
+        (blur)="onBlur()"
+      />
+    </mat-chip-grid>
+  } @else {
+    <input
+      #searchInput
+      matInput
+      [matAutocomplete]="optionsPanel"
+      [placeholder]="placeholder()"
+      [disabled]="disabled() || formDisabled()"
+      [required]="required()"
+      [value]="query() || (selectedOptions()[0] ? optionLabel(selectedOptions()[0]) : '')"
+      autocomplete="off"
+      spellcheck="false"
+      [attr.id]="inputId() || null"
+      [attr.aria-describedby]="describedBy() || null"
+      [attr.aria-label]="label() || placeholder()"
+      [attr.aria-invalid]="errorMessage() && touched() ? 'true' : null"
+      (input)="onInput(searchInput.value)"
+      (blur)="onBlur()"
+    />
+  }
+
+  @if (clearable() && selectedOptions().length && !disabled() && !formDisabled()) {
+    <button
+      mat-icon-button
+      matSuffix
+      type="button"
+      [attr.aria-label]="'Limpiar ' + (label() || placeholder())"
+      (click)="clear()"
+    >
+      <mat-icon>close</mat-icon>
+    </button>
+  }
+
+  <mat-icon
+    matSuffix
+    aria-hidden="true"
+    class="searchable-select-chevron"
+    [class.searchable-select-chevron--open]="panelOpen()"
+  >expand_more</mat-icon>
+
+  <mat-autocomplete
+    #optionsPanel="matAutocomplete"
+    class="ag-custom-component-popup searchable-select-panel"
+    (opened)="onPanelOpened()"
+    (closed)="onPanelClosed()"
+    (optionSelected)="choose($event.option.value)"
+  >
+    @if (loading()) {
+      <mat-option disabled>Cargando…</mat-option>
+    } @else if (filteredOptions().length === 0) {
+      <mat-option disabled>{{ 'common.no_options' | translate }}</mat-option>
+    } @else if (virtualScrollEnabled) {
+      <cdk-virtual-scroll-viewport
+        [itemSize]="48"
+        [style.height.px]="virtualScrollHeight"
+        class="searchable-select-viewport"
+      >
+        <mat-option
+          *cdkVirtualFor="let option of filteredOptions(); let index = index"
+          [value]="option"
+          [attr.aria-selected]="isSelected(option)"
+        >
+          @let parts = highlightParts(optionLabel(option));
+          {{ parts[0] }}<mark>{{ parts[1] }}</mark>{{ parts[2] }}
+        </mat-option>
+      </cdk-virtual-scroll-viewport>
+    } @else {
+      @for (option of filteredOptions(); track $index) {
+        <mat-option [value]="option" [attr.aria-selected]="isSelected(option)">
+          @let parts = highlightParts(optionLabel(option));
+          {{ parts[0] }}<mark>{{ parts[1] }}</mark>{{ parts[2] }}
+        </mat-option>
+      }
+    }
+  </mat-autocomplete>
+
+  @if (errorMessage() && touched()) {
+    <mat-error>{{ errorMessage() }}</mat-error>
+  }
+</mat-form-field>

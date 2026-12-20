@@ -3,18 +3,21 @@ import {
   Input,
   Output,
   EventEmitter,
-  AfterViewInit,
   OnChanges,
   OnDestroy,
   SimpleChanges,
-  ViewChild,
 } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
-import { MatSort } from '@angular/material/sort';
-import { MatPaginator } from '@angular/material/paginator';
 import { MatTableDataSource } from '@angular/material/table';
 import { FormsModule } from '@angular/forms';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import {
+  ColDef,
+  ICellRendererParams,
+  ICellEditorParams,
+  RowClassRules,
+  ValueGetterParams,
+} from 'ag-grid-community';
 
 import { ImportTransaction } from '@import_models/import-transaction.model';
 import { ExpenseCategoryBase } from '@expenses_models/ExpenseCategoryBase';
@@ -25,6 +28,11 @@ import { ExcelParserService } from '@import_services/excel-parser.service';
 import { UtilsService } from '@utils/utils.service';
 import { MATERIAL_IMPORTS } from '@utils/material.imports';
 import { SourceEnum } from '@app/core/const/Source.enum';
+import { DataGridComponent } from '@shared/data-grid/data-grid.component';
+import { SearchableSelectComponent } from '@shared/searchable-select/searchable-select.component';
+import { SearchableSelectCellEditorComponent, SearchableSelectEditorParams } from '@shared/searchable-select/searchable-select-cell-editor.component';
+import { compararEs } from '@app/utils/ordenar-es';
+import { ImportPreviewCheckboxRendererComponent } from './import-preview-checkbox-renderer.component';
 
 interface ReversalPair {
   charge: ImportTransaction;
@@ -47,14 +55,21 @@ interface TransferPair {
 @Component({
   selector: 'app-import-preview',
   standalone: true,
-  imports: [CommonModule, TranslateModule, ...MATERIAL_IMPORTS, FormsModule],
+  imports: [
+    CommonModule,
+    TranslateModule,
+    ...MATERIAL_IMPORTS,
+    FormsModule,
+    DataGridComponent,
+    SearchableSelectComponent,
+  ],
   // DatePipe is a @Pipe (not providedIn: 'root') — providing it here allows
   // the constructor injection used by activeFilterChips.
   providers: [DatePipe],
   templateUrl: './import-preview.component.html',
   styleUrl: './import-preview.component.scss',
 })
-export class ImportPreviewComponent implements AfterViewInit, OnChanges, OnDestroy {
+export class ImportPreviewComponent implements OnChanges, OnDestroy {
   /** Parsed+categorized transactions (mutated in place by row edits). */
   @Input() transactions: ImportTransaction[] = [];
   @Input() expenseCategories: ExpenseCategoryBase[] = [];
@@ -66,29 +81,16 @@ export class ImportPreviewComponent implements AfterViewInit, OnChanges, OnDestr
   /** Fired when the user presses the import button. */
   @Output() importClick = new EventEmitter<void>();
 
-  @ViewChild(MatSort) sort!: MatSort;
-  @ViewChild(MatPaginator) paginator!: MatPaginator;
-
   dataSource: MatTableDataSource<ImportTransaction> = new MatTableDataSource<ImportTransaction>([]);
+  readonly columnDefs: ColDef<ImportTransaction>[];
+  readonly rowClassRules: RowClassRules<ImportTransaction> = {
+    'row-nocat': params => !params.data?.suggestedCategoryId,
+    'row-mismatch': params => Boolean(params.data?.balanceMismatch),
+  };
   searchTerm = '';
   stateFilter: 'all' | 'nocat' | 'mismatch' | 'ignored' = 'all';
   bulkType: 'expense' | 'income' = 'expense';
   bulkCategoryId: number | null = null;
-  displayedColumns = [
-    'select',
-    'date',
-    'description',
-    'type',
-    'analysis',
-    'amount',
-    'balance',
-    'category',
-    'source',
-    'user',
-    'account',
-    'transfer',
-  ];
-
   // ── Advanced filters (panel) ──
   advancedOpen = false;
   dateFrom: Date | null = null;
@@ -104,13 +106,293 @@ export class ImportPreviewComponent implements AfterViewInit, OnChanges, OnDestr
     private excelParser: ExcelParserService,
     private utilsService: UtilsService,
     private datePipe: DatePipe,
-  ) {}
+    private translate: TranslateService,
+  ) {
+    this.columnDefs = this.buildColumnDefs();
+  }
 
-  ngAfterViewInit(): void {
-    this.dataSource.sort = this.sort;
-    if (this.paginator) {
-      this.dataSource.paginator = this.paginator;
+  private buildColumnDefs(): ColDef<ImportTransaction>[] {
+    return [
+      {
+        colId: 'select',
+        headerName: '',
+        width: 56,
+        minWidth: 56,
+        maxWidth: 56,
+        sortable: false,
+        filter: false,
+        floatingFilter: false,
+        cellRenderer: ImportPreviewCheckboxRendererComponent,
+        cellRendererParams: (params: ICellRendererParams<ImportTransaction>) => ({
+          ...params,
+          checked: (row: ImportTransaction) => row.selected,
+          disabled: (row: ImportTransaction) =>
+            row.ignore_in_analysis === true || row.transfer_account_id != null,
+          onChange: (row: ImportTransaction, checked: boolean) => {
+            row.selected = checked;
+            this.updateDataSource();
+          },
+        }),
+      },
+      {
+        colId: 'date',
+        headerName: this.translate.instant('labels.date'),
+        valueGetter: params => params.data?.date ?? '',
+        valueFormatter: params => this.formatDate(params.value),
+        comparator: (first: unknown, second: unknown) =>
+          this.dateTime(first) - this.dateTime(second),
+        filter: 'agDateColumnFilter',
+        filterParams: {
+          comparator: (filterDate: Date, cellValue: unknown) => {
+            const date = this.dateTime(cellValue);
+            const filterTime = new Date(
+              filterDate.getFullYear(),
+              filterDate.getMonth(),
+              filterDate.getDate(),
+            ).getTime();
+            return date - filterTime;
+          },
+        },
+        minWidth: 120,
+      },
+      {
+        colId: 'description',
+        headerName: this.translate.instant('labels.description'),
+        field: 'description',
+        comparator: (first: unknown, second: unknown) => compararEs(first, second),
+        minWidth: 220,
+        flex: 2,
+      },
+      {
+        colId: 'type',
+        headerName: this.translate.instant('labels.type'),
+        valueGetter: params => params.data
+          ? this.translate.instant(params.data.amount < 0 ? 'enum.type.expense' : 'enum.type.income')
+          : '',
+        comparator: (first: unknown, second: unknown) => compararEs(first, second),
+        minWidth: 120,
+      },
+      {
+        colId: 'analysis',
+        headerName: this.translate.instant('excel_import.ignored'),
+        width: 110,
+        minWidth: 110,
+        sortable: false,
+        filter: false,
+        cellRenderer: ImportPreviewCheckboxRendererComponent,
+        cellRendererParams: (params: ICellRendererParams<ImportTransaction>) => ({
+          ...params,
+          checked: (row: ImportTransaction) => row.ignore_in_analysis === true,
+          disabled: (row: ImportTransaction) => row.transfer_account_id != null,
+          onChange: (row: ImportTransaction, checked: boolean) =>
+            this.onAnalyzableChange(row, !checked),
+        }),
+      },
+      {
+        colId: 'amount',
+        headerName: this.translate.instant('labels.amount'),
+        valueGetter: params => params.data?.amount ?? null,
+        valueFormatter: params => this.formatMoney(params.value, params.data?.currency),
+        filter: 'agNumberColumnFilter',
+        cellClass: params => typeof params.value === 'number' && params.value < 0
+          ? 'amount-expense'
+          : 'amount-income',
+        minWidth: 140,
+      },
+      {
+        colId: 'balance',
+        headerName: this.translate.instant('labels.balance'),
+        valueGetter: params => params.data?.balance ?? null,
+        valueFormatter: params => {
+          const value = this.formatMoney(params.value);
+          return params.data?.balanceMismatch ? `${value} ⚠` : value;
+        },
+        filter: 'agNumberColumnFilter',
+        minWidth: 140,
+      },
+      this.selectColumn('source', 'labels.source',
+        params => params.data?.source_id ?? null,
+        row => this.sources,
+        value => this.sourceId(value),
+        (row, value) => {
+          row.source_id = this.numberOrNull(value);
+          this.updateDataSource();
+        },
+        value => this.sourceName(value)),
+      this.selectColumn('user', 'labels.user',
+        params => params.data?.user_id ?? null,
+        row => this.users.map(user => ({
+          ...user,
+          id: user.id,
+          fullName: `${user.name ?? ''} ${user.surname1 ?? ''}`.trim(),
+        })),
+        value => this.numberOrNull(value),
+        (row, value) => {
+          row.user_id = this.numberOrNull(value);
+          this.updateDataSource();
+        },
+        value => this.userName(value),
+        'fullName'),
+      this.selectColumn('account', 'labels.account',
+        params => params.data?.account_id ?? null,
+        row => this.accounts,
+        value => this.numberOrNull(value),
+        (row, value) => {
+          row.account_id = this.numberOrNull(value);
+          this.updateDataSource();
+        },
+        value => this.accountName(this.numberOrNull(value))),
+      this.selectColumn('transfer', 'excel_import.transfer_column',
+        params => params.data?.transfer_account_id ?? null,
+        row => this.accounts.filter(account => account.id !== row.account_id),
+        value => this.numberOrNull(value),
+        (row, value) => this.setTransferForTransaction(row, this.numberOrNull(value)),
+        value => this.numberOrNull(value) === null
+          ? this.translate.instant('excel_import.not_transfer')
+          : this.accountName(this.numberOrNull(value))),
+      this.selectColumn('category', 'labels.category',
+        params => params.data?.suggestedCategoryId ?? null,
+        row => this.getCategories(row),
+        value => this.numberOrNull(value),
+        (row, value) => {
+          const categoryId = this.numberOrNull(value);
+          if (categoryId === null) {
+            row.suggestedCategoryId = null;
+            this.updateDataSource();
+          } else {
+            this.onCategoryChange(row, categoryId);
+            this.updateDataSource();
+          }
+        },
+        (value, row) => {
+          const categoryId = this.numberOrNull(value);
+          return categoryId === null
+            ? row?.suggestedCategoryName ?? '—'
+            : row
+              ? this.getCategories(row).find(category => category.id === categoryId)?.name ?? '—'
+              : '—';
+        }),
+    ];
+  }
+
+  private selectColumn(
+    colId: string,
+    headerKey: string,
+    valueGetter: (params: ValueGetterParams<ImportTransaction>) => unknown,
+    options: (row: ImportTransaction) => readonly unknown[],
+    valueParser: (value: unknown) => unknown,
+    setValue: (row: ImportTransaction, value: unknown) => void,
+    label: (value: unknown, row?: ImportTransaction) => string,
+    bindLabel = 'name',
+  ): ColDef<ImportTransaction> {
+    return {
+      colId,
+      headerName: this.translate.instant(headerKey),
+      editable: true,
+      cellClass: 'editable-select-cell',
+      valueGetter,
+      valueFormatter: params => label(params.value, params.data),
+      comparator: (first: unknown, second: unknown, firstNode, secondNode) =>
+        compararEs(
+          label(first, firstNode?.data),
+          label(second, secondNode?.data),
+        ),
+      filterValueGetter: params => label(params.getValue(colId), params.data),
+      cellEditor: SearchableSelectCellEditorComponent,
+      cellEditorPopup: true,
+      cellEditorParams: (params: ICellEditorParams<ImportTransaction>): SearchableSelectEditorParams<ImportTransaction> => ({
+        ...params,
+        options: options(params.data),
+        bindLabel,
+        bindValue: 'id',
+      }),
+      valueParser: params => valueParser(params.newValue),
+      valueSetter: params => {
+        if (!params.data) {
+          return false;
+        }
+        setValue(params.data, params.newValue);
+        return true;
+      },
+      minWidth: colId === 'account' || colId === 'transfer' ? 190 : 160,
+    };
+  }
+
+  private sourceName(value: unknown): string {
+    const id = this.numberOrNull(value);
+    return this.sources.find(source => source.id === id)?.name ?? '—';
+  }
+
+  private userName(value: unknown): string {
+    const id = this.numberOrNull(value);
+    const user = this.users.find(item => item.id === id);
+    return user ? `${user.name ?? ''} ${user.surname1 ?? ''}`.trim() : '—';
+  }
+
+  private sourceId(value: unknown): number | null {
+    return this.numberOrNull(value);
+  }
+
+  bulkCategoryOptions(): Array<{ id: number; name: string }> {
+    const categories = this.bulkType === 'expense' ? this.expenseCategories : this.incomeCategories;
+    return categories.flatMap(category =>
+      typeof category.id === 'number' ? [{ id: category.id, name: category.name }] : [],
+    );
+  }
+
+  setBulkCategory(value: unknown): void {
+    this.bulkCategoryId = this.numberOrNull(value);
+  }
+
+  setBulkType(value: unknown): void {
+    if (value === 'expense' || value === 'income') {
+      this.bulkType = value;
+      this.bulkCategoryId = null;
     }
+  }
+
+  setTypeFilter(value: unknown): void {
+    if (value === 'all' || value === 'expense' || value === 'income') {
+      this.typeFilter = value;
+      this.updateDataSource();
+    }
+  }
+
+  setAccountFilter(value: unknown): void {
+    this.accountFilterId = this.numberOrNull(value);
+    this.updateDataSource();
+  }
+
+  onGridSearch(value: string): void {
+    this.searchTerm = value;
+    this.applySearchDebounced(value);
+  }
+
+  private numberOrNull(value: unknown): number | null {
+    if (value === null || value === undefined || value === '') {
+      return null;
+    }
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+
+  private formatMoney(value: unknown, currency = 'EUR'): string {
+    const amount = typeof value === 'number' ? value : Number(value);
+    return Number.isFinite(amount)
+      ? new Intl.NumberFormat('es-ES', { style: 'currency', currency }).format(amount)
+      : '—';
+  }
+
+  private dateTime(value: unknown): number {
+    const time = new Date(String(value ?? '')).getTime();
+    return Number.isFinite(time) ? time : 0;
+  }
+
+  private formatDate(value: unknown): string {
+    const date = new Date(String(value ?? ''));
+    return Number.isNaN(date.getTime())
+      ? '—'
+      : `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`;
   }
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -477,12 +759,6 @@ export class ImportPreviewComponent implements AfterViewInit, OnChanges, OnDestr
       }
     });
     this.dataSource.data = this.filteredTransactions();
-    if (this.sort) {
-      this.dataSource.sort = this.sort;
-    }
-    if (this.paginator) {
-      this.dataSource.paginator = this.paginator;
-    }
   }
 
   toggleAll(checked: boolean) {

@@ -15,6 +15,7 @@ import { MATERIAL_IMPORTS } from '@app/utils/material.imports';
 
 import { CategoryRule } from '../../../services/rules/category-rule.service';
 import { regexValidator } from '../../../utils/validators/regex.validator';
+import { SearchableSelectComponent } from '@shared/searchable-select/searchable-select.component';
 
 interface DialogData {
   mode: 'create' | 'edit';
@@ -32,6 +33,7 @@ interface DialogData {
     FormsModule,
     ...MATERIAL_IMPORTS,
     MatSliderModule,
+    SearchableSelectComponent,
   ],
   templateUrl: './category-rule-form.component.html',
   styleUrls: ['./category-rule-form.component.scss'],

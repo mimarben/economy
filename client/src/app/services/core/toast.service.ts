@@ -115,7 +115,7 @@ export class ToastService {
       this.snackBar.open(message, options?.dismissible === false ? undefined : lookup('toasts.close'), {
         duration: options?.duration ?? 4000,
         panelClass: `toast-${type}`,
-        horizontalPosition: 'end',
+        horizontalPosition: 'right',
         verticalPosition: 'top',
         announcementMessage: message,
         politeness: type === 'error' ? 'assertive' : 'polite',

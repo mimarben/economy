@@ -1,114 +1,42 @@
 <app-data-table
+  class="fit-viewport"
   [data]="rootInvestments()"
   [columns]="columns()"
   [loading]="isLoading()"
   [errorMessage]="errorMessage()"
+  [detailRow]="detailRow"
+  [fullWidthCellRenderer]="fullWidthCellRenderer"
+  [fullWidthCellRendererParams]="fullWidthCellRendererParams"
+  [getRowHeight]="getRowHeight"
+  [isFullWidthRow]="isFullWidthRow"
   [showAdd]="true"
   [showEdit]="true"
   [showDelete]="true"
   [showDuplicate]="true"
   [showRefresh]="true"
-  [selectable]="true"
-  [maxHeight]="expanded() !== null ? 'min(var(--default-table-height), max(12rem, calc(100vh - 31rem)))' : 'var(--default-table-height)'"
+  [maxHeight]="'100%'"
   (edit)="editInvestment($event)"
   (add)="addInvestment()"
   (delete)="deleteInvestment($event)"
   (duplicate)="duplicateInvestment($event)"
-  (rowSelect)="onRowSelect($event)"
 >
-  <!-- description: chevron + name, click to expand -->
   <ng-template appDataTableCell="description" let-row="row" let-value="value">
     <span class="inline-flex items-center gap-1">
-      <mat-icon aria-hidden="true" fontSet="material-symbols-outlined" class="chevron-icon">
+      <button
+        mat-icon-button
+        type="button"
+        class="expand-details-button"
+        [attr.aria-expanded]="expanded() === row.id"
+        [attr.aria-label]="(expanded() === row.id
+          ? 'investments_instrument.collapse'
+          : 'investments_instrument.expand') | translate"
+        (click)="$event.stopPropagation(); toggleDetails(row)"
+      >
+        <mat-icon aria-hidden="true" fontSet="material-symbols-outlined" class="chevron-icon">
         {{ expanded() === row.id ? 'expand_more' : 'chevron_right' }}
-      </mat-icon>
+        </mat-icon>
+      </button>
       {{ value }}
     </span>
   </ng-template>
 </app-data-table>
-
-<!-- Expandable instrument panels (shown below each expanded investment) -->
-@for (inv of rootInvestments(); track inv.id) {
-  @if (expanded() === inv.id) {
-    @let instruments = getInstruments(inv.id!);
-    @let availableOptions = availableInstrumentOptions(inv.id!);
-    <div class="investment-instruments-panel">
-      <h4 class="instruments-title">
-        {{ 'investments_instrument.title' | translate }}
-        <button
-          mat-stroked-button
-          type="button"
-          (click)="addInstrument(inv)"
-          class="add-instrument-btn"
-          [disabled]="availableOptions.length === 0">
-          <mat-icon>add</mat-icon>
-          {{ 'investments_instrument.add' | translate }}
-        </button>
-      </h4>
-      <p class="muted">{{ 'investments_instrument.log_note' | translate }}</p>
-      <p class="muted">{{ 'investments_instrument.market_note' | translate }}</p>
-
-      @if (instruments.length === 0) {
-        @if (availableOptions.length === 0) {
-          <p class="muted">{{ 'investments_instrument.no_available_instruments' | translate }}</p>
-        } @else {
-          <p class="muted">{{ 'investments_instrument.none' | translate }}</p>
-        }
-      } @else {
-        @if (availableOptions.length === 0) {
-          <p class="muted">{{ 'investments_instrument.no_available_instruments' | translate }}</p>
-        }
-        <table class="instruments-table">
-          <colgroup>
-            <col class="col-instrument" />
-            <col class="col-units" />
-            <col class="col-price" />
-            <col class="col-total" />
-            <col class="col-pct" />
-            <col class="col-actions" />
-          </colgroup>
-          <thead>
-            <tr>
-              <th>{{ 'fields.instrument_id' | translate }}</th>
-              <th class="num">{{ 'investments_instrument.units' | translate }}</th>
-              <th class="num">{{ 'investments_instrument.price' | translate }}</th>
-              <th class="num">{{ 'investments_instrument.total' | translate }}</th>
-              <th class="num">{{ 'investments_instrument.pct' | translate }}</th>
-              <th class="actions-col">{{ 'common.actions' | translate }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (inst of instruments; track inst.id) {
-              @let name = getInstrumentName(inst);
-              @let identifiers = getInstrumentIdentifiers(inst);
-              <tr>
-                <td class="instrument-cell">
-                  <span class="instrument-name" [matTooltip]="name">{{ name }}</span>
-                  @if (identifiers) {
-                    <span class="instrument-ids">{{ identifiers }}</span>
-                  }
-                </td>
-                <td class="num">{{ inst.units | number:'1.2-6' }}</td>
-                <td class="num">{{ ((inst.market_price ?? inst.price_per_unit) | number:'1.2-4') ?? '—' }}</td>
-                <td class="num">{{ formatCurrency(inst.market_total ?? inst.total, inv.currency) }}</td>
-                <td class="num">
-                  {{ (inst.market_percentage ?? inst.percentage) == null
-                    ? '—'
-                    : ((inst.market_percentage ?? inst.percentage) | number:'1.2-2') + '%' }}
-                </td>
-                <td class="actions-col">
-                  <button mat-icon-button type="button" (click)="editInstrument(inv, inst)">
-                    <mat-icon>edit</mat-icon>
-                  </button>
-                  <button mat-icon-button type="button" class="delete-button" (click)="deleteInstrument(inv.id!, inst.id!)">
-                    <mat-icon>delete_outline</mat-icon>
-                  </button>
-                </td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      }
-    </div>
-  }
-}

@@ -1,0 +1,46 @@
+@if (params.data; as row) {
+  @let investmentId = row._parentInvestment.id;
+  <section class="investment-detail" [attr.aria-label]="'investments_instrument.title' | translate">
+    <header class="investment-detail__header">
+      <div>
+        <h3>{{ 'investments_instrument.title' | translate }}</h3>
+        <p>{{ 'investments_instrument.log_note' | translate }}</p>
+        <p>{{ 'investments_instrument.market_note' | translate }}</p>
+      </div>
+      <button
+        mat-stroked-button
+        type="button"
+        [disabled]="investmentId == null || params.availableInstrumentCount(investmentId) === 0"
+        (click)="$event.stopPropagation(); params.addInstrument(row._parentInvestment)"
+      >
+        <mat-icon aria-hidden="true">add</mat-icon>
+        {{ 'investments_instrument.add' | translate }}
+      </button>
+    </header>
+
+    @if (row._instruments.length === 0) {
+      @if (investmentId != null && params.availableInstrumentCount(investmentId) === 0) {
+        <p class="investment-detail__empty">{{ 'investments_instrument.no_available_instruments' | translate }}</p>
+      } @else {
+        <p class="investment-detail__empty">{{ 'investments_instrument.none' | translate }}</p>
+      }
+    } @else {
+      @if (investmentId != null && params.availableInstrumentCount(investmentId) === 0) {
+        <p class="investment-detail__empty">{{ 'investments_instrument.no_available_instruments' | translate }}</p>
+      }
+      <ag-grid-angular
+        class="investment-detail__grid"
+        [theme]="theme"
+        [rowData]="rowData"
+        [columnDefs]="columnDefs"
+        [defaultColDef]="defaultColDef"
+        [rowHeight]="48"
+        [headerHeight]="36"
+        [domLayout]="'autoHeight'"
+        [suppressCellFocus]="true"
+        [localeText]="localeText"
+        [attr.aria-label]="'investments_instrument.title' | translate"
+      />
+    }
+  </section>
+}

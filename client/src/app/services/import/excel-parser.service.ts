@@ -247,7 +247,10 @@ export class ExcelParserService {
       const rawCurrency =
         currencyIndex >= 0 ? String(row[currencyIndex] ?? '').trim().toUpperCase() : '';
       return {
-        date: this.utilsService.toIsoDate(row[dateIndex]),
+        date: this.utilsService.toIsoDate(
+          row[dateIndex],
+          profile.columns['date_format']?.[0],
+        ),
         description,
         amount,
         balance,

@@ -14,7 +14,9 @@ import { ErrorHandlerService } from '@core_services/error-handler.service';
 import { provideMaterialDateConfig } from '@app/utils/material.imports';
 import { LocalizedTitleStrategy } from '@app/core/services/localized-title.strategy';
 import { AppTranslateLoader } from '@app/utils/app-translate.service';
+import { AllCommunityModule, ModuleRegistry } from 'ag-grid-community';
 
+ModuleRegistry.registerModules([AllCommunityModule]);
 
 export const appConfig: ApplicationConfig = {
   providers: [

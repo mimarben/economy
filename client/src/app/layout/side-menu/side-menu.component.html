@@ -49,10 +49,12 @@
 
       <mat-expansion-panel
         class="section-panel"
-        [hideToggle]="true"
-        [disabled]="!isExpanded && !isShowing">
+        [hideToggle]="true">
 
-        <mat-expansion-panel-header class="section-header">
+        <mat-expansion-panel-header
+          class="section-header"
+          [attr.aria-label]="section.title | translate"
+          (click)="onSectionHeaderClick()">
 
           <mat-panel-title>
 

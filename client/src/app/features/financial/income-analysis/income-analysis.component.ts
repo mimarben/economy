@@ -15,6 +15,7 @@ import { IncomeCategoryService } from '@incomes_services/income-category.service
 import { SourceService } from '@finance_services/source.service';
 import { AccountService } from '@finance_services/account.service';
 import { MATERIAL_IMPORTS } from '@app/utils/material.imports';
+import { SearchableSelectComponent } from '@shared/searchable-select/searchable-select.component';
 
 interface IncomeBreakdown {
   key: string;
@@ -50,7 +51,7 @@ interface IncomeChart {
 @Component({
   selector: 'app-income-analysis',
   standalone: true,
-  imports: [CommonModule, RouterLink, TranslateModule, ...MATERIAL_IMPORTS, BaseChartDirective],
+  imports: [CommonModule, RouterLink, TranslateModule, ...MATERIAL_IMPORTS, BaseChartDirective, SearchableSelectComponent],
   templateUrl: './income-analysis.component.html',
   styleUrl: './income-analysis.component.css',
 })
@@ -100,6 +101,11 @@ export class IncomeAnalysisComponent implements OnInit {
       label: this.accountLabel(id, accounts.get(id)),
     })).sort((a, b) => a.label.localeCompare(b.label));
   });
+
+  readonly accountFilterOptions = computed(() => [
+    { id: null, label: this.translate.instant('income_analysis.all_accounts') },
+    ...this.accountOptions(),
+  ]);
 
   readonly chartsByCurrency = computed<IncomeChart[]>(() => {
     const selectedYear = this.selectedChartYear();
@@ -168,6 +174,14 @@ export class IncomeAnalysisComponent implements OnInit {
   ngOnInit(): void {
     this.loadData();
     this.loadAccounts();
+  }
+
+  setSelectedAccount(value: unknown): void {
+    this.selectedAccount.set(typeof value === 'number' ? value : null);
+  }
+
+  setSelectedChartYear(value: unknown): void {
+    this.selectedChartYear.set(typeof value === 'number' ? value : this.year);
   }
 
   loadAccounts(): void {

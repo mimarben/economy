@@ -35,6 +35,10 @@ export interface DataTableColumn<T> {
   align?: DataTableAlign;
   /** Formatea el valor mostrado, el usado en el buscador y el exportado a CSV. */
   formatter?: (value: unknown, row: T) => string;
+  /** Ajusta automáticamente la altura para contenido con varias líneas. */
+  autoHeight?: boolean;
+  /** Permite que el contenido de la celda se distribuya en varias líneas. */
+  wrapText?: boolean;
   /** Opciones del selector múltiple cuando `type` es `category`. */
   filterOptions?: readonly DataTableFilterOption[];
   /** Divisa para columnas de importe. Por defecto `'EUR'`. */

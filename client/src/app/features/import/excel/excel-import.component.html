@@ -22,69 +22,78 @@
     <fieldset class="destination-grid">
       <legend class="visually-hidden">{{ 'excel_import.destination_heading' | translate }}</legend>
 
-      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="destination-field">
-        <mat-label>{{ 'excel_import.origin' | translate }}</mat-label>
-        <mat-select [value]="selectedOrigin?.id" (selectionChange)="onOriginSelected($event.value)">
-          <mat-option [value]="null">{{ 'excel_import.select_origin' | translate }}</mat-option>
-          @for (origin of importOrigins; track origin.id) {
-            <mat-option [value]="origin.id">{{ origin.name }}</mat-option>
-          }
-        </mat-select>
-      </mat-form-field>
+      <app-searchable-select
+        class="destination-field"
+        [options]="importOrigins"
+        bindLabel="name"
+        bindValue="id"
+        [label]="'excel_import.origin' | translate"
+        [placeholder]="'excel_import.select_origin' | translate"
+        [valor]="selectedOrigin?.id ?? null"
+        (valorChange)="selectOriginOption($event)"
+      />
 
-      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="destination-field">
-        <mat-label>{{ 'excel_import.profile' | translate }}</mat-label>
-        <mat-select [value]="selectedProfile?.id" [disabled]="!selectedOrigin" (selectionChange)="onProfileSelected($event.value)">
-          <mat-option [value]="null">{{ 'excel_import.select_profile' | translate }}</mat-option>
-          @for (profile of filteredProfiles; track profile.id) {
-            <mat-option [value]="profile.id">{{ profile.name }}</mat-option>
-          }
-        </mat-select>
-      </mat-form-field>
+      <app-searchable-select
+        class="destination-field"
+        [options]="filteredProfiles"
+        bindLabel="name"
+        bindValue="id"
+        [label]="'excel_import.profile' | translate"
+        [placeholder]="'excel_import.select_profile' | translate"
+        [valor]="selectedProfile?.id ?? null"
+        [disabled]="!selectedOrigin"
+        (valorChange)="selectProfileOption($event)"
+      />
 
       @if (cards.length > 0) {
-        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="destination-field">
-          <mat-label>{{ 'excel_import.card_optional' | translate }}</mat-label>
-          <mat-select [value]="selectedCard" (selectionChange)="onCardSelected($event.value)">
-            <mat-option [value]="null">{{ 'excel_import.account_no_card' | translate }}</mat-option>
-            @for (c of cards; track c.id) {
-              <mat-option [value]="c">{{ c.name }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
+        <app-searchable-select
+          class="destination-field"
+          [options]="cards"
+          bindLabel="name"
+          bindValue="id"
+          [label]="'excel_import.card_optional' | translate"
+          [placeholder]="'excel_import.account_no_card' | translate"
+          [valor]="selectedCard?.id ?? null"
+          (valorChange)="selectCardOption($event)"
+        />
       }
 
-      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="destination-field">
-        <mat-label>{{ 'BANK.BANKS' | translate }}</mat-label>
-        <mat-select [value]="selectedBank?.id" (selectionChange)="onBankSelected($event.value)">
-          <mat-option [value]="null">{{ 'BANK.SELECT' | translate }}</mat-option>
-          @for (bank of banks; track bank.id) {
-            <mat-option [value]="bank.id">{{ bank.name }}</mat-option>
-          }
-        </mat-select>
-      </mat-form-field>
+      <app-searchable-select
+        class="destination-field"
+        [options]="banks"
+        bindLabel="name"
+        bindValue="id"
+        [label]="'BANK.BANKS' | translate"
+        [placeholder]="'BANK.SELECT' | translate"
+        [valor]="selectedBank?.id ?? null"
+        (valorChange)="selectBankOption($event)"
+      />
 
       @if (selectedBank) {
-        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="destination-field">
-          <mat-label>{{ 'ACCOUNT.ACCOUNTS' | translate }}</mat-label>
-          <mat-select required [value]="selectedAccount?.id" (selectionChange)="onAccountSelected($event.value)">
-            <mat-option [value]="null">{{ 'excel_import.select_account' | translate }}</mat-option>
-            @for (account of filteredAccounts; track account.id) {
-              <mat-option [value]="account.id">{{ account.name }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
+        <app-searchable-select
+          class="destination-field"
+          [options]="filteredAccounts"
+          bindLabel="name"
+          bindValue="id"
+          [label]="'ACCOUNT.ACCOUNTS' | translate"
+          [placeholder]="'excel_import.select_account' | translate"
+          [valor]="selectedAccount?.id ?? null"
+          [required]="true"
+          (valorChange)="selectAccountOption($event)"
+        />
       }
 
       @if (users.length > 0) {
-        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="destination-field">
-          <mat-label>{{ 'labels.user' | translate }}</mat-label>
-          <mat-select [value]="selectedUserId" (selectionChange)="onUserSelected($event.value)">
-            @for (u of users; track u.id) {
-              <mat-option [value]="u.id">{{ u.name }} {{ u.surname1 }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
+        <app-searchable-select
+          class="destination-field"
+          [options]="userSelectOptions()"
+          bindLabel="fullName"
+          bindValue="id"
+          [label]="'labels.user' | translate"
+          [placeholder]="'labels.user' | translate"
+          [valor]="selectedUserId"
+          (valorChange)="selectUserOption($event)"
+        />
       }
     </fieldset>
 

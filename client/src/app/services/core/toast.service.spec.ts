@@ -80,6 +80,7 @@ describe(ToastService.name, () => {
     expect(snackBar.open).toHaveBeenCalledWith('Guardado.', 'Cerrar notificación', jasmine.objectContaining({
       panelClass: 'toast-success',
       duration: 4000,
+      horizontalPosition: 'right',
       announcementMessage: 'Guardado.',
       politeness: 'polite',
     }));
@@ -94,6 +95,7 @@ describe(ToastService.name, () => {
       expect(config).toEqual(jasmine.objectContaining({
         panelClass: `toast-${type}`,
         duration: 8000,
+        horizontalPosition: 'right',
         announcementMessage: message,
         politeness: type === 'error' ? 'assertive' : 'polite',
       }));

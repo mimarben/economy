@@ -53,21 +53,17 @@
     </div>
     <!-- Role and password-->
     <div class="row-2">
-      <mat-form-field appearance="fill">
-        <mat-label>{{ 'labels.role' | translate }}</mat-label>
-        <mat-select formControlName="role">
-          @for (role of roles; track role) {
-            <mat-option [value]="role">
-                {{ 'enum.role.' + role | translate }}
-                </mat-option>
-          }
-        </mat-select>
-          @if (formControls['role'].hasError('required')) {
-            <mat-error>
-              {{ 'validation.role' | translate }}
-            </mat-error>
-          }
-      </mat-form-field>
+      <app-searchable-select
+        [options]="roles"
+        bindLabel=""
+        bindValue=""
+        [translateLabels]="true"
+        [label]="'labels.role' | translate"
+        [placeholder]="'labels.role' | translate"
+        [required]="true"
+        [errorMessage]="formControls['role'].hasError('required') ? ('validation.role' | translate) : ''"
+        formControlName="role"
+      />
       <mat-form-field appearance="fill">
         <mat-label>{{ 'labels.password' | translate }}</mat-label>
 

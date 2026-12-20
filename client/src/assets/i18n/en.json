@@ -36,6 +36,7 @@
     "edit": "Edit",
     "view": "View",
     "search": "Search",
+    "no_options": "No results",
     "actions": "Actions",
     "add": "Add",
     "refresh": "Refresh",
@@ -615,6 +616,7 @@
     "transfer_origin": "Origin account",
     "not_transfer": "Not a transfer",
     "filter_status": "Filter by status",
+    "select_all": "Select all",
     "uncategorized": "Uncategorized",
     "balance_filter": "Balance mismatch",
     "excluded": "Excluded",
@@ -1176,6 +1178,8 @@
   },
   "investments_instrument": {
     "title": "Investment instruments",
+    "expand": "Show instruments",
+    "collapse": "Hide instruments",
     "add": "Add instrument",
     "catalog_instrument": "Catalog instrument",
     "picker": {

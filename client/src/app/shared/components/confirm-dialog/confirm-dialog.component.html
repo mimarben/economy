@@ -3,14 +3,16 @@
 <mat-dialog-content>
   <p class="confirm-message">{{ data.message | translate }}</p>
   @if (data.replacementRequired) {
-    <mat-form-field appearance="outline" class="w-full mt-3">
-      <mat-label>{{ 'category_delete.replacement_label' | translate }}</mat-label>
-      <mat-select [(ngModel)]="selectedReplacementId">
-        @for (option of data.replacementOptions ?? []; track option.id) {
-          <mat-option [value]="option.id">{{ option.name }}</mat-option>
-        }
-      </mat-select>
-    </mat-form-field>
+    <app-searchable-select
+      class="mt-3"
+      [options]="data.replacementOptions ?? []"
+      bindLabel="name"
+      bindValue="id"
+      [label]="'category_delete.replacement_label' | translate"
+      [placeholder]="'category_delete.replacement_label' | translate"
+      [valor]="selectedReplacementId"
+      (valorChange)="setReplacementId($event)"
+    />
     @if ((data.replacementOptions?.length ?? 0) === 0) {
       <p class="confirm-message">{{ 'category_delete.no_replacement_options' | translate }}</p>
     }

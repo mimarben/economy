@@ -13,6 +13,7 @@ import { IncomeVsExpenseChartComponent } from '../income-vs-expense-chart/income
 import { ExpenseBySourceChartComponent } from '../expense-by-source-chart/expense-by-source-chart.component';
 import { ExpenseByUserChartComponent } from '../expense-by-user-chart/expense-by-user-chart.component';
 import { TranslateModule } from '@ngx-translate/core';
+import { SearchableSelectComponent } from '@shared/searchable-select/searchable-select.component';
 
 @Component({
   selector: 'app-charts-container',
@@ -30,6 +31,7 @@ import { TranslateModule } from '@ngx-translate/core';
     IncomeVsExpenseChartComponent,
     ExpenseBySourceChartComponent,
     ExpenseByUserChartComponent,
+    SearchableSelectComponent,
   ],
   standalone: true
 })

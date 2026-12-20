@@ -70,19 +70,22 @@
     </div>
 
     <!-- Select Field -->
-    <mat-form-field appearance="outline" *ngIf="field.type === 'select'" class="full-width">
-      <mat-label>{{ field.label | translate }}</mat-label>
-      <mat-select [formControlName]="field.key" [id]="field.key" [required]="isFieldRequired(field)"
-        [multiple]="field.multiple === true"
-        [attr.aria-describedby]="field.key + '-error'">
-        <mat-option *ngFor="let option of field.options" [value]="option.value">
-          {{ option.label | translate }}
-        </mat-option>
-      </mat-select>
-      <mat-error *ngIf="form.get(field.key)?.touched && form.get(field.key)?.invalid" [id]="field.key + '-error'">
-        {{ getErrorMessage(field) }}
-      </mat-error>
-    </mat-form-field>
+    <app-searchable-select
+      *ngIf="field.type === 'select'"
+      class="full-width"
+      [options]="field.options ?? []"
+      bindLabel="label"
+      bindValue="value"
+      [formControlName]="field.key"
+      [label]="field.label | translate"
+      [placeholder]="field.label | translate"
+      [inputId]="field.key"
+      [describedBy]="field.key + '-error'"
+      [multiple]="field.multiple === true"
+      [required]="isFieldRequired(field)"
+      [translateLabels]="true"
+      [errorMessage]="getErrorMessage(field)"
+    />
 
     <!-- Date Field -->
     <mat-form-field appearance="outline" *ngIf="field.type === 'date'" class="full-width">

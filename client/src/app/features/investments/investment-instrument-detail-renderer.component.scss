@@ -1,0 +1,58 @@
+:host {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+}
+
+.investment-detail {
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: 0.75rem 1rem 1rem;
+  background: var(--bg-surface-muted, #f5f5f5);
+}
+
+.investment-detail__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.investment-detail__header > div {
+  min-width: 0;
+  flex: 1;
+}
+
+.investment-detail__header h3 {
+  margin: 0 0 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.investment-detail__header p,
+.investment-detail__empty {
+  margin: 0.25rem 0;
+  color: var(--text-secondary, #687087);
+  font-size: 0.75rem;
+}
+
+.investment-detail__header p {
+  overflow-wrap: anywhere;
+}
+
+.investment-detail__grid {
+  display: block;
+  width: 100%;
+}
+
+@media (max-width: 40rem) {
+  .investment-detail {
+    padding-inline: 0.5rem;
+  }
+
+  .investment-detail__header {
+    flex-direction: column;
+  }
+}

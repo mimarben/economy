@@ -149,6 +149,12 @@ export class SideMenuComponent {
       .subscribe(() => this.sections = this.buildSections(auth.isAdmin()));
   }
 
+  onSectionHeaderClick(): void {
+    if (!this.isExpanded && !this.isShowing) {
+      this.toggleExpand.emit();
+    }
+  }
+
   private buildSections(isAdmin: boolean): MenuSection[] {
     return isAdmin ? [...ADMIN_SECTIONS, ...SECTIONS] : SECTIONS;
   }

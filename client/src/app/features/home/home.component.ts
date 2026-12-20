@@ -9,6 +9,7 @@ import { IncomeVsExpenseChartComponent } from '@app/features/charts/components/i
 import { ExpenseChartComponent } from '@app/features/charts/components/expense-chart/expense-chart.component';
 import { ExpenseBySourceChartComponent } from '@app/features/charts/components/expense-by-source-chart/expense-by-source-chart.component';
 import { ComparisonChartComponent } from '@app/features/charts/components/comparison-chart/comparison-chart.component';
+import { SearchableSelectComponent } from '@shared/searchable-select/searchable-select.component';
 import { Subscription } from 'rxjs';
 
 interface MonthOption {
@@ -27,7 +28,8 @@ interface MonthOption {
     IncomeVsExpenseChartComponent,
     ExpenseChartComponent,
     ExpenseBySourceChartComponent,
-    ComparisonChartComponent
+    ComparisonChartComponent,
+    SearchableSelectComponent
   ],
   templateUrl: './home.component.html',
   styleUrl: './home.component.css'
@@ -77,7 +79,8 @@ export class HomeComponent implements OnInit, OnDestroy {
     this.summarySubscription?.unsubscribe();
   }
 
-  onMonthSelected(monthKey: string): void {
+  onMonthSelected(monthKey: unknown): void {
+    if (typeof monthKey !== 'string') return;
     const month = this.monthOptions.find(option => option.key === monthKey);
     if (!month) return;
 

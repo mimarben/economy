@@ -11,11 +11,13 @@ import { UserService } from '@users_services/user.service';
 import { ApiResponse } from '@app/models/core/APIResponse';
 import { ToastService } from '@core_services/toast.service';
 import { environment } from '@env/environment';
+import { SearchableSelectComponent } from '@shared/searchable-select/searchable-select.component';
 @Component({
   selector: 'app-user-form-dialog',
   imports: [TranslateModule, CommonModule,
             ...MATERIAL_IMPORTS,
-            ReactiveFormsModule],
+            ReactiveFormsModule,
+            SearchableSelectComponent],
   templateUrl: './user-form-dialog.component.html',
   styleUrl: './user-form-dialog.component.css'
 })

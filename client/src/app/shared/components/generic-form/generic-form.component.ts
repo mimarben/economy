@@ -2,7 +2,6 @@ import { Component, Input, Output, EventEmitter, OnChanges, SimpleChanges, OnDes
 import { FormGroup, FormBuilder, Validators, ValidatorFn } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
-import { MatSelectModule } from '@angular/material/select';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 
@@ -10,6 +9,7 @@ import { MATERIAL_IMPORTS } from '@app/utils/material.imports';
 import { FormFieldConfig } from './form-config';
 import { UtilsService } from '@app/utils/utils.service';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { SearchableSelectComponent } from '@shared/searchable-select/searchable-select.component';
 @Component({
   selector: 'app-generic-form',
   templateUrl: './generic-form.component.html',
@@ -20,8 +20,8 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
     FormsModule,
     ReactiveFormsModule,
     ...MATERIAL_IMPORTS,
-    MatSelectModule,
-    TranslateModule
+    TranslateModule,
+    SearchableSelectComponent,
   ]
 })
 export class GenericFormComponent implements OnChanges, AfterViewInit, OnDestroy {

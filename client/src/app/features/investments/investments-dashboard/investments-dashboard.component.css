@@ -72,34 +72,28 @@ h2, h3 {
   min-width: 0;
 }
 
-.table-scroll {
-  max-height: max(12rem, calc(100vh - 30rem));
-  overflow: auto;
-}
-
-.mat-mdc-table {
-  min-width: 64rem;
-  overflow: visible;
-}
-
-.mat-mdc-cell, .mat-mdc-header-cell {
-  padding: 0.6rem 0.75rem;
-}
-
-.numeric, .actions {
-  white-space: nowrap;
-}
-
-.numeric, .summary-grid dd {
+.summary-grid dd {
   font-variant-numeric: tabular-nums;
 }
 
-.numeric {
-  text-align: end;
+.position-cell {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.25rem;
+  min-width: 0;
 }
 
-.mat-mdc-header-cell.numeric .mat-sort-header-container {
-  justify-content: flex-end;
+.position-cell > div {
+  min-width: 0;
+}
+
+.position-cell small {
+  display: block;
+}
+
+.position-actions {
+  display: flex;
+  align-items: center;
 }
 
 td small {
@@ -109,10 +103,6 @@ td small {
 .quote-fallback {
   max-width: 12rem;
   white-space: normal;
-}
-
-.purchase-link {
-  margin-inline-start: -0.5rem;
 }
 
 .positive {

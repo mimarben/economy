@@ -1,0 +1,32 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.searchable-select {
+  width: 100%;
+}
+
+.searchable-select-viewport {
+  width: 100%;
+}
+
+.searchable-select-chevron {
+  transition: transform 160ms ease;
+}
+
+.searchable-select-chevron--open {
+  transform: rotate(180deg);
+}
+
+mark {
+  background: color-mix(in srgb, var(--color-accent, #4f5fdb) 18%, transparent);
+  color: inherit;
+  font-weight: 650;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .searchable-select-chevron {
+    transition: none;
+  }
+}

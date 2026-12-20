@@ -88,6 +88,54 @@ describe('ExcelParserService', () => {
     expect(result?.transactions[0].selected).toBeFalse();
   });
 
+  it('parses MyInvestor dates and amounts using the CSV profile', () => {
+    const profile = {
+      id: 3,
+      origin_id: 3,
+      name: 'MyInvestor Cuenta Remunerada CSV',
+      header_row_guess: 1,
+      columns: {
+        date: ['fecha de operación'],
+        date_format: ['M/d/yyyy'],
+        description: ['concepto'],
+        amount: ['importe'],
+        currency: ['divisa'],
+        reconcile_balance: ['false'],
+      },
+      created_at: '2026-01-01',
+      updated_at: '2026-01-01',
+    } satisfies ImportProfile;
+    const rows = [
+      ['Fecha de operación', 'Fecha de valor', 'Concepto', 'Importe', 'Divisa'],
+      ['12/10/2026', '12/10/2026', 'Aportacion a mi cartera', '-77', 'EUR'],
+      ['12/10/2026', '12/7/2026', 'MYINVESTOR CARTERA PERMANENTE', '-125', 'EUR'],
+      ['12/10/2026', '12/9/2026', 'PERIODO 09/11/2026 09/12/2026', '1,45', 'EUR'],
+      ['12/5/2026', '12/5/2026', 'Aportacion automatica cartera', '-335', 'EUR'],
+      ['12/3/2026', '12/3/2026', 'Ahorro jubilacion', '460', 'EUR'],
+      ['11/24/2026', '11/24/2026', 'AXA TRESOR COURT TERME C ACC E', '-9,97', 'EUR'],
+    ];
+
+    const result = service.parse(rows, profile);
+
+    expect(result?.transactions.map(transaction => transaction.date)).toEqual([
+      '2026-12-10',
+      '2026-12-10',
+      '2026-12-10',
+      '2026-12-05',
+      '2026-12-03',
+      '2026-11-24',
+    ]);
+    expect(result?.transactions.map(transaction => transaction.amount)).toEqual([
+      -77,
+      -125,
+      1.45,
+      -335,
+      460,
+      -9.97,
+    ]);
+    expect(result?.transactions.every(transaction => transaction.currency === CurrencyEnum.EUR)).toBeTrue();
+  });
+
   it('does not report mismatches for newest-first statements in chronological order', () => {
     const transactions: ImportTransaction[] = [
       { date: '2026-01-03', description: 'Newest', amount: -10, balance: 80, selected: true },

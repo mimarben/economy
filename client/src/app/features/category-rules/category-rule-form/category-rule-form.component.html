@@ -14,17 +14,18 @@
     </mat-form-field>
 
     <!-- Type Field -->
-    <mat-form-field appearance="outline" class="w-100">
-      <mat-label>{{ 'rule_form.transaction_type' | translate }}</mat-label>
-      <mat-select formControlName="type">
-        <mat-option *ngFor="let type of transactionTypes" [value]="type.value">
-          {{ type.label | translate }}
-        </mat-option>
-      </mat-select>
-      <mat-error *ngIf="getErrorMessage('type')">
-        {{ getErrorMessage('type') | translate }}
-      </mat-error>
-    </mat-form-field>
+    <app-searchable-select
+      class="w-100"
+      [options]="transactionTypes"
+      bindLabel="label"
+      bindValue="value"
+      [translateLabels]="true"
+      formControlName="type"
+      [label]="'rule_form.transaction_type' | translate"
+      [placeholder]="'rule_form.transaction_type' | translate"
+      [required]="true"
+      [errorMessage]="getErrorMessage('type') | translate"
+    />
 
     <!-- Pattern Field -->
     <mat-form-field appearance="outline" class="w-100">
@@ -70,17 +71,18 @@
     </div>
 
     <!-- Category ID Field -->
-    <mat-form-field appearance="outline" class="w-100">
-      <mat-label>{{ 'rule_form.category_id' | translate }}</mat-label>
-      <mat-select formControlName="category_id">
-        @for (option of getCategoryOptions(); track option.value) {
-          <mat-option [value]="option.value">{{ option.label }}</mat-option>
-        }
-      </mat-select>
-      <mat-error *ngIf="getErrorMessage('category_id')">
-        {{ getErrorMessage('category_id') | translate }}
-      </mat-error>
-    </mat-form-field>
+    <app-searchable-select
+      class="w-100"
+      [options]="getCategoryOptions()"
+      bindLabel="label"
+      bindValue="value"
+      formControlName="category_id"
+      [label]="'rule_form.category_id' | translate"
+      [placeholder]="'rule_form.category_id' | translate"
+      [required]="true"
+      [translateLabels]="true"
+      [errorMessage]="getErrorMessage('category_id') | translate"
+    />
 
     <!-- Priority Field -->
     <mat-form-field appearance="outline" class="w-100">

@@ -36,6 +36,7 @@
     "edit": "Editar",
     "view": "Ver",
     "search": "Buscar",
+    "no_options": "Sin resultados",
     "actions": "Acciones",
     "add": "Añadir",
     "refresh": "Actualizar",
@@ -616,6 +617,7 @@
     "transfer_origin": "Cuenta origen",
     "not_transfer": "No es traspaso",
     "filter_status": "Filtrar por estado",
+    "select_all": "Seleccionar todos",
     "uncategorized": "Sin categoría",
     "balance_filter": "Saldo incorrecto",
     "excluded": "Descartables",
@@ -1177,6 +1179,8 @@
   },
   "investments_instrument": {
     "title": "Instrumentos de la inversión",
+    "expand": "Mostrar instrumentos",
+    "collapse": "Ocultar instrumentos",
     "add": "Añadir instrumento",
     "catalog_instrument": "Instrumento del catálogo",
     "picker": {

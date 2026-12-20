@@ -15,14 +15,16 @@
   </header>
 
   <section class="dashboard-filters" aria-labelledby="dashboard-title">
-    <mat-form-field appearance="outline" class="month-select">
-      <mat-label>{{ 'home.month' | translate: { year: currentYear } }}</mat-label>
-      <mat-select [value]="selectedMonthKey" (selectionChange)="onMonthSelected($event.value)">
-        <mat-option *ngFor="let month of monthOptions" [value]="month.key">
-          {{ month.label }}
-        </mat-option>
-      </mat-select>
-    </mat-form-field>
+    <app-searchable-select
+      class="month-select"
+      [options]="monthOptions"
+      bindLabel="label"
+      bindValue="key"
+      [label]="'home.month' | translate: { year: currentYear }"
+      [placeholder]="'home.month' | translate: { year: currentYear }"
+      [valor]="selectedMonthKey"
+      (valorChange)="onMonthSelected($event)"
+    />
   </section>
 
   <!-- Error -->

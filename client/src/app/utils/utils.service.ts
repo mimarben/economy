@@ -78,9 +78,12 @@ export class UtilsService {
     "yyyy-MM-dd'T'HH:mm:ss",
   ];
 
-  public toIsoDate(dateStr: string): string {
+  public toIsoDate(dateStr: string, preferredFormat?: string): string {
     if (!dateStr) return dateStr;
-    for (const fmt of UtilsService.ISO_DATE_FORMATS) {
+    const formats = preferredFormat
+      ? [preferredFormat, ...UtilsService.ISO_DATE_FORMATS]
+      : UtilsService.ISO_DATE_FORMATS;
+    for (const fmt of formats) {
       const d = parse(dateStr, fmt, new Date());
       if (isValid(d)) {
         return format(d, 'yyyy-MM-dd');

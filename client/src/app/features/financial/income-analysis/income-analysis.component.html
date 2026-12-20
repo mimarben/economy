@@ -73,24 +73,29 @@
         </div>
       } @else {
       <div class="chart-filters">
-      <mat-form-field appearance="outline" class="chart-filter">
-        <mat-label>{{ 'income_analysis.chart_year' | translate }}</mat-label>
-        <mat-select [value]="selectedChartYear()" (selectionChange)="selectedChartYear.set($event.value)">
-          @for (chartYear of chartYears(); track chartYear) {
-            <mat-option [value]="chartYear">{{ chartYear }}</mat-option>
-          }
-        </mat-select>
-      </mat-form-field>
-      <mat-form-field appearance="outline" class="chart-filter">
-        <mat-label>{{ 'income_analysis.chart_account' | translate }}</mat-label>
-        <mat-select [value]="selectedAccount()" (selectionChange)="selectedAccount.set($event.value)">
-          <mat-option [value]="null">{{ 'income_analysis.all_accounts' | translate }}</mat-option>
-          @for (account of accountOptions(); track account.id) {
-            <mat-option [value]="account.id">{{ account.label }}</mat-option>
-          }
-        </mat-select>
-        <mat-hint>{{ 'income_analysis.chart_filter_hint' | translate }}</mat-hint>
-      </mat-form-field>
+      <app-searchable-select
+        class="chart-filter"
+        [options]="chartYears()"
+        bindLabel=""
+        bindValue=""
+        [label]="'income_analysis.chart_year' | translate"
+        [placeholder]="'income_analysis.chart_year' | translate"
+        [valor]="selectedChartYear()"
+        (valorChange)="setSelectedChartYear($event)"
+      />
+      <div class="chart-filter">
+        <app-searchable-select
+          [options]="accountFilterOptions()"
+          bindLabel="label"
+          bindValue="id"
+          [label]="'income_analysis.chart_account' | translate"
+          [placeholder]="'income_analysis.chart_account' | translate"
+          [valor]="selectedAccount()"
+          [loading]="accountsLoading()"
+          (valorChange)="setSelectedAccount($event)"
+        />
+        <p class="chart-filter-hint">{{ 'income_analysis.chart_filter_hint' | translate }}</p>
+      </div>
       </div>
       <div class="chart-grid">
         @for (chart of chartsByCurrency(); track chart.currency) {

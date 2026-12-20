@@ -553,6 +553,24 @@ mat-icon.mat-mdc-form-field-icon {
   box-shadow: var(--shadow-popover);
 }
 
+.mat-mdc-autocomplete-panel.searchable-select-panel {
+  border: 1px solid var(--app-border);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-popover);
+
+  .mat-mdc-option {
+    min-height: 44px;
+    font-size: 0.875rem;
+  }
+
+  .mat-mdc-option:hover,
+  .mat-mdc-option[aria-selected='true'] {
+    background: var(--color-accent-soft);
+    color: var(--color-accent-strong);
+  }
+}
+
 @media (max-width: 640px) {
   .page-header {
     flex-direction: column;

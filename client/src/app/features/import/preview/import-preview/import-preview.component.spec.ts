@@ -41,6 +41,29 @@ describe('ImportPreviewComponent source selection', () => {
   });
 });
 
+describe('ImportPreviewComponent grid editors', () => {
+  let component: ImportPreviewComponent;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [ImportPreviewComponent],
+      providers: [provideTranslateService()],
+    });
+    component = TestBed.createComponent(ImportPreviewComponent).componentInstance;
+  });
+
+  it('enables one-click editing for searchable select columns', () => {
+    const editableColumns = ['source', 'user', 'account', 'transfer', 'category'];
+
+    for (const colId of editableColumns) {
+      const column = component.columnDefs.find(def => def.colId === colId);
+      expect(column?.editable).toBeTrue();
+      expect(column?.cellEditor).toBeDefined();
+      expect(column?.cellClass).toBe('editable-select-cell');
+    }
+  });
+});
+
 describe('ImportPreviewComponent reversal review', () => {
   let component: ImportPreviewComponent;
 

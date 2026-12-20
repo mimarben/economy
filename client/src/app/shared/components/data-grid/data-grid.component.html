@@ -1,0 +1,55 @@
+@if (showToolbar()) {
+  <div class="data-grid-toolbar">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>{{ 'common.search' | translate }}</mat-label>
+      <mat-icon matPrefix aria-hidden="true">search</mat-icon>
+      <input
+        matInput
+        [value]="quickFilterText()"
+        (input)="onSearchInput($event)"
+        [attr.aria-label]="'common.search' | translate"
+      />
+      @if (quickFilterText()) {
+        <button
+          mat-icon-button
+          matSuffix
+          type="button"
+          [attr.aria-label]="'table.clear_search' | translate"
+          (click)="quickFilterText.set('')"
+        >
+          <mat-icon>close</mat-icon>
+        </button>
+      }
+    </mat-form-field>
+    <span class="toolbar-spacer"></span>
+    <button mat-stroked-button type="button" (click)="exportCsv()">
+      <mat-icon aria-hidden="true">download</mat-icon>
+      {{ 'table.export_csv' | translate }}
+    </button>
+  </div>
+}
+
+<ag-grid-angular
+  class="ag-theme-quartz data-grid"
+  [style.height]="height()"
+  [theme]="theme"
+  [rowData]="rowData()"
+  [columnDefs]="columnDefs()"
+  [defaultColDef]="defaultColDef"
+  [quickFilterText]="quickFilterText()"
+  [pagination]="true"
+  [paginationPageSize]="50"
+  [paginationPageSizeSelector]="[20, 50, 100]"
+  [singleClickEdit]="singleClickEdit()"
+  [localeText]="localeText"
+  [pinnedBottomRowData]="pinnedBottomRowData()"
+  [rowClassRules]="rowClassRules()"
+  [fullWidthCellRenderer]="fullWidthCellRenderer()"
+  [fullWidthCellRendererParams]="fullWidthCellRendererParams()"
+  [getRowHeight]="getRowHeight()"
+  [isFullWidthRow]="isFullWidthRow()"
+  [suppressMultiSort]="false"
+  (gridReady)="onGridReady($event)"
+  (filterChanged)="onFilterChanged($event)"
+  (rowClicked)="onRowClicked($event)"
+></ag-grid-angular>

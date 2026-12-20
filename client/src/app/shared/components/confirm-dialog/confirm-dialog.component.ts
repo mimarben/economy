@@ -3,9 +3,7 @@ import { A11yModule } from '@angular/cdk/a11y';
 import { MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
 import { TranslateModule } from '@ngx-translate/core';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatSelectModule } from '@angular/material/select';
-import { FormsModule } from '@angular/forms';
+import { SearchableSelectComponent } from '@shared/searchable-select/searchable-select.component';
 
 export interface ConfirmDialogData {
   /** Clave i18n del título. */
@@ -25,7 +23,7 @@ export interface ConfirmDialogData {
 @Component({
   selector: 'app-confirm-dialog',
   standalone: true,
-  imports: [A11yModule, FormsModule, MatButtonModule, MatDialogModule, MatFormFieldModule, MatSelectModule, TranslateModule],
+  imports: [A11yModule, MatButtonModule, MatDialogModule, TranslateModule, SearchableSelectComponent],
   templateUrl: './confirm-dialog.component.html',
   styleUrl: './confirm-dialog.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -41,5 +39,9 @@ export class ConfirmDialogComponent {
 
   get cancelLabel(): string {
     return this.data.cancelLabel ?? 'common.cancel';
+  }
+
+  setReplacementId(value: unknown): void {
+    this.selectedReplacementId = typeof value === 'number' ? value : null;
   }
 }

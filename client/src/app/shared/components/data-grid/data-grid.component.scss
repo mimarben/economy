@@ -1,0 +1,81 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.data-grid-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.data-grid-toolbar mat-form-field {
+  width: min(100%, 24rem);
+}
+
+.toolbar-spacer {
+  flex: 1;
+}
+
+.data-grid {
+  display: block;
+  width: 100%;
+  height: 560px;
+}
+
+:host ::ng-deep .ag-row-pinned {
+  font-weight: 700;
+}
+
+:host ::ng-deep .ag-cell.editable-select-cell:not(.ag-cell-inline-editing) {
+  position: relative;
+  padding-inline: 0.55rem 1.75rem;
+  cursor: pointer;
+}
+
+:host ::ng-deep .ag-cell.editable-select-cell:not(.ag-cell-inline-editing) .ag-cell-wrapper {
+  width: 100%;
+  min-width: 0;
+}
+
+:host ::ng-deep .ag-cell.editable-select-cell:not(.ag-cell-inline-editing) .ag-cell-value {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--app-border);
+  border-radius: 0.45rem;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  text-overflow: ellipsis;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+:host ::ng-deep .ag-cell.editable-select-cell:not(.ag-cell-inline-editing)::after {
+  position: absolute;
+  top: 50%;
+  right: 0.8rem;
+  width: 0.42rem;
+  height: 0.42rem;
+  border-right: 1.5px solid var(--text-secondary);
+  border-bottom: 1.5px solid var(--text-secondary);
+  content: '';
+  opacity: 0.75;
+  pointer-events: none;
+  transform: translateY(-70%) rotate(45deg);
+  transition: border-color 140ms ease, opacity 140ms ease;
+}
+
+:host ::ng-deep .ag-cell.editable-select-cell:hover .ag-cell-value,
+:host ::ng-deep .ag-cell.editable-select-cell.ag-cell-focus .ag-cell-value {
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent-soft) 55%, var(--bg-surface));
+}
+
+:host ::ng-deep .ag-cell.editable-select-cell:hover::after,
+:host ::ng-deep .ag-cell.editable-select-cell.ag-cell-focus::after {
+  border-color: var(--color-accent);
+  opacity: 1;
+}

@@ -4,8 +4,6 @@ import {
   DestroyRef,
   DOCUMENT,
   TemplateRef,
-  ViewChild,
-  AfterViewInit,
   computed,
   contentChildren,
   effect,
@@ -14,7 +12,7 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { CurrencyPipe, DatePipe, DecimalPipe, NgClass, NgTemplateOutlet } from '@angular/common';
+import type { Type } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
@@ -24,16 +22,30 @@ import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
-import { MatPaginator, MatPaginatorModule } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
-import { MatSort, MatSortModule } from '@angular/material/sort';
-import { MatTableDataSource, MatTableModule } from '@angular/material/table';
+import { MatTableDataSource } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import {
+  ColDef,
+  ICellRendererParams,
+  IRowNode,
+  ValueGetterParams,
+} from 'ag-grid-community';
+import type { GetRowHeight, IsFullWidthRow } from 'ag-grid-community';
 
 import { ConfirmDialogComponent, ConfirmDialogData } from '../confirm-dialog/confirm-dialog.component';
+import { DataGridComponent, DataGridSumColumn } from '../data-grid/data-grid.component';
+import { SearchableSelectComponent } from '../searchable-select/searchable-select.component';
 import { DataTableCellDirective } from './data-table-cell.directive';
+import {
+  DataTableActionsRendererComponent,
+  DataTableCellRendererComponent,
+  DataTableActionsRendererParams,
+  DataTableCellRendererParams,
+} from './data-table-cell-renderers';
+import { compararEs } from '@app/utils/ordenar-es';
 import {
   DataTableColumn,
   DataTableCellContext,
@@ -49,7 +61,7 @@ interface DateRangeControls {
 }
 
 /**
- * Tabla de datos reutilizable sobre Angular Material.
+ * Tabla CRUD reutilizable sobre AG Grid Community.
  *
  * Incluye orden, paginación, estados de carga/vacío, columnas fijas, filtros
  * por columna, buscador global, totales sobre los datos filtrados y exportación
@@ -59,11 +71,6 @@ interface DateRangeControls {
   selector: 'app-data-table',
   standalone: true,
   imports: [
-    NgClass,
-    NgTemplateOutlet,
-    CurrencyPipe,
-    DatePipe,
-    DecimalPipe,
     ReactiveFormsModule,
     TranslateModule,
     MatButtonModule,
@@ -73,18 +80,17 @@ interface DateRangeControls {
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
-    MatPaginatorModule,
     MatProgressSpinnerModule,
     MatSelectModule,
-    MatSortModule,
-    MatTableModule,
     MatTooltipModule,
+    DataGridComponent,
+    SearchableSelectComponent,
   ],
   templateUrl: './data-table.component.html',
   styleUrl: './data-table.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class DataTableComponent<T> implements AfterViewInit {
+export class DataTableComponent<T> {
   private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
   private readonly translate = inject(TranslateService);
@@ -96,8 +102,6 @@ export class DataTableComponent<T> implements AfterViewInit {
   readonly columns = input.required<readonly DataTableColumn<T>[]>();
   /** Muestra el estado de carga sin desmontar la tabla. */
   readonly loading = input(false);
-  /** Tamaño de página inicial. */
-  readonly pageSize = input(20);
   /** Orden inicial, por ejemplo `{ active: 'amount', direction: 'desc' }`. */
   readonly defaultSort = input<DataTableSort | null>(null);
   /** Altura máxima del contenedor con scroll. */
@@ -114,6 +118,12 @@ export class DataTableComponent<T> implements AfterViewInit {
   readonly errorMessage = input('');
   /** Permite seleccionar una fila con clic, Enter o Espacio. */
   readonly selectable = input(false);
+  /** Devuelve una fila full-width para mostrar el detalle expandido de una fila maestra. */
+  readonly detailRow = input<((row: T) => T | null)>();
+  readonly fullWidthCellRenderer = input<Type<unknown>>();
+  readonly fullWidthCellRendererParams = input<unknown>();
+  readonly getRowHeight = input<GetRowHeight<T>>();
+  readonly isFullWidthRow = input<IsFullWidthRow<T>>();
   readonly showEdit = input(true);
   readonly showSearch = input(true);
   readonly showFilters = input(true);
@@ -155,40 +165,35 @@ export class DataTableComponent<T> implements AfterViewInit {
   private readonly filteredRows = signal<readonly T[]>([]);
   private readonly filterVersion = signal(0);
   private readonly cellDirectives = contentChildren(DataTableCellDirective, { descendants: true });
-  private readonly viewReady = signal(false);
   private readonly dateRangeGroups = new Map<string, FormGroup<DateRangeControls>>();
   private readonly exportNumberFormat = new Intl.NumberFormat('es-ES', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 8,
     useGrouping: false,
   });
-  private matSort: MatSort | null = null;
+  readonly gridFilteredRows = computed(() => {
+    const matches = this.data().filter(row =>
+      this.customFilter()(row) && this.matchesColumnFilters(row),
+    );
+    const detailRow = this.detailRow();
+    return detailRow
+      ? matches.flatMap(row => {
+        const detail = detailRow(row);
+        return detail === null ? [row] : [row, detail];
+      })
+      : matches;
+  });
 
-  @ViewChild(MatPaginator)
-  set paginator(paginator: MatPaginator | undefined) {
-    this.dataSource.paginator = paginator ?? null;
-  }
-
-  @ViewChild(MatSort)
-  set sort(sort: MatSort | undefined) {
-    this.matSort = sort ?? null;
-    this.dataSource.sort = sort ?? null;
-  }
-
-  readonly displayedColumns = computed<string[]>(() => {
-    const fields = this.columns().map((column) => column.field);
-    return this.hasActions() ? [...fields, 'actions'] : fields;
+  readonly gridDefaultSort = computed(() => {
+    const explicit = this.defaultSort();
+    if (explicit) {
+      return { field: explicit.active, direction: explicit.direction };
+    }
+    const dateColumn = this.columns().find(column => column.type === 'date');
+    return dateColumn ? { field: dateColumn.field, direction: 'desc' as const } : null;
   });
 
   readonly hasActions = computed(() => this.showEdit() || this.showDelete() || this.showDuplicate());
-
-  /** Con más de 4 columnas la primera pasa a ser fija. */
-  readonly stickyFirst = computed(() => this.columns().length > 4);
-
-  readonly pageSizeOptions = computed(() => {
-    const size = Math.max(1, this.pageSize());
-    return [...new Set([size, 10, 20, 25, 50, 100])].sort((a, b) => a - b);
-  });
 
   readonly filterableColumns = computed(() =>
     this.columns().filter((column) => column.filterable !== false),
@@ -207,7 +212,7 @@ export class DataTableComponent<T> implements AfterViewInit {
   /** Primera columna no sumable: ahí se pinta la etiqueta «Total». */
   readonly totalLabelColumn = computed(() => {
     const columns = this.columns();
-    return (columns.find((column) => !this.isSumColumn(column)) ?? columns[0])?.field ?? null;
+    return columns.find((column) => !this.isSumColumn(column))?.field ?? null;
   });
 
   readonly footerTotals = computed(() => {
@@ -232,9 +237,94 @@ export class DataTableComponent<T> implements AfterViewInit {
         mixed: currencies.size > 1,
         currency: [...currencies][0] ?? column.currency ?? 'EUR',
       });
+
     }
     return totals;
   });
+
+  readonly gridColumnDefs = computed<ColDef<T>[]>(() => {
+    const definitions = this.columns().map((column): ColDef<T> => ({
+      colId: column.field,
+      valueGetter: (params: ValueGetterParams<T>) =>
+        params.data ? params.data[column.field] : null,
+      headerName: this.translate.instant(column.header),
+      sortable: column.sortable !== false,
+      filter: this.gridFilter(column),
+      filterParams: column.type === 'date'
+        ? {
+            comparator: (filterDate: Date, cellValue: unknown) => {
+              const date = this.toDate(cellValue);
+              if (!date) {
+                return -1;
+              }
+              const day = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+              return day.getTime() - filterDate.getTime();
+            },
+          }
+        : undefined,
+      comparator: (
+        first: unknown,
+        second: unknown,
+        firstNode: IRowNode<T>,
+        secondNode: IRowNode<T>,
+      ) =>
+        this.compareColumnValues(column, first, second, firstNode?.data, secondNode?.data),
+      getQuickFilterText: params =>
+        params.data
+          ? this.translate.instant(this.textValue(params.data, column))
+          : '',
+      cellRenderer: DataTableCellRendererComponent,
+      autoHeight: column.autoHeight,
+      wrapText: column.wrapText,
+      cellRendererParams: (params: ICellRendererParams<T>): DataTableCellRendererParams<T> => ({
+        ...params,
+        dataColumn: column,
+        cellTemplate: this.cellTemplates().get(column.field) ?? null,
+        translateService: this.translate,
+      }),
+      cellClass: params => params.data ? this.cellClass(params.data, column) : this.alignClass(column),
+      minWidth: this.widthInPixels(column.minWidth),
+      flex: 1,
+      pinned: this.columns().length > 4 && this.columns()[0] === column ? 'left' : undefined,
+    }));
+
+    if (this.hasActions()) {
+      definitions.push({
+        colId: 'actions',
+        headerName: this.translate.instant('common.actions'),
+        sortable: false,
+        filter: false,
+        floatingFilter: false,
+        pinned: 'right',
+        width: 140,
+        minWidth: 120,
+        maxWidth: 170,
+        cellRenderer: DataTableActionsRendererComponent,
+        cellRendererParams: (params: ICellRendererParams<T>): DataTableActionsRendererParams<T> => ({
+          ...params,
+          showEdit: this.showEdit(),
+          showDelete: this.showDelete(),
+          showDuplicate: this.showDuplicate(),
+          onEdit: row => this.onEdit(row),
+          onDelete: row => this.onDelete(row),
+          onDuplicate: row => this.onDuplicate(row),
+          translateService: this.translate,
+        }),
+      });
+    }
+
+    return definitions;
+  });
+
+  readonly gridSumColumns = computed<readonly DataGridSumColumn<T>[]>(() =>
+    this.columns()
+      .filter(column => this.isSumColumn(column))
+      .map(column => ({
+        field: column.field,
+        value: row => this.numberValue(row, column) ?? 0,
+        currency: row => this.currencyFor(row, column),
+      })),
+  );
 
   private readonly columnMap = computed(
     () =>
@@ -255,7 +345,6 @@ export class DataTableComponent<T> implements AfterViewInit {
   });
 
   constructor() {
-    this.dataSource.sortingDataAccessor = (row, field) => this.sortValue(row, field);
     this.dataSource.filterPredicate = (row) => {
       return this.customFilter()(row) && this.matchesFilters(row);
     };
@@ -265,25 +354,6 @@ export class DataTableComponent<T> implements AfterViewInit {
       this.syncFiltered();
     });
 
-    effect(() => {
-      if (!this.viewReady()) {
-        return;
-      }
-      this.applyDefaultSort();
-    });
-  }
-
-  ngAfterViewInit(): void {
-    this.applyDefaultSort();
-    this.viewReady.set(true);
-  }
-
-  isSortable(column: DataTableColumn<T>): boolean {
-    return column.sortable !== false;
-  }
-
-  cellTemplate(field: string): TemplateRef<DataTableCellContext<T>> | null {
-    return this.cellTemplates().get(field) ?? null;
   }
 
   value(row: T, column: DataTableColumn<T>): unknown {
@@ -332,7 +402,7 @@ export class DataTableComponent<T> implements AfterViewInit {
 
   cellClass(row: T, column: DataTableColumn<T>): string[] {
     const classes = [this.alignClass(column)];
-    if (column.type !== 'amount' || !column.tone || column.tone === 'neutral') {
+    if (column.type !== 'amount' || column.tone === 'neutral') {
       return classes;
     }
 
@@ -610,6 +680,10 @@ export class DataTableComponent<T> implements AfterViewInit {
       }
     }
 
+    return this.matchesColumnFilters(row);
+  }
+
+  private matchesColumnFilters(row: T): boolean {
     for (const [field, filter] of Object.entries(this.filterState())) {
       const column = this.columnMap().get(field);
       if (column && !this.matchesColumn(row, column, filter)) {
@@ -701,56 +775,73 @@ export class DataTableComponent<T> implements AfterViewInit {
     return Number.isFinite(parsed) ? parsed : null;
   }
 
-  private applyDefaultSort(): void {
-    const sort = this.defaultSort();
-    const matSort = this.matSort;
-    if (!sort || !matSort) {
-      return;
+  private gridFilter(column: DataTableColumn<T>): string | false {
+    if (column.filterable === false) {
+      return false;
     }
-    if (
-      !this.columns().some(
-        (column) => column.field === sort.active && column.sortable !== false,
-      )
-    ) {
-      return;
-    }
-    if (matSort.active === sort.active && matSort.direction === sort.direction) {
-      return;
-    }
-    matSort.sort({ id: sort.active, start: sort.direction, disableClear: true });
-  }
-
-  private sortValue(row: T, field: string): string | number {
-    const column = this.columnMap().get(field);
-    if (!column) {
-      return '';
-    }
-
-    const value = this.value(row, column);
-    if (value === null || value === undefined) {
-      return '';
-    }
-
     switch (column.type) {
       case 'date':
-        return this.toDate(value)?.getTime() ?? 0;
+        return 'agDateColumnFilter';
       case 'amount':
       case 'percentage':
-        return this.numberValue(row, column) ?? 0;
-      case 'category':
-        return this.translate.instant(this.textValue(row, column)).toLocaleLowerCase('es');
+        return 'agNumberColumnFilter';
       default:
-        return this.translate.instant(String(value)).toLocaleLowerCase('es');
+        return 'agTextColumnFilter';
     }
+  }
+
+  private compareColumnValues(
+    column: DataTableColumn<T>,
+    first: unknown,
+    second: unknown,
+    firstRow: T | undefined,
+    secondRow: T | undefined,
+  ): number {
+    if (column.type === 'date') {
+      return (this.toDate(first)?.getTime() ?? 0) - (this.toDate(second)?.getTime() ?? 0);
+    }
+    if (column.type === 'amount' || column.type === 'percentage') {
+      return (this.toNumber(first) ?? 0) - (this.toNumber(second) ?? 0);
+    }
+    const firstValue = firstRow ? this.textValue(firstRow, column) : String(first ?? '');
+    const secondValue = secondRow ? this.textValue(secondRow, column) : String(second ?? '');
+    return compararEs(
+      this.translate.instant(firstValue),
+      this.translate.instant(secondValue),
+    );
+  }
+
+  private widthInPixels(minWidth: string | undefined): number | undefined {
+    if (!minWidth) {
+      return undefined;
+    }
+    const value = Number.parseFloat(minWidth);
+    if (!Number.isFinite(value)) {
+      return undefined;
+    }
+    return minWidth.endsWith('rem') ? value * 16 : value;
   }
 
   private sortedFilteredRows(): T[] {
     const rows = [...this.dataSource.filteredData];
-    const sort = this.matSort;
-    if (!sort || !sort.active || !sort.direction) {
+    const sort = this.defaultSort() ?? (() => {
+      const dateColumn = this.columns().find(column => column.type === 'date');
+      return dateColumn ? { active: dateColumn.field, direction: 'desc' as const } : null;
+    })();
+    const column = sort ? this.columnMap().get(sort.active) : undefined;
+    if (!sort || !column || column.sortable === false) {
       return rows;
     }
-    return this.dataSource.sortData(rows, sort);
+    const direction = sort.direction === 'asc' ? 1 : -1;
+    return rows.sort((first, second) =>
+      direction * this.compareColumnValues(
+        column,
+        this.value(first, column),
+        this.value(second, column),
+        first,
+        second,
+      ),
+    );
   }
 
   private exportValue(row: T, column: DataTableColumn<T>): string {

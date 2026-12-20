@@ -66,7 +66,6 @@ export class IncomesComponent implements OnInit {
   readonly isLoading = signal(false);
   readonly errorMessage = signal('');
   readonly defaultSort: DataTableSort = { active: 'date', direction: 'desc' };
-  readonly pageSize = 20;
 
   formFields: FormFieldConfig[] = [];
   categoriesMap: Record<number, string> = {};

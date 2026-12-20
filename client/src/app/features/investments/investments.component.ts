@@ -1,8 +1,8 @@
 import { inject, Component, ChangeDetectionStrategy, OnInit, signal } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
+import type { GetRowHeight, IsFullWidthRow } from 'ag-grid-community';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
-import { MatTooltipModule } from '@angular/material/tooltip';
+import { MatButtonModule } from '@angular/material/button';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { forkJoin } from 'rxjs';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
@@ -28,11 +28,19 @@ import { PositionService } from '@investments_services/position.service';
 import { Instrument, InstrumentOption, toInstrumentOption } from '@investments_models/Instrument';
 import { InvestmentInstrument } from '@investments_models/InvestmentInstrument';
 import { InvestmentInstrumentDialogComponent } from './investment-instrument-dialog.component';
+import {
+  InvestmentInstrumentDetailRow,
+  InvestmentInstrumentDetailRendererComponent,
+} from './investment-instrument-detail-renderer.component';
+
+function isInstrumentDetailRow(row: Investment | undefined): row is InvestmentInstrumentDetailRow {
+  return row !== undefined && '_investmentDetail' in row && row._investmentDetail === true;
+}
 
 @Component({
   selector: 'app-investments',
   standalone: true,
-  imports: [DataTableComponent, DataTableCellDirective, MatTooltipModule, MatIconModule, DecimalPipe, TranslateModule],
+  imports: [DataTableComponent, DataTableCellDirective, MatButtonModule, MatIconModule, TranslateModule],
   templateUrl: './investments.component.html',
   styleUrl: './investments.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -48,6 +56,41 @@ export class InvestmentsComponent implements OnInit {
 
   readonly expanded = signal<number | null>(null);
   readonly instrumentsByInvestment = signal<Record<number, InvestmentInstrument[]>>({});
+  readonly detailRow = (investment: Investment): InvestmentInstrumentDetailRow | null => {
+    const id = investment.id;
+    if (id == null || this.expanded() !== id) {
+      return null;
+    }
+    return {
+      ...investment,
+      _investmentDetail: true,
+      _parentInvestment: investment,
+      _instruments: this.getInstruments(id),
+    };
+  };
+  readonly fullWidthCellRenderer = InvestmentInstrumentDetailRendererComponent;
+  readonly fullWidthCellRendererParams = {
+    addInstrument: (investment: Investment) => this.addInstrument(investment),
+    editInstrument: (investment: Investment, instrument: InvestmentInstrument) =>
+      this.editInstrument(investment, instrument),
+    deleteInstrument: (investmentId: number, instrumentId: number) =>
+      this.deleteInstrument(investmentId, instrumentId),
+    availableInstrumentCount: (investmentId: number) =>
+      this.availableInstrumentOptions(investmentId).length,
+    getInstrumentName: (instrument: InvestmentInstrument) => this.getInstrumentName(instrument),
+    getInstrumentIdentifiers: (instrument: InvestmentInstrument) =>
+      this.getInstrumentIdentifiers(instrument),
+    formatCurrency: (value: number | null | undefined, currency?: string) =>
+      this.formatCurrency(value, currency),
+  };
+  readonly isFullWidthRow: IsFullWidthRow<Investment> = params =>
+    isInstrumentDetailRow(params.rowNode.data);
+  readonly getRowHeight: GetRowHeight<Investment> = params => {
+    const row = params.data;
+    return isInstrumentDetailRow(row)
+      ? 196 + row._instruments.length * 48
+      : undefined;
+  };
 
   readonly columns = signal<DataTableColumn<Investment>[]>([]);
   /** Instrument name displayed next to description for expandable rows */
@@ -195,7 +238,7 @@ export class InvestmentsComponent implements OnInit {
     }
   }
 
-  onRowSelect(investment: Investment): void {
+  toggleDetails(investment: Investment): void {
     const id = investment.id as number;
     this.expanded.set(this.expanded() === id ? null : id);
   }
