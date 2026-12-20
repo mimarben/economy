@@ -2,7 +2,7 @@
 from datetime import date as DateType, datetime
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 
 from models import Transfer
 from repositories.core.base_repository import BaseRepository
@@ -26,6 +26,13 @@ class TransferRepository(BaseRepository[Transfer]):
             .where(
                 Transfer.from_account_id == account_id,
                 Transfer.deleted_at.is_(None),
+                or_(
+                    Transfer.date > checkpoint_date,
+                    and_(
+                        Transfer.date == checkpoint_date,
+                        Transfer.created_at >= checkpoint_created_at,
+                    ),
+                ),
             )
         )
         result = self.db.execute(stmt).scalar()
@@ -43,6 +50,13 @@ class TransferRepository(BaseRepository[Transfer]):
             .where(
                 Transfer.to_account_id == account_id,
                 Transfer.deleted_at.is_(None),
+                or_(
+                    Transfer.date > checkpoint_date,
+                    and_(
+                        Transfer.date == checkpoint_date,
+                        Transfer.created_at >= checkpoint_created_at,
+                    ),
+                ),
             )
         )
         result = self.db.execute(stmt).scalar()

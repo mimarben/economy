@@ -1115,7 +1115,8 @@
     "total_amount": "Importe total",
     "type": "Tipo",
     "user_id": "Usuario",
-    "user_ids": "Usuarios"
+    "user_ids": "Usuarios",
+    "wealth_type": "Tratamiento patrimonial"
   },
   "enum": {
     "type": {
@@ -1167,6 +1168,11 @@
       "MANAGED_PORTFOLIO": "Cartera gestionada",
       "OTHER": "Otro",
       "STOCK": "Acción"
+    },
+    "wealth_type": {
+      "bank": "Banco: suma el saldo como efectivo",
+      "investment": "Custodia: no sumar el saldo como efectivo",
+      "mixed": "Mixta: suma efectivo y inversiones"
     }
   },
   "investments_instrument": {

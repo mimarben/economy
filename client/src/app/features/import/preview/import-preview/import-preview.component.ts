@@ -208,8 +208,8 @@ export class ImportPreviewComponent implements AfterViewInit, OnChanges, OnDestr
       pair.inflow.transfer_account_id = pair.outflow.account_id;
       pair.outflow.transfer_direction = 'out';
       pair.inflow.transfer_direction = 'in';
-      pair.outflow.ignore_in_analysis = true;
-      pair.inflow.ignore_in_analysis = true;
+      pair.outflow.ignore_in_analysis = false;
+      pair.inflow.ignore_in_analysis = false;
       pair.outflow.selected = false;
       pair.inflow.selected = false;
     } else {
@@ -227,7 +227,7 @@ export class ImportPreviewComponent implements AfterViewInit, OnChanges, OnDestr
     transaction.transfer_account_id = counterpartyId;
     transaction.transfer_direction = transaction.amount < 0 ? 'out' : 'in';
     if (counterpartyId != null) {
-      transaction.ignore_in_analysis = true;
+      transaction.ignore_in_analysis = false;
       transaction.selected = false;
     } else {
       transaction.transfer_direction = null;
@@ -453,6 +453,12 @@ export class ImportPreviewComponent implements AfterViewInit, OnChanges, OnDestr
   }
 
   onAnalyzableChange(transaction: ImportTransaction, isAnalyzable: boolean): void {
+    if (transaction.transfer_account_id != null) {
+      transaction.ignore_in_analysis = false;
+      transaction.selected = false;
+      this.updateDataSource();
+      return;
+    }
     transaction.ignore_in_analysis = !isAnalyzable;
     transaction.selected = isAnalyzable;
     this.updateDataSource();
@@ -461,9 +467,12 @@ export class ImportPreviewComponent implements AfterViewInit, OnChanges, OnDestr
   // ── Selection ──
 
   updateDataSource(): void {
-    // Consistency: ignored rows can never be selected.
+    // Transfers are processed independently from expense/income selection.
     this.transactions.forEach((t) => {
-      if (t.ignore_in_analysis === true && t.selected === true) {
+      if (t.transfer_account_id != null) {
+        t.ignore_in_analysis = false;
+        t.selected = false;
+      } else if (t.ignore_in_analysis === true && t.selected === true) {
         t.selected = false;
       }
     });
@@ -478,18 +487,24 @@ export class ImportPreviewComponent implements AfterViewInit, OnChanges, OnDestr
 
   toggleAll(checked: boolean) {
     this.transactions.forEach((t) => {
-      t.selected = t.ignore_in_analysis === true ? false : checked;
+      t.selected = t.ignore_in_analysis === true || t.transfer_account_id != null ? false : checked;
     });
     this.updateDataSource();
   }
 
   isAllSelected(): boolean {
-    return this.transactions.length > 0 && this.transactions.every((t) => t.selected);
+    const selectable = this.transactions.filter(
+      (t) => t.ignore_in_analysis !== true && t.transfer_account_id == null
+    );
+    return selectable.length > 0 && selectable.every((t) => t.selected);
   }
 
   isSomeSelected(): boolean {
-    const selectedCount = this.transactions.filter((t) => t.selected).length;
-    return selectedCount > 0 && selectedCount < this.transactions.length;
+    const selectable = this.transactions.filter(
+      (t) => t.ignore_in_analysis !== true && t.transfer_account_id == null
+    );
+    const selectedCount = selectable.filter((t) => t.selected).length;
+    return selectedCount > 0 && selectedCount < selectable.length;
   }
 
   // ── Source suggestion (merchant name heuristic, no HTTP) ──

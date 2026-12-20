@@ -5,11 +5,13 @@ FROM node:26.12.1-bookworm-slim AS build
 
 WORKDIR /app
 
+ARG VERSION
+
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 
 COPY . .
-RUN npm run build -- --configuration production
+RUN printf '%s\n' "$VERSION" > /VERSION && npm run build -- --configuration production
 
 FROM nginx:stable-alpine
 

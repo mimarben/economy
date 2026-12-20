@@ -390,7 +390,7 @@ def test_imported_internal_transfer_updates_both_accounts_once(db_session):
     assert count == 1
 
 
-def test_imported_transfer_side_remains_pending_then_matches_without_duplicates(db_session):
+def test_imported_transfer_side_updates_both_balances_before_opposite_side_is_imported(db_session):
     account, expense_category, income_category, expense_source, income_source, user = _seed_context(db_session)
     target = Account(
         name="Pending destination",
@@ -412,6 +412,13 @@ def test_imported_transfer_side_remains_pending_then_matches_without_duplicates(
             balance_note="Saldo destino pendiente",
         ),
     )
+    db_session.add(Transfer(
+        date=date(2026, 11, 30),
+        amount=Decimal("500.00"),
+        from_account_id=account.id,
+        to_account_id=target.id,
+    ))
+    db_session.commit()
 
     out_payload = BulkImportRequest(
         auto_categorize=False,
@@ -430,13 +437,19 @@ def test_imported_transfer_side_remains_pending_then_matches_without_duplicates(
         ],
     )
     ImportService(db_session).import_transactions_atomic(out_payload)
-    pending_out = db_session.scalar(
+    transfer_side = db_session.scalar(
         select(TransferSide).where(
             TransferSide.direction == "out",
-            TransferSide.matched_transfer_id.is_(None),
+            TransferSide.date == date(2026, 12, 12),
         )
     )
-    assert pending_out is not None
+    assert transfer_side is not None
+    assert transfer_side.matched_transfer_id is not None
+    assert len(transfer_side.dedup_hash) == 64
+    db_session.refresh(account)
+    db_session.refresh(target)
+    assert account.balance == Decimal("925.00")
+    assert target.balance == Decimal("175.00")
 
     in_payload = BulkImportRequest(
         auto_categorize=False,
@@ -444,7 +457,7 @@ def test_imported_transfer_side_remains_pending_then_matches_without_duplicates(
             IncomeImportCreate(
                 description="Traspaso pendiente",
                 amount=75,
-                date="2026-12-12",
+                date="2026-12-13",
                 currency="EUR",
                 account_id=target.id,
                 transfer_account_id=account.id,
@@ -459,13 +472,69 @@ def test_imported_transfer_side_remains_pending_then_matches_without_duplicates(
     assert account.balance == Decimal("925.00")
     assert target.balance == Decimal("175.00")
     assert db_session.scalar(
-        select(func.count()).select_from(Transfer)
+        select(func.count()).select_from(Transfer).where(
+            Transfer.date == date(2026, 12, 12),
+        )
     ) == 1
     assert db_session.scalar(
         select(func.count()).select_from(TransferSide).where(
             TransferSide.matched_transfer_id.is_not(None),
         )
     ) == 2
+    transfer_sides = db_session.scalars(select(TransferSide)).all()
+    assert all(len(side.dedup_hash) == 64 for side in transfer_sides)
+
+
+def test_import_promotes_existing_known_transfer_side_and_recalculates_both_accounts(db_session):
+    account, *_, user = _seed_context(db_session)
+    target = Account(
+        name="Legacy pending destination",
+        iban="ES12345678901234567894",
+        currency=CurrencyEnum.EUR,
+        balance=Decimal("100.00"),
+        balance_reconciled=True,
+        active=True,
+        bank=account.bank,
+        users=[user],
+    )
+    db_session.add(target)
+    db_session.commit()
+    AccountService(db_session).reconcile(
+        target.id,
+        AccountReconcile(
+            balance=Decimal("100.00"),
+            balance_date=date(2026, 12, 1),
+            balance_note="Saldo destino pendiente antiguo",
+        ),
+    )
+
+    pending_side = TransferSide(
+        date=date(2026, 12, 12),
+        amount=Decimal("75.00"),
+        description="Traspaso pendiente antiguo",
+        direction="out",
+        account_id=account.id,
+        counterpart_account_id=target.id,
+        dedup_hash="a" * 64,
+    )
+    db_session.add(pending_side)
+    db_session.commit()
+
+    ImportService(db_session).import_transactions_atomic(
+        BulkImportRequest(auto_categorize=False)
+    )
+
+    db_session.refresh(account)
+    db_session.refresh(target)
+    db_session.refresh(pending_side)
+    assert pending_side.matched_transfer_id is not None
+    assert account.balance == Decimal("925.00")
+    assert target.balance == Decimal("175.00")
+    assert db_session.scalar(
+        select(func.count()).select_from(Transfer).where(
+            Transfer.date == date(2026, 12, 12),
+        )
+    ) == 1
 
 
 def test_backdated_movement_before_checkpoint_does_not_change_cached_balance(db_session):

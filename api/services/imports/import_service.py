@@ -1,5 +1,5 @@
 from typing import Dict, Any
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -9,7 +9,11 @@ from repositories.expenses.expense_repository import ExpenseRepository
 from repositories.incomes.income_repository import IncomeRepository
 from models import Expense, Income, Transfer, TransferSide
 from services.rules.categorization_service import CategorizationService
-from services.core.dedup_service import generate_dedup_hash, generate_ordinal_dedup_hash
+from services.core.dedup_service import (
+    generate_dedup_hash,
+    generate_ordinal_dedup_hash,
+    generate_scoped_dedup_hash,
+)
 from schemas.imports.import_schema import BulkImportRequest
 from db.database import atomic
 from services.finance.account_balance_service import AccountBalanceService
@@ -111,8 +115,9 @@ class ImportService:
                 if not is_valid:
                     raise ValueError(f"Income FK error: {error}")
 
-            # Internal transfers are imported by known side. A side may remain
-            # pending until its opposite side is imported later.
+            # Internal transfers are imported by known side. Sides with a known
+            # counterparty can be materialized without waiting for the other
+            # statement row.
             skipped_expense_items: set[int] = set()
             skipped_income_items: set[int] = set()
             affected_accounts: set[int] = set()
@@ -131,7 +136,7 @@ class ImportService:
                     amount=expense.amount,
                     description=expense.description,
                 )
-                dedup_hash = f"{base_hash}|out"
+                dedup_hash = generate_scoped_dedup_hash(base_hash, "transfer|out")
                 existing = self.db.scalar(
                     select(TransferSide).where(
                         TransferSide.dedup_hash == dedup_hash,
@@ -150,6 +155,8 @@ class ImportService:
                     )
                     self.db.add(existing)
                     self.db.flush()
+                elif expense.transfer_account_id is not None:
+                    existing.counterpart_account_id = expense.transfer_account_id
                 skipped_expense_items.add(id(expense))
                 affected_accounts.update({expense.account_id})
                 if expense.transfer_account_id is not None:
@@ -169,7 +176,7 @@ class ImportService:
                     amount=income.amount,
                     description=income.description,
                 )
-                dedup_hash = f"{base_hash}|in"
+                dedup_hash = generate_scoped_dedup_hash(base_hash, "transfer|in")
                 existing = self.db.scalar(
                     select(TransferSide).where(
                         TransferSide.dedup_hash == dedup_hash,
@@ -188,6 +195,8 @@ class ImportService:
                     )
                     self.db.add(existing)
                     self.db.flush()
+                elif income.transfer_account_id is not None:
+                    existing.counterpart_account_id = income.transfer_account_id
                 skipped_income_items.add(id(income))
                 affected_accounts.update({income.account_id})
                 if income.transfer_account_id is not None:
@@ -250,6 +259,9 @@ class ImportService:
                     in_side.matched_transfer_id = transfer.id
                     affected_accounts.update({out_side.account_id, in_side.account_id})
                     break
+
+            self.db.flush()
+            self._materialize_known_transfer_sides(affected_accounts)
 
             # Step 4: Deduplicate and insert.
             # Dedup scheme: each row gets a deterministic ordinal = its
@@ -424,3 +436,98 @@ class ImportService:
                 "duplicates": duplicates,
                 "total": total
             }
+
+    def _materialize_known_transfer_sides(self, affected_accounts: set[int]) -> None:
+        pending_sides = self.db.scalars(
+            select(TransferSide)
+            .where(
+                TransferSide.matched_transfer_id.is_(None),
+                TransferSide.counterpart_account_id.is_not(None),
+                TransferSide.deleted_at.is_(None),
+            )
+            .order_by(TransferSide.id)
+        ).all()
+
+        for side in pending_sides:
+            if side.matched_transfer_id is not None:
+                continue
+
+            if side.direction == "out":
+                from_account_id = side.account_id
+                to_account_id = side.counterpart_account_id
+            elif side.direction == "in":
+                from_account_id = side.counterpart_account_id
+                to_account_id = side.account_id
+            else:
+                raise ValueError(f"Invalid transfer side direction: {side.direction}")
+
+            if from_account_id == to_account_id:
+                raise ValueError("A transfer cannot have the same source and destination account")
+
+            candidate_transfers = self.db.scalars(
+                select(Transfer)
+                .where(
+                    Transfer.amount == side.amount,
+                    Transfer.from_account_id == from_account_id,
+                    Transfer.to_account_id == to_account_id,
+                    Transfer.deleted_at.is_(None),
+                )
+                .where(
+                    Transfer.date >= side.date - timedelta(days=2),
+                    Transfer.date <= side.date + timedelta(days=2),
+                )
+                .order_by(Transfer.id)
+            ).all()
+            opposite_direction = "in" if side.direction == "out" else "out"
+            opposite_account_id = (
+                to_account_id if side.direction == "out" else from_account_id
+            )
+            transfers_with_opposite_side = []
+            for candidate in candidate_transfers:
+                opposite_side_exists = self.db.scalar(
+                    select(TransferSide.id)
+                    .where(
+                        TransferSide.matched_transfer_id == candidate.id,
+                        TransferSide.direction == opposite_direction,
+                        TransferSide.account_id == opposite_account_id,
+                        TransferSide.amount == side.amount,
+                        TransferSide.date >= side.date - timedelta(days=2),
+                        TransferSide.date <= side.date + timedelta(days=2),
+                        TransferSide.deleted_at.is_(None),
+                    )
+                    .limit(1)
+                )
+                if opposite_side_exists is not None:
+                    transfers_with_opposite_side.append(candidate)
+
+            transfer = min(
+                transfers_with_opposite_side,
+                key=lambda candidate: (
+                    abs((candidate.date - side.date).days),
+                    candidate.id,
+                ),
+                default=None,
+            )
+            if transfer is None:
+                transfer = next(
+                    (
+                        candidate
+                        for candidate in candidate_transfers
+                        if candidate.date == side.date
+                    ),
+                    None,
+                )
+            if transfer is None:
+                transfer = Transfer(
+                    date=side.date,
+                    amount=side.amount,
+                    description=side.description,
+                    from_account_id=from_account_id,
+                    to_account_id=to_account_id,
+                )
+                self.db.add(transfer)
+                self.db.flush()
+
+            side.matched_transfer_id = transfer.id
+            affected_accounts.update({from_account_id, to_account_id})
+            self.db.flush()

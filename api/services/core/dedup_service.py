@@ -56,3 +56,8 @@ def generate_ordinal_dedup_hash(base_hash: str, position: int) -> str:
     if position <= 0:
         return base_hash
     return hashlib.sha256(f"{base_hash}|{position}".encode("utf-8")).hexdigest()
+
+
+def generate_scoped_dedup_hash(base_hash: str, scope: str) -> str:
+    """Return a fixed-length dedup hash scoped to a transaction subtype."""
+    return hashlib.sha256(f"{base_hash}|{scope}".encode("utf-8")).hexdigest()

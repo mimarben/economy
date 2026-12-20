@@ -37,9 +37,10 @@ services:
       - ./.env
     volumes:
       - ./client:/app:rw
+      - ./VERSION:/VERSION:ro
     working_dir: /app
     #command: npx ng serve --host 0.0.0.0 --port 4200
-    command: npx ng serve --host 0.0.0.0 --port 4200 --allowed-hosts economy.local.app
+    command: ["npm", "start", "--", "--host", "0.0.0.0", "--port", "4200", "--allowed-hosts", "economy.local.app"]
     depends_on:
       - backend
     networks:

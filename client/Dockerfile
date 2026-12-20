@@ -27,4 +27,4 @@ EXPOSE 3000
 #CMD ["serve", "-s", "build", "-l", "4200"]
 
 # Comando por defecto: modo desarrollo
-CMD ["npx", "ng", "serve", "--host", "0.0.0.0", "--port", "4200"]
+CMD ["npm", "start", "--", "--host", "0.0.0.0", "--port", "4200"]

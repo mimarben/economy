@@ -2,6 +2,7 @@
   <div class="footer-brand">
     <mat-icon class="footer-icon" aria-hidden="true">space_dashboard</mat-icon>
     <span>Economy App</span>
+    <span *ngIf="version" class="footer-version">v{{ version }}</span>
   </div>
 
   <span class="footer-copy">&copy; {{ currentYear }} — {{ 'labels.personal_finance' | translate }}</span>

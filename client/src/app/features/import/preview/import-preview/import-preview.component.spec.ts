@@ -141,3 +141,55 @@ describe('ImportPreviewComponent reversal review', () => {
     expect(charge.selected && reversal.selected).toBeTrue();
   });
 });
+
+describe('ImportPreviewComponent transfers', () => {
+  let component: ImportPreviewComponent;
+
+  const transaction = (amount: number, overrides: Partial<ImportTransaction> = {}): ImportTransaction => ({
+    date: '2026-12-12',
+    description: 'Traspaso entre cuentas',
+    amount,
+    account_id: amount < 0 ? 1 : 2,
+    selected: true,
+    ignore_in_analysis: true,
+    ...overrides,
+  });
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [ImportPreviewComponent],
+      providers: [provideTranslateService()],
+    });
+    component = TestBed.createComponent(ImportPreviewComponent).componentInstance;
+  });
+
+  it('keeps mapped transfer rows out of expense selection without marking them ignored', () => {
+    const outflow = transaction(-75);
+    component.transactions = [outflow];
+
+    component.setTransferForTransaction(outflow, 2);
+
+    expect(outflow.transfer_direction).toBe('out');
+    expect(outflow.selected).toBeFalse();
+    expect(outflow.ignore_in_analysis).toBeFalse();
+
+    component.toggleAll(true);
+    expect(outflow.selected).toBeFalse();
+    component.onAnalyzableChange(outflow, false);
+    expect(outflow.ignore_in_analysis).toBeFalse();
+  });
+
+  it('does not mark confirmed transfer pairs as ignored', () => {
+    const outflow = transaction(-75);
+    const inflow = transaction(75);
+    component.transactions = [outflow, inflow];
+
+    const pair = component.transferPairs[0];
+    component.setTransferConfirmed(pair, true);
+
+    expect(outflow.transfer_account_id).toBe(2);
+    expect(inflow.transfer_account_id).toBe(1);
+    expect(outflow.selected || inflow.selected).toBeFalse();
+    expect(outflow.ignore_in_analysis || inflow.ignore_in_analysis).toBeFalse();
+  });
+});
