@@ -97,6 +97,97 @@ export interface WealthSummaryResponse {
   accounts: WealthAccount[];
 }
 
+export interface AllocationBreakdown {
+  equity: number;
+  fixed_income: number;
+  mixed: number;
+  other: number;
+  cash: number;
+  deposits: number;
+}
+
+export interface HolderAccountAnalysis {
+  account_id: number;
+  account_name: string;
+  currency: string;
+  owners: string;
+  owner_ids: number[];
+  owner_names: string[];
+  share_pct: number;
+  is_shared: boolean;
+  cash_total: number;
+  cash: number;
+  deposits_total: number;
+  deposits: number;
+  investments_total: number;
+  investments: number;
+  account_total: number;
+  total: number;
+  reconciled: boolean;
+  wealth_type: string;
+}
+
+export interface HolderInvestment {
+  investment_id: number;
+  name: string;
+  account_id: number;
+  account_name: string;
+  category_name?: string | null;
+  asset_class?: string | null;
+  bucket: string;
+  value: number;
+  value_total: number;
+  invested: number;
+  invested_total: number;
+  gain: number;
+  share_pct: number;
+  owners: string[];
+}
+
+export interface HolderDeposit {
+  saving_id: number;
+  description: string;
+  account_id: number;
+  account_name: string;
+  amount: number;
+  amount_total: number;
+  date?: string | null;
+  maturity_date?: string | null;
+  status: string;
+  annual_interest_rate: number;
+  share_pct: number;
+  owners: string[];
+}
+
+export interface HolderAnalysis {
+  user_id: number;
+  key: string;
+  name: string;
+  first_name: string;
+  account_count: number;
+  shared_account_count: number;
+  cash: number;
+  deposits: number;
+  investments: number;
+  total: number;
+  invested: number;
+  gain: number;
+  allocation: AllocationBreakdown;
+  accounts: HolderAccountAnalysis[];
+  holdings: HolderInvestment[];
+  deposits_list: HolderDeposit[];
+  unreconciled_accounts: number;
+  unvalued_positions: number;
+}
+
+export interface WealthAnalysisResponse {
+  generated_at: string;
+  currency: string;
+  totals: WealthTotals;
+  allocation: AllocationBreakdown;
+  holders: HolderAnalysis[];
+}
+
 export type PeriodType = 'today' | 'week' | 'month' | 'year' | 'custom';
 
 @Injectable({
@@ -149,6 +240,12 @@ export class SummaryService {
   getWealthSummary(): Observable<ApiResponse<WealthSummaryResponse>> {
     return this.http.get<ApiResponse<WealthSummaryResponse>>(
       `${this.apiUrl}/wealth`,
+    );
+  }
+
+  getWealthAnalysis(): Observable<ApiResponse<WealthAnalysisResponse>> {
+    return this.http.get<ApiResponse<WealthAnalysisResponse>>(
+      `${this.apiUrl}/wealth-analysis`,
     );
   }
 }

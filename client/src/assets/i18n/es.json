@@ -198,6 +198,134 @@
     "account": "Cuenta",
     "empty_accounts": "No hay cuentas con efectivo conciliado."
   },
+  "wealth_analysis": {
+    "title": "Análisis por persona",
+    "eyebrow": "Análisis patrimonial",
+    "description": "Consulta el patrimonio de cada titular con sus cuentas, ahorros e inversiones. Las cuentas compartidas se reparten entre sus titulares para no duplicar totales.",
+    "refresh": "Actualizar",
+    "loading": "Cargando análisis…",
+    "load_error": "No se pudo cargar el análisis patrimonial.",
+    "try_again": "Comprueba la conexión e inténtalo de nuevo.",
+    "retry": "Reintentar",
+    "empty_title": "No hay titulares con cuentas",
+    "empty_description": "Asigna al menos un titular a tus cuentas para ver el análisis por persona.",
+    "holders_nav": "Personas",
+    "page_eyebrow": "Análisis de {{name}}",
+    "shared_note": "Las cuentas compartidas se reparten a partes iguales entre sus titulares. Solo ves tu parte en los totales.",
+    "shared_short": "Compartida",
+    "sections": {
+      "summary": "Resumen del patrimonio por persona",
+      "portfolio": {
+        "title": "Distribución del patrimonio",
+        "description": "Cuánto pesa cada bloque en el patrimonio de esta persona.",
+        "chart_help": "Cuentas, ahorros e inversiones según su parte."
+      },
+      "allocation": {
+        "title": "Asignación de activos",
+        "description": "Porcentaje de tu patrimonio en renta variable, renta fija, efectivo y otros.",
+        "chart_help": "Incluye el efectivo de cuentas y los depósitos a plazo."
+      },
+      "investments": {
+        "title": "Inversiones",
+        "description": "Aportado y valor actual de las posiciones. Las carteras agrupadas se muestran una sola vez.",
+        "chart_help": "Compara lo aportado con el valor actual de cada posición."
+      },
+      "accounts": {
+        "title": "Cuentas",
+        "description": "Efectivo conciliado en cuentas. En las compartidas solo se cuenta tu parte.",
+        "chart_help": "Efectivo por cuenta; las compartidas muestran tu porcentaje."
+      },
+      "deposits": {
+        "title": "Ahorros",
+        "description": "Depósitos a plazo activos repartidos entre titulares.",
+        "chart_help": "Importe de tu parte en cada depósito a plazo."
+      }
+    },
+    "kpi": {
+      "total": "Patrimonio",
+      "cash": "Cuentas",
+      "deposits": "Ahorros",
+      "investments": "Inversiones",
+      "of_total": "{{percent}} del total",
+      "accounts_count": "Cuentas: {{count}}",
+      "shared_count": "Compartidas: {{count}}",
+      "deposits_count": "Depósitos: {{count}}",
+      "holdings_count": "Posiciones: {{count}}",
+      "gain": "Ganancia",
+      "invested": "Aportado",
+      "current_value": "Valor actual"
+    },
+    "buckets": {
+      "cash": "Cuentas / efectivo",
+      "deposits": "Ahorros / depósitos",
+      "investments": "Inversiones"
+    },
+    "allocation": {
+      "equity": "Renta variable",
+      "fixed_income": "Renta fija",
+      "mixed": "Mixto",
+      "other": "Otros",
+      "cash": "Efectivo",
+      "deposits": "Depósitos"
+    },
+    "charts": {
+      "portfolio_aria": "Distribución del patrimonio de {{name}}",
+      "allocation_aria": "Asignación de activos de {{name}}",
+      "no_data": "Sin datos para mostrar.",
+      "your_share": "Tu parte",
+      "holdings_title": "Aportado y valor actual",
+      "holdings_aria": "Aportado y valor actual de las inversiones de {{name}}",
+      "invested": "Aportado",
+      "current_value": "Valor actual",
+      "accounts_title": "Efectivo por cuenta",
+      "accounts_aria": "Efectivo por cuenta de {{name}}",
+      "deposits_title": "Depósitos por cuenta",
+      "deposits_aria": "Depósitos a plazo de {{name}}"
+    },
+    "warnings": {
+      "unreconciled": "{{count}} cuentas sin saldo conciliado",
+      "unvalued": "{{count}} posiciones sin valorar"
+    },
+    "holdings_table": {
+      "title": "Posiciones",
+      "caption": "Inversiones de {{name}} con su parte del valor",
+      "position": "Posición",
+      "account": "Cuenta",
+      "type": "Tipo",
+      "invested": "Aportado",
+      "value": "Valor actual",
+      "gain": "Ganancia",
+      "total_row": "Total",
+      "empty": "No hay inversiones valoradas."
+    },
+    "accounts_table": {
+      "title": "Detalle de cuentas",
+      "caption": "Cuentas de {{name}} con su parte del saldo",
+      "account": "Cuenta",
+      "owners": "Titulares",
+      "cash": "Efectivo",
+      "deposits": "Ahorros",
+      "investments": "Inversiones",
+      "total": "Tu parte",
+      "shared": "Compartida",
+      "account_total": "Total de la cuenta: {{amount}}",
+      "unreconciled": "Sin conciliar",
+      "total_row": "Total",
+      "empty": "No hay cuentas registradas."
+    },
+    "deposits_table": {
+      "title": "Depósitos a plazo",
+      "caption": "Depósitos a plazo de {{name}}",
+      "description": "Descripción",
+      "account": "Cuenta",
+      "maturity": "Vencimiento",
+      "rate": "TAE",
+      "amount": "Tu parte",
+      "total_row": "Total",
+      "empty": "No hay depósitos a plazo activos.",
+      "no_maturity": "Sin vencimiento"
+    }
+  },
   "sources": {
     "title": "Fuentes"
   },

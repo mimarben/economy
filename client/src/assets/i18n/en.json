@@ -198,6 +198,134 @@
     "account": "Account",
     "empty_accounts": "There are no accounts with reconciled cash."
   },
+  "wealth_analysis": {
+    "title": "Analysis by person",
+    "eyebrow": "Wealth analysis",
+    "description": "Review each account holder's wealth across accounts, savings and investments. Shared accounts are split between their holders so totals are never duplicated.",
+    "refresh": "Refresh",
+    "loading": "Loading analysis…",
+    "load_error": "Could not load the wealth analysis.",
+    "try_again": "Check the connection and try again.",
+    "retry": "Retry",
+    "empty_title": "No account holders yet",
+    "empty_description": "Assign at least one holder to your accounts to see the per-person analysis.",
+    "holders_nav": "People",
+    "page_eyebrow": "{{name}}'s analysis",
+    "shared_note": "Shared accounts are divided equally between their holders. Totals only include your share.",
+    "shared_short": "Shared",
+    "sections": {
+      "summary": "Wealth summary by person",
+      "portfolio": {
+        "title": "Portfolio breakdown",
+        "description": "How much each block weighs in this person's wealth.",
+        "chart_help": "Cash accounts, savings and investments for their share."
+      },
+      "allocation": {
+        "title": "Asset allocation",
+        "description": "Share of your wealth in equities, fixed income, cash and other assets.",
+        "chart_help": "Includes account cash and term deposits."
+      },
+      "investments": {
+        "title": "Investments",
+        "description": "Contributed and current value of each position. Grouped portfolios are shown only once.",
+        "chart_help": "Compare the amount invested with the current value of each position."
+      },
+      "accounts": {
+        "title": "Accounts",
+        "description": "Reconciled cash in accounts. Shared accounts only count your share.",
+        "chart_help": "Cash by account; shared ones show your percentage."
+      },
+      "deposits": {
+        "title": "Savings",
+        "description": "Active term deposits split between holders.",
+        "chart_help": "Your share of each term deposit."
+      }
+    },
+    "kpi": {
+      "total": "Wealth",
+      "cash": "Accounts",
+      "deposits": "Savings",
+      "investments": "Investments",
+      "of_total": "{{percent}} of total",
+      "accounts_count": "Accounts: {{count}}",
+      "shared_count": "Shared: {{count}}",
+      "deposits_count": "Deposits: {{count}}",
+      "holdings_count": "Positions: {{count}}",
+      "gain": "Gain",
+      "invested": "Contributed",
+      "current_value": "Current value"
+    },
+    "buckets": {
+      "cash": "Accounts / cash",
+      "deposits": "Savings / deposits",
+      "investments": "Investments"
+    },
+    "allocation": {
+      "equity": "Equities",
+      "fixed_income": "Fixed income",
+      "mixed": "Mixed",
+      "other": "Other",
+      "cash": "Cash",
+      "deposits": "Deposits"
+    },
+    "charts": {
+      "portfolio_aria": "Wealth breakdown for {{name}}",
+      "allocation_aria": "Asset allocation for {{name}}",
+      "no_data": "No data to display.",
+      "your_share": "Your share",
+      "holdings_title": "Contributed vs current value",
+      "holdings_aria": "Contributed and current value of {{name}}'s investments",
+      "invested": "Contributed",
+      "current_value": "Current value",
+      "accounts_title": "Cash by account",
+      "accounts_aria": "Cash by account for {{name}}",
+      "deposits_title": "Deposits by account",
+      "deposits_aria": "Term deposits for {{name}}"
+    },
+    "warnings": {
+      "unreconciled": "{{count}} accounts without a reconciled balance",
+      "unvalued": "{{count}} positions without a valuation"
+    },
+    "holdings_table": {
+      "title": "Positions",
+      "caption": "{{name}}'s investments and their share of the value",
+      "position": "Position",
+      "account": "Account",
+      "type": "Type",
+      "invested": "Contributed",
+      "value": "Current value",
+      "gain": "Gain",
+      "total_row": "Total",
+      "empty": "No valued investments."
+    },
+    "accounts_table": {
+      "title": "Account details",
+      "caption": "{{name}}'s accounts and their share of the balance",
+      "account": "Account",
+      "owners": "Holders",
+      "cash": "Cash",
+      "deposits": "Savings",
+      "investments": "Investments",
+      "total": "Your share",
+      "shared": "Shared",
+      "account_total": "Account total: {{amount}}",
+      "unreconciled": "Unreconciled",
+      "total_row": "Total",
+      "empty": "No accounts registered."
+    },
+    "deposits_table": {
+      "title": "Term deposits",
+      "caption": "{{name}}'s term deposits",
+      "description": "Description",
+      "account": "Account",
+      "maturity": "Maturity",
+      "rate": "APR",
+      "amount": "Your share",
+      "total_row": "Total",
+      "empty": "No active term deposits.",
+      "no_maturity": "No maturity"
+    }
+  },
   "sources": {
     "title": "Sources"
   },

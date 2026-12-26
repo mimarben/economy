@@ -27,7 +27,13 @@ export class ErrorHandlerService implements ErrorHandler {
   handleError(error: Error | HttpErrorResponse): void {
     const apiError = this.parseError(error);
     this.logError(apiError);
-    this.injector.get(ToastService).showError(error);
+
+    // Runtime errors must not recursively create UI work from the global
+    // error handler. Feature HTTP handlers already show API notifications;
+    // only an unhandled HTTP error is safe to surface here.
+    if (error instanceof HttpErrorResponse) {
+      this.injector.get(ToastService).showError(error);
+    }
   }
 
   /**

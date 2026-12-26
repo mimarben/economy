@@ -22,7 +22,7 @@
          routerLinkActive="active-link"
          [routerLinkActiveOptions]="{ exact: link.exact ?? false }"
          ariaCurrentWhenActive="page"
-         [attr.aria-label]="link.label | translate"
+         [attr.aria-label]="link.rawLabel ? link.label : (link.label | translate)"
          class="custom-menu-item"
          disableRipple>
 
@@ -31,7 +31,7 @@
         </mat-icon>
 
         <span matListItemTitle *ngIf="isExpanded || isShowing">
-          {{ link.label | translate }}
+          {{ link.rawLabel ? link.label : (link.label | translate) }}
         </span>
 
       </a>
@@ -86,7 +86,7 @@
                disableRipple>
 
               <span matListItemTitle>
-                {{ link.label | translate }}
+                {{ link.rawLabel ? link.label : (link.label | translate) }}
               </span>
 
             </a>

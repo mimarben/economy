@@ -24,6 +24,7 @@ function messageKey(value: unknown): string | undefined {
 export class ToastService {
   private readonly snackBar = inject(MatSnackBar);
   private readonly translate = inject(TranslateService);
+  private lastNotification?: { key: string; timestamp: number };
 
   showToast(payload: unknown, type: ToastType = 'info', options?: DisplayOptions): void {
     this.showApiMessage(payload, type, `toasts.${type}`, options);
@@ -112,6 +113,16 @@ export class ToastService {
         return detail ? [field ? `${field}: ${detail}` : detail] : [];
       });
       const message = [text, ...details].join('\n');
+
+      // Avoid flooding the UI when the same unhandled error is emitted by
+      // several requests during navigation or application startup.
+      const notificationKey = `${type}:${message}`;
+      const now = Date.now();
+      if (this.lastNotification?.key === notificationKey && now - this.lastNotification.timestamp < 1500) {
+        return;
+      }
+      this.lastNotification = { key: notificationKey, timestamp: now };
+
       this.snackBar.open(message, options?.dismissible === false ? undefined : lookup('toasts.close'), {
         duration: options?.duration ?? 4000,
         panelClass: `toast-${type}`,

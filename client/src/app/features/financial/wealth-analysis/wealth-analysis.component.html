@@ -1,0 +1,521 @@
+<div class="wealth-analysis">
+  <div class="sr-only" role="status" aria-live="polite">
+    {{ loading() ? ('wealth_analysis.loading' | translate) : '' }}
+  </div>
+  <div class="sr-only" role="alert" aria-live="assertive">
+    {{ error() ? ('wealth_analysis.load_error' | translate) : '' }}
+  </div>
+
+  <header class="analysis-hero">
+    <div>
+      <p class="eyebrow">{{ 'wealth_analysis.eyebrow' | translate }}</p>
+      <h1>{{ 'wealth_analysis.title' | translate }}</h1>
+      <p>{{ 'wealth_analysis.description' | translate }}</p>
+    </div>
+    <button mat-stroked-button type="button" (click)="load()" [disabled]="loading()">
+      <mat-icon aria-hidden="true">refresh</mat-icon>
+      {{ 'wealth_analysis.refresh' | translate }}
+    </button>
+  </header>
+
+  @if (loading()) {
+    <div class="state-card loading-state">
+      <mat-spinner diameter="32"></mat-spinner>
+      <span>{{ 'wealth_analysis.loading' | translate }}</span>
+    </div>
+  } @else if (error()) {
+    <div class="state-card error-state" role="alert">
+      <mat-icon aria-hidden="true">cloud_off</mat-icon>
+      <div>
+        <strong>{{ 'wealth_analysis.load_error' | translate }}</strong>
+        <p>{{ 'wealth_analysis.try_again' | translate }}</p>
+      </div>
+      <button mat-stroked-button type="button" (click)="load()">
+        {{ 'wealth_analysis.retry' | translate }}
+      </button>
+    </div>
+  } @else if (holders().length === 0) {
+    <div class="state-card empty-state">
+      <mat-icon aria-hidden="true">group_off</mat-icon>
+      <h2>{{ 'wealth_analysis.empty_title' | translate }}</h2>
+      <p>{{ 'wealth_analysis.empty_description' | translate }}</p>
+    </div>
+  } @else {
+    <nav class="holder-tabs" [attr.aria-label]="'wealth_analysis.holders_nav' | translate">
+      @for (holder of holders(); track holder.user_id) {
+        <a
+          class="holder-tab"
+          [class.is-active]="activeHolder()?.user_id === holder.user_id"
+          [routerLink]="['/analysis', holder.user_id]"
+          [attr.aria-current]="activeHolder()?.user_id === holder.user_id ? 'page' : null">
+          <span class="holder-avatar" aria-hidden="true">{{ initials(holder) }}</span>
+          <span class="holder-tab-copy">
+            <strong>{{ holder.first_name }}</strong>
+            <span>{{ holder.name }}</span>
+            <small>{{ formatCurrency(holder.total) }}</small>
+          </span>
+        </a>
+      }
+    </nav>
+
+    @if (activeHolder(); as holder) {
+      <div class="holder-context">
+        <div>
+          <p class="eyebrow">{{ 'wealth_analysis.page_eyebrow' | translate: { name: holder.first_name } }}</p>
+          <h2>{{ holder.name }}</h2>
+        </div>
+        <p class="split-note">
+          <mat-icon aria-hidden="true">groups</mat-icon>
+          {{ 'wealth_analysis.shared_note' | translate }}
+        </p>
+      </div>
+
+      @if (hasWarnings()) {
+        <div class="warning-banner" role="status">
+          <mat-icon aria-hidden="true">info</mat-icon>
+          <div>
+            @if (holder.unreconciled_accounts > 0) {
+              <span>{{ 'wealth_analysis.warnings.unreconciled' | translate: { count: holder.unreconciled_accounts } }}</span>
+            }
+            @if (holder.unvalued_positions > 0) {
+              <span>{{ 'wealth_analysis.warnings.unvalued' | translate: { count: holder.unvalued_positions } }}</span>
+            }
+          </div>
+        </div>
+      }
+
+      <section class="kpi-grid" [attr.aria-label]="'wealth_analysis.sections.summary' | translate">
+        <article class="kpi-card kpi-card--total">
+          <div class="kpi-heading">
+            <mat-icon aria-hidden="true">account_balance_wallet</mat-icon>
+            <span>{{ 'wealth_analysis.kpi.total' | translate }}</span>
+          </div>
+          <strong>{{ formatCurrency(holder.total) }}</strong>
+          <small>{{ holder.name }}</small>
+        </article>
+
+        <article class="kpi-card kpi-card--cash">
+          <div class="kpi-heading">
+            <mat-icon aria-hidden="true">account_balance</mat-icon>
+            <span>{{ 'wealth_analysis.kpi.cash' | translate }}</span>
+          </div>
+          <strong>{{ formatCurrency(holder.cash) }}</strong>
+          <small>
+            {{ 'wealth_analysis.kpi.of_total' | translate: { percent: formatPercent(sharePercent(holder.cash, holder.total)) } }}
+            · {{ 'wealth_analysis.kpi.accounts_count' | translate: { count: holder.account_count } }}
+          </small>
+          @if (holder.shared_account_count > 0) {
+            <span class="kpi-chip">{{ 'wealth_analysis.kpi.shared_count' | translate: { count: holder.shared_account_count } }}</span>
+          }
+        </article>
+
+        <article class="kpi-card kpi-card--deposits">
+          <div class="kpi-heading">
+            <mat-icon aria-hidden="true">savings</mat-icon>
+            <span>{{ 'wealth_analysis.kpi.deposits' | translate }}</span>
+          </div>
+          <strong>{{ formatCurrency(holder.deposits) }}</strong>
+          <small>
+            {{ 'wealth_analysis.kpi.of_total' | translate: { percent: formatPercent(sharePercent(holder.deposits, holder.total)) } }}
+            · {{ 'wealth_analysis.kpi.deposits_count' | translate: { count: holder.deposits_list.length } }}
+          </small>
+        </article>
+
+        <article class="kpi-card kpi-card--investments">
+          <div class="kpi-heading">
+            <mat-icon aria-hidden="true">trending_up</mat-icon>
+            <span>{{ 'wealth_analysis.kpi.investments' | translate }}</span>
+          </div>
+          <strong>{{ formatCurrency(holder.investments) }}</strong>
+          <small>
+            {{ 'wealth_analysis.kpi.of_total' | translate: { percent: formatPercent(sharePercent(holder.investments, holder.total)) } }}
+            · {{ 'wealth_analysis.kpi.holdings_count' | translate: { count: holder.holdings.length } }}
+          </small>
+          @if (holder.holdings.length > 0) {
+            <span
+              class="kpi-delta"
+              [class.is-positive]="holder.gain > 0"
+              [class.is-negative]="holder.gain < 0">
+              {{ 'wealth_analysis.kpi.gain' | translate }}: {{ formatCurrency(holder.gain) }}
+            </span>
+          }
+        </article>
+      </section>
+
+      <section class="analysis-section" aria-labelledby="portfolio-heading">
+        <div class="section-heading">
+          <div>
+            <h2 id="portfolio-heading">{{ 'wealth_analysis.sections.portfolio.title' | translate }}</h2>
+            <p>{{ 'wealth_analysis.sections.portfolio.description' | translate }}</p>
+          </div>
+        </div>
+
+        <div class="chart-grid chart-grid--two">
+          <article class="chart-card">
+            <div class="chart-card-heading">
+              <div>
+                <h3>{{ 'wealth_analysis.sections.portfolio.title' | translate }}</h3>
+                <p>{{ 'wealth_analysis.sections.portfolio.chart_help' | translate }}</p>
+              </div>
+              <mat-icon aria-hidden="true">donut_large</mat-icon>
+            </div>
+            @if (portfolioSlices().length > 0) {
+              <div class="chart-area chart-area--doughnut">
+                <canvas
+                  baseChart
+                  type="doughnut"
+                  [data]="portfolioChartData()"
+                  [options]="portfolioChartOptions()"
+                  role="img"
+                  [attr.aria-label]="'wealth_analysis.charts.portfolio_aria' | translate: { name: holder.first_name }">
+                </canvas>
+              </div>
+              <ul class="legend-list">
+                @for (slice of portfolioSlices(); track slice.key) {
+                  <li>
+                    <span class="legend-dot" [style.background]="slice.color" aria-hidden="true"></span>
+                    <span class="legend-label">{{ slice.label }}</span>
+                    <strong>{{ formatPercent(slice.percent) }}</strong>
+                    <small>{{ formatCurrency(slice.value) }}</small>
+                  </li>
+                }
+              </ul>
+            } @else {
+              <p class="empty-state">{{ 'wealth_analysis.charts.no_data' | translate }}</p>
+            }
+          </article>
+
+          <article class="chart-card">
+            <div class="chart-card-heading">
+              <div>
+                <h3>{{ 'wealth_analysis.sections.allocation.title' | translate }}</h3>
+                <p>{{ 'wealth_analysis.sections.allocation.description' | translate }}</p>
+              </div>
+              <mat-icon aria-hidden="true">pie_chart</mat-icon>
+            </div>
+            @if (allocationSlices().length > 0) {
+              <div class="chart-area chart-area--doughnut">
+                <canvas
+                  baseChart
+                  type="doughnut"
+                  [data]="allocationChartData()"
+                  [options]="allocationChartOptions()"
+                  role="img"
+                  [attr.aria-label]="'wealth_analysis.charts.allocation_aria' | translate: { name: holder.first_name }">
+                </canvas>
+              </div>
+              <ul class="legend-list">
+                @for (slice of allocationSlices(); track slice.key) {
+                  <li>
+                    <span class="legend-dot" [style.background]="slice.color" aria-hidden="true"></span>
+                    <span class="legend-label">{{ slice.label }}</span>
+                    <strong>{{ formatPercent(slice.percent) }}</strong>
+                    <small>{{ formatCurrency(slice.value) }}</small>
+                  </li>
+                }
+              </ul>
+            } @else {
+              <p class="empty-state">{{ 'wealth_analysis.charts.no_data' | translate }}</p>
+            }
+          </article>
+        </div>
+      </section>
+
+      <section class="analysis-section" aria-labelledby="investments-heading">
+        <div class="section-heading">
+          <div>
+            <h2 id="investments-heading">{{ 'wealth_analysis.sections.investments.title' | translate }}</h2>
+            <p>{{ 'wealth_analysis.sections.investments.description' | translate }}</p>
+          </div>
+          @if (holder.holdings.length > 0) {
+            <dl class="section-metrics">
+              <div>
+                <dt>{{ 'wealth_analysis.kpi.invested' | translate }}</dt>
+                <dd>{{ formatCurrency(holder.invested) }}</dd>
+              </div>
+              <div>
+                <dt>{{ 'wealth_analysis.kpi.current_value' | translate }}</dt>
+                <dd>{{ formatCurrency(holder.investments) }}</dd>
+              </div>
+              <div>
+                <dt>{{ 'wealth_analysis.kpi.gain' | translate }}</dt>
+                <dd [class.is-positive]="holder.gain > 0" [class.is-negative]="holder.gain < 0">
+                  {{ formatCurrency(holder.gain) }}
+                </dd>
+              </div>
+            </dl>
+          }
+        </div>
+
+        @if (holder.holdings.length > 0) {
+          <article class="chart-card">
+            <div class="chart-card-heading">
+              <div>
+                <h3>{{ 'wealth_analysis.charts.holdings_title' | translate }}</h3>
+                <p>{{ 'wealth_analysis.sections.investments.chart_help' | translate }}</p>
+              </div>
+              <mat-icon aria-hidden="true">bar_chart</mat-icon>
+            </div>
+            <div class="chart-area" [style.height.px]="holdingsChartHeight()">
+              <canvas
+                baseChart
+                type="bar"
+                [data]="holdingsChartData()"
+                [options]="holdingsChartOptions()"
+                role="img"
+                [attr.aria-label]="'wealth_analysis.charts.holdings_aria' | translate: { name: holder.first_name }">
+              </canvas>
+            </div>
+          </article>
+
+          <article class="table-card">
+            <div class="table-card-heading">
+              <h3>{{ 'wealth_analysis.holdings_table.title' | translate }}</h3>
+            </div>
+            <div class="table-scroll">
+              <table class="analysis-table">
+                <caption class="sr-only">{{ 'wealth_analysis.holdings_table.caption' | translate: { name: holder.name } }}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{{ 'wealth_analysis.holdings_table.position' | translate }}</th>
+                    <th scope="col">{{ 'wealth_analysis.holdings_table.account' | translate }}</th>
+                    <th scope="col">{{ 'wealth_analysis.holdings_table.type' | translate }}</th>
+                    <th scope="col" class="numeric">{{ 'wealth_analysis.holdings_table.invested' | translate }}</th>
+                    <th scope="col" class="numeric">{{ 'wealth_analysis.holdings_table.value' | translate }}</th>
+                    <th scope="col" class="numeric">{{ 'wealth_analysis.holdings_table.gain' | translate }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (line of holder.holdings; track line.investment_id) {
+                    <tr>
+                      <td>
+                        <strong>{{ line.name }}</strong>
+                        @if (line.category_name) {
+                          <small class="cell-secondary">{{ line.category_name }}</small>
+                        }
+                        @if (line.owners.length > 1) {
+                          <span class="shared-chip">
+                            {{ 'wealth_analysis.shared_short' | translate }} · {{ formatPercent(line.share_pct) }}
+                          </span>
+                        }
+                      </td>
+                      <td>{{ line.account_name }}</td>
+                      <td>
+                        <span class="bucket-chip">{{ ('wealth_analysis.allocation.' + line.bucket) | translate }}</span>
+                      </td>
+                      <td class="numeric">{{ formatCurrency(line.invested) }}</td>
+                      <td class="numeric">{{ formatCurrency(line.value) }}</td>
+                      <td
+                        class="numeric"
+                        [class.is-positive]="line.gain > 0"
+                        [class.is-negative]="line.gain < 0">
+                        {{ formatCurrency(line.gain) }}
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th scope="row" colspan="3">{{ 'wealth_analysis.holdings_table.total_row' | translate }}</th>
+                    <td class="numeric">{{ formatCurrency(holder.invested) }}</td>
+                    <td class="numeric">{{ formatCurrency(holder.investments) }}</td>
+                    <td
+                      class="numeric"
+                      [class.is-positive]="holder.gain > 0"
+                      [class.is-negative]="holder.gain < 0">
+                      {{ formatCurrency(holder.gain) }}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </article>
+        } @else {
+          <div class="state-card empty-state">
+            <mat-icon aria-hidden="true">trending_flat</mat-icon>
+            <p>{{ 'wealth_analysis.holdings_table.empty' | translate }}</p>
+          </div>
+        }
+      </section>
+
+      <section class="analysis-section" aria-labelledby="accounts-heading">
+        <div class="section-heading">
+          <div>
+            <h2 id="accounts-heading">{{ 'wealth_analysis.sections.accounts.title' | translate }}</h2>
+            <p>{{ 'wealth_analysis.sections.accounts.description' | translate }}</p>
+          </div>
+        </div>
+
+        @if (accountCashRows().length > 0) {
+          <article class="chart-card">
+            <div class="chart-card-heading">
+              <div>
+                <h3>{{ 'wealth_analysis.charts.accounts_title' | translate }}</h3>
+                <p>{{ 'wealth_analysis.sections.accounts.chart_help' | translate }}</p>
+              </div>
+              <mat-icon aria-hidden="true">bar_chart</mat-icon>
+            </div>
+            <div class="chart-area" [style.height.px]="accountCashChartHeight()">
+              <canvas
+                baseChart
+                type="bar"
+                [data]="accountCashChartData()"
+                [options]="accountCashChartOptions()"
+                role="img"
+                [attr.aria-label]="'wealth_analysis.charts.accounts_aria' | translate: { name: holder.first_name }">
+              </canvas>
+            </div>
+          </article>
+        }
+
+        @if (holder.accounts.length > 0) {
+          <article class="table-card">
+            <div class="table-card-heading">
+              <h3>{{ 'wealth_analysis.accounts_table.title' | translate }}</h3>
+            </div>
+            <div class="table-scroll">
+              <table class="analysis-table">
+                <caption class="sr-only">{{ 'wealth_analysis.accounts_table.caption' | translate: { name: holder.name } }}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{{ 'wealth_analysis.accounts_table.account' | translate }}</th>
+                    <th scope="col">{{ 'wealth_analysis.accounts_table.owners' | translate }}</th>
+                    <th scope="col" class="numeric">{{ 'wealth_analysis.accounts_table.cash' | translate }}</th>
+                    <th scope="col" class="numeric">{{ 'wealth_analysis.accounts_table.deposits' | translate }}</th>
+                    <th scope="col" class="numeric">{{ 'wealth_analysis.accounts_table.investments' | translate }}</th>
+                    <th scope="col" class="numeric">{{ 'wealth_analysis.accounts_table.total' | translate }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of holder.accounts; track row.account_id) {
+                    <tr>
+                      <td>
+                        <strong>{{ row.account_name }}</strong>
+                        @if (row.is_shared) {
+                          <span class="shared-chip">
+                            {{ 'wealth_analysis.accounts_table.shared' | translate }} · {{ formatPercent(row.share_pct) }}
+                          </span>
+                          <small class="cell-secondary">
+                            {{ 'wealth_analysis.accounts_table.account_total' | translate: { amount: formatCurrency(row.account_total) } }}
+                          </small>
+                        }
+                        @if (!row.reconciled) {
+                          <span class="warning-chip">{{ 'wealth_analysis.accounts_table.unreconciled' | translate }}</span>
+                        }
+                      </td>
+                      <td>{{ row.owners }}</td>
+                      <td class="numeric">{{ formatCurrency(row.cash) }}</td>
+                      <td class="numeric">{{ formatCurrency(row.deposits) }}</td>
+                      <td class="numeric">{{ formatCurrency(row.investments) }}</td>
+                      <td class="numeric"><strong>{{ formatCurrency(row.total) }}</strong></td>
+                    </tr>
+                  }
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th scope="row" colspan="2">{{ 'wealth_analysis.accounts_table.total_row' | translate }}</th>
+                    <td class="numeric">{{ formatCurrency(holder.cash) }}</td>
+                    <td class="numeric">{{ formatCurrency(holder.deposits) }}</td>
+                    <td class="numeric">{{ formatCurrency(holder.investments) }}</td>
+                    <td class="numeric">{{ formatCurrency(holder.total) }}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </article>
+        } @else {
+          <div class="state-card empty-state">
+            <mat-icon aria-hidden="true">account_balance</mat-icon>
+            <p>{{ 'wealth_analysis.accounts_table.empty' | translate }}</p>
+          </div>
+        }
+      </section>
+
+      <section class="analysis-section" aria-labelledby="deposits-heading">
+        <div class="section-heading">
+          <div>
+            <h2 id="deposits-heading">{{ 'wealth_analysis.sections.deposits.title' | translate }}</h2>
+            <p>{{ 'wealth_analysis.sections.deposits.description' | translate }}</p>
+          </div>
+        </div>
+
+        @if (holder.deposits_list.length > 0) {
+          <article class="chart-card">
+            <div class="chart-card-heading">
+              <div>
+                <h3>{{ 'wealth_analysis.charts.deposits_title' | translate }}</h3>
+                <p>{{ 'wealth_analysis.sections.deposits.chart_help' | translate }}</p>
+              </div>
+              <mat-icon aria-hidden="true">bar_chart</mat-icon>
+            </div>
+            <div class="chart-area" [style.height.px]="depositsChartHeight()">
+              <canvas
+                baseChart
+                type="bar"
+                [data]="depositsChartData()"
+                [options]="depositsChartOptions()"
+                role="img"
+                [attr.aria-label]="'wealth_analysis.charts.deposits_aria' | translate: { name: holder.first_name }">
+              </canvas>
+            </div>
+          </article>
+
+          <article class="table-card">
+            <div class="table-card-heading">
+              <h3>{{ 'wealth_analysis.deposits_table.title' | translate }}</h3>
+            </div>
+            <div class="table-scroll">
+              <table class="analysis-table">
+                <caption class="sr-only">{{ 'wealth_analysis.deposits_table.caption' | translate: { name: holder.name } }}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{{ 'wealth_analysis.deposits_table.description' | translate }}</th>
+                    <th scope="col">{{ 'wealth_analysis.deposits_table.account' | translate }}</th>
+                    <th scope="col">{{ 'wealth_analysis.deposits_table.maturity' | translate }}</th>
+                    <th scope="col" class="numeric">{{ 'wealth_analysis.deposits_table.rate' | translate }}</th>
+                    <th scope="col" class="numeric">{{ 'wealth_analysis.deposits_table.amount' | translate }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (deposit of holder.deposits_list; track deposit.saving_id) {
+                    <tr>
+                      <td>
+                        <strong>{{ deposit.description }}</strong>
+                        @if (deposit.owners.length > 1) {
+                          <span class="shared-chip">
+                            {{ 'wealth_analysis.shared_short' | translate }} · {{ formatPercent(deposit.share_pct) }}
+                          </span>
+                        }
+                      </td>
+                      <td>{{ deposit.account_name }}</td>
+                      <td>
+                        @if (deposit.maturity_date) {
+                          {{ formatDate(deposit.maturity_date) }}
+                        } @else {
+                          {{ 'wealth_analysis.deposits_table.no_maturity' | translate }}
+                        }
+                      </td>
+                      <td class="numeric">{{ formatPercent(deposit.annual_interest_rate) }}</td>
+                      <td class="numeric"><strong>{{ formatCurrency(deposit.amount) }}</strong></td>
+                    </tr>
+                  }
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th scope="row" colspan="4">{{ 'wealth_analysis.deposits_table.total_row' | translate }}</th>
+                    <td class="numeric">{{ formatCurrency(holder.deposits) }}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </article>
+        } @else {
+          <div class="state-card empty-state">
+            <mat-icon aria-hidden="true">savings</mat-icon>
+            <p>{{ 'wealth_analysis.deposits_table.empty' | translate }}</p>
+          </div>
+        }
+      </section>
+    }
+  }
+</div>

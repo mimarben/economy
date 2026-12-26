@@ -136,55 +136,35 @@ body.theme-economy {
 .toast-error,
 .toast-info,
 .toast-warning {
-  .mat-mdc-simple-snack-bar > .mat-mdc-snack-bar-label {
-    position: relative;
-    padding-left: 52px;
+  .mat-mdc-simple-snack-bar {
+    align-items: center;
+    gap: 12px;
+  }
+
+  .mat-mdc-snack-bar-label {
     white-space: pre-line;
     overflow-wrap: anywhere;
   }
 
-  .mat-mdc-simple-snack-bar > .mat-mdc-snack-bar-label::before {
-    position: absolute;
-    left: 16px;
-    top: 50%;
-    transform: translateY(-50%);
-    font-family: 'Material Symbols Outlined';
-    font-size: 24px;
-    line-height: 1;
-    font-feature-settings: 'liga';
+  .mat-mdc-snack-bar-actions {
+    margin-left: auto;
   }
 }
 
 .toast-success {
   @include mat.snack-bar-overrides((container-color: #dcfce7, supporting-text-color: #14532d, button-color: #14532d));
-  .mat-mdc-simple-snack-bar > .mat-mdc-snack-bar-label::before {
-    content: 'check_circle';
-    content: 'check_circle' / '';
-  }
 }
 
 .toast-error {
   @include mat.snack-bar-overrides((container-color: #fee2e2, supporting-text-color: #7f1d1d, button-color: #7f1d1d));
-  .mat-mdc-simple-snack-bar > .mat-mdc-snack-bar-label::before {
-    content: 'error';
-    content: 'error' / '';
-  }
 }
 
 .toast-info {
   @include mat.snack-bar-overrides((container-color: #dbeafe, supporting-text-color: #1e3a8a, button-color: #1e3a8a));
-  .mat-mdc-simple-snack-bar > .mat-mdc-snack-bar-label::before {
-    content: 'info';
-    content: 'info' / '';
-  }
 }
 
 .toast-warning {
   @include mat.snack-bar-overrides((container-color: #fef3c7, supporting-text-color: #78350f, button-color: #78350f));
-  .mat-mdc-simple-snack-bar > .mat-mdc-snack-bar-label::before {
-    content: 'warning';
-    content: 'warning' / '';
-  }
 }
 
 // ============================================================================

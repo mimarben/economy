@@ -5,12 +5,14 @@ import { RouterModule } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { MATERIAL_IMPORTS } from '@app/utils/material.imports';
 import { AuthService } from '@auth_services/auth.service';
+import { SummaryService } from '@app/services/summary.service';
 
 interface MenuLink {
   label: string;
   route: string;
   icon?: string;
   exact?: boolean;
+  rawLabel?: boolean;
 }
 
 interface MenuSection {
@@ -103,6 +105,7 @@ const SECTIONS: MenuSection[] = [
     title: 'menu.analytics',
     icon: 'bar_chart',
     links: [
+      { label: 'wealth_analysis.title', route: '/analysis' },
       { label: 'charts.title', route: '/charts' },
       { label: 'income_analysis.title', route: '/income_analysis' },
       { label: 'expense_income_summary.title', route: '/income_expense_summary' },
@@ -140,13 +143,32 @@ export class SideMenuComponent {
   readonly topLinks    = TOP_LINKS;
   sections: MenuSection[];
   readonly bottomLinks = BOTTOM_LINKS;
+  private holderLinks: MenuLink[] = [];
+  private isAdmin = false;
 
-  constructor(auth: AuthService) {
-    this.sections = this.buildSections(auth.isAdmin());
+  constructor(auth: AuthService, summaryService: SummaryService) {
+    this.isAdmin = auth.isAdmin();
+    this.sections = this.buildSections(this.isAdmin);
     // "View as user" changes the effective role without reloading the layout.
     auth.viewAsUser$
       .pipe(takeUntilDestroyed())
-      .subscribe(() => this.sections = this.buildSections(auth.isAdmin()));
+      .subscribe(() => {
+        this.isAdmin = auth.isAdmin();
+        this.sections = this.buildSections(this.isAdmin);
+      });
+    summaryService.getWealthAnalysis()
+      .pipe(takeUntilDestroyed())
+      .subscribe({
+        next: response => {
+          this.holderLinks = (response.response?.holders ?? []).map(holder => ({
+            label: holder.first_name,
+            route: `/analysis/${holder.user_id}`,
+            rawLabel: true,
+          }));
+          this.sections = this.buildSections(this.isAdmin);
+        },
+        error: () => {},
+      });
   }
 
   onSectionHeaderClick(): void {
@@ -156,7 +178,15 @@ export class SideMenuComponent {
   }
 
   private buildSections(isAdmin: boolean): MenuSection[] {
-    return isAdmin ? [...ADMIN_SECTIONS, ...SECTIONS] : SECTIONS;
+    const analysisLinks: MenuLink[] = this.holderLinks.length > 0
+      ? this.holderLinks
+      : [{ label: 'wealth_analysis.title', route: '/analysis' }];
+    const built = SECTIONS.map(section =>
+      section.title === 'menu.analytics'
+        ? { ...section, links: [...analysisLinks, ...section.links.slice(1)] }
+        : section
+    );
+    return isAdmin ? [...ADMIN_SECTIONS, ...built] : built;
   }
 
  /* toggleSection(title: string) {

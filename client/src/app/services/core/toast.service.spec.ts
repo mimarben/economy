@@ -120,10 +120,10 @@ describe('Material notification rendering', () => {
 
     const overlay = TestBed.inject(OverlayContainer).getContainerElement();
     const label = overlay.querySelector<HTMLElement>('.mat-mdc-simple-snack-bar > .mat-mdc-snack-bar-label')!;
-    const outer = overlay.querySelector<HTMLElement>('mat-snack-bar-container > .mat-mdc-snackbar-surface > .mat-mdc-snack-bar-label')!;
+    const outer = overlay.querySelector<HTMLElement>('mat-snack-bar-container > .mat-mdc-snackbar-surface')!;
     expect(label.textContent?.trim()).toBe('<em>Guardado</em>');
     expect(label.querySelector('em')).toBeNull();
-    expect(getComputedStyle(label, '::before').content).toBe('"check_circle" / ""');
+    expect(getComputedStyle(label, '::before').content).toBe('none');
     expect(getComputedStyle(outer, '::before').content).toBe('none');
 
     const dismissed = jasmine.createSpy('dismissed');

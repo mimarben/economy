@@ -69,7 +69,7 @@ export class DataTableCellRendererComponent<T> implements ICellRendererAngularCo
       if (column.type === 'amount') {
         return new Intl.NumberFormat('es-ES', {
           style: 'currency',
-          currency: String(pinnedData?.[`__currency_${column.field}`] ?? column.currency ?? 'EUR'),
+          currency: this.currencyCode(pinnedData?.[`__currency_${column.field}`], column.currency),
           minimumFractionDigits: 2,
           maximumFractionDigits: Math.max(2, column.decimals ?? 2),
         }).format(value);
@@ -94,12 +94,11 @@ export class DataTableCellRendererComponent<T> implements ICellRendererAngularCo
         : `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`;
     }
     if (column.type === 'amount' && typeof value === 'number') {
-      const currency = column.currencyField
-        ? String(data[column.currencyField] ?? column.currency ?? 'EUR')
-        : column.currency ?? 'EUR';
       return new Intl.NumberFormat('es-ES', {
         style: 'currency',
-        currency,
+        currency: column.currencyField
+          ? this.currencyCode(data[column.currencyField], column.currency)
+          : this.currencyCode(column.currency),
         minimumFractionDigits: 2,
         maximumFractionDigits: Math.max(2, column.decimals ?? 2),
       }).format(value);
@@ -120,6 +119,12 @@ export class DataTableCellRendererComponent<T> implements ICellRendererAngularCo
     return typeof data === 'object' && data !== null
       ? data as Record<string, unknown>
       : null;
+  }
+
+  private currencyCode(value: unknown, fallback?: string): string {
+    const candidate = typeof value === 'string' ? value.trim().toUpperCase() : '';
+    const defaultCode = typeof fallback === 'string' ? fallback.trim().toUpperCase() : '';
+    return candidate || defaultCode || 'EUR';
   }
 
   private dateValue(value: unknown): Date | null {

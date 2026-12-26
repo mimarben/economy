@@ -103,3 +103,95 @@ class WealthSummaryResponse(BaseModel):
     totals: WealthTotals
     owners: list[WealthOwner]
     accounts: list[WealthAccount]
+
+
+class AllocationBreakdown(BaseModel):
+    """Where the money sits: investments by asset type plus cash and deposits."""
+    equity: Decimal = Decimal("0")
+    fixed_income: Decimal = Decimal("0")
+    mixed: Decimal = Decimal("0")
+    other: Decimal = Decimal("0")
+    cash: Decimal = Decimal("0")
+    deposits: Decimal = Decimal("0")
+
+
+class HolderAccountAnalysis(BaseModel):
+    account_id: int
+    account_name: str
+    currency: str
+    owners: str
+    owner_ids: list[int] = Field(default_factory=list)
+    owner_names: list[str] = Field(default_factory=list)
+    share_pct: Decimal
+    is_shared: bool
+    cash_total: Decimal
+    cash: Decimal
+    deposits_total: Decimal
+    deposits: Decimal
+    investments_total: Decimal
+    investments: Decimal
+    account_total: Decimal
+    total: Decimal
+    reconciled: bool
+    wealth_type: str = "bank"
+
+
+class HolderInvestment(BaseModel):
+    investment_id: int
+    name: str
+    account_id: int
+    account_name: str
+    category_name: str | None = None
+    asset_class: str | None = None
+    bucket: str
+    value: Decimal
+    value_total: Decimal
+    invested: Decimal
+    invested_total: Decimal
+    gain: Decimal
+    share_pct: Decimal
+    owners: list[str] = Field(default_factory=list)
+
+
+class HolderDeposit(BaseModel):
+    saving_id: int
+    description: str
+    account_id: int
+    account_name: str
+    amount: Decimal
+    amount_total: Decimal
+    date: DateType | None = None
+    maturity_date: DateType | None = None
+    status: str = "active"
+    annual_interest_rate: Decimal = Decimal("0")
+    share_pct: Decimal
+    owners: list[str] = Field(default_factory=list)
+
+
+class HolderAnalysis(BaseModel):
+    user_id: int
+    key: str
+    name: str
+    first_name: str
+    account_count: int
+    shared_account_count: int
+    cash: Decimal
+    deposits: Decimal
+    investments: Decimal
+    total: Decimal
+    invested: Decimal
+    gain: Decimal
+    allocation: AllocationBreakdown
+    accounts: list[HolderAccountAnalysis] = Field(default_factory=list)
+    holdings: list[HolderInvestment] = Field(default_factory=list)
+    deposits_list: list[HolderDeposit] = Field(default_factory=list)
+    unreconciled_accounts: int = 0
+    unvalued_positions: int = 0
+
+
+class WealthAnalysisResponse(BaseModel):
+    generated_at: datetime
+    currency: str = "EUR"
+    totals: WealthTotals
+    allocation: AllocationBreakdown
+    holders: list[HolderAnalysis]
