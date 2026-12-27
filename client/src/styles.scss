@@ -545,9 +545,14 @@ mat-icon.mat-mdc-form-field-icon {
   }
 
   .mat-mdc-option:hover,
-  .mat-mdc-option[aria-selected='true'] {
+  .mat-mdc-option[aria-selected='true'],
+  .mat-mdc-option.searchable-select-option--selected {
     background: var(--color-accent-soft);
     color: var(--color-accent-strong);
+  }
+
+  .mat-mdc-option.searchable-select-option--selected .mdc-list-item__primary-text {
+    font-weight: 650;
   }
 }
 

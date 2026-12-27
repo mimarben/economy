@@ -210,6 +210,28 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
         filter: 'agNumberColumnFilter',
         minWidth: 140,
       },
+      this.selectColumn('category', 'labels.category',
+        params => params.data?.suggestedCategoryId ?? null,
+        row => this.getCategories(row),
+        value => this.numberOrNull(value),
+        (row, value) => {
+          const categoryId = this.numberOrNull(value);
+          if (categoryId === null) {
+            row.suggestedCategoryId = null;
+            this.updateDataSource();
+          } else {
+            this.onCategoryChange(row, categoryId);
+            this.updateDataSource();
+          }
+        },
+        (value, row) => {
+          const categoryId = this.numberOrNull(value);
+          return categoryId === null
+            ? row?.suggestedCategoryName ?? '—'
+            : row
+              ? this.getCategories(row).find(category => category.id === categoryId)?.name ?? '—'
+              : '—';
+        }),
       this.selectColumn('source', 'labels.source',
         params => params.data?.source_id ?? null,
         row => this.sources,
@@ -250,28 +272,6 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
         value => this.numberOrNull(value) === null
           ? this.translate.instant('excel_import.not_transfer')
           : this.accountName(this.numberOrNull(value))),
-      this.selectColumn('category', 'labels.category',
-        params => params.data?.suggestedCategoryId ?? null,
-        row => this.getCategories(row),
-        value => this.numberOrNull(value),
-        (row, value) => {
-          const categoryId = this.numberOrNull(value);
-          if (categoryId === null) {
-            row.suggestedCategoryId = null;
-            this.updateDataSource();
-          } else {
-            this.onCategoryChange(row, categoryId);
-            this.updateDataSource();
-          }
-        },
-        (value, row) => {
-          const categoryId = this.numberOrNull(value);
-          return categoryId === null
-            ? row?.suggestedCategoryName ?? '—'
-            : row
-              ? this.getCategories(row).find(category => category.id === categoryId)?.name ?? '—'
-              : '—';
-        }),
     ];
   }
 

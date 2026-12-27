@@ -15,7 +15,7 @@ import {
   ControlValueAccessor,
   NG_VALUE_ACCESSOR,
 } from '@angular/forms';
-import { MatAutocompleteTrigger } from '@angular/material/autocomplete';
+import { MatAutocomplete, MatAutocompleteTrigger } from '@angular/material/autocomplete';
 import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { MatButtonModule } from '@angular/material/button';
 import { MatChipsModule } from '@angular/material/chips';
@@ -74,6 +74,8 @@ export class SearchableSelectComponent implements ControlValueAccessor {
   readonly formDisabled = signal(false);
   readonly inputElement = viewChild<ElementRef<HTMLInputElement>>('searchInput');
   readonly autocompleteTrigger = viewChild(MatAutocompleteTrigger);
+  readonly autocompletePanel = viewChild<MatAutocomplete>('optionsPanel');
+  readonly viewport = viewChild<import('@angular/cdk/scrolling').CdkVirtualScrollViewport>('viewport');
   private readonly translate = inject(TranslateService);
 
   readonly sortedOptions = () => {
@@ -166,7 +168,8 @@ export class SearchableSelectComponent implements ControlValueAccessor {
       return;
     }
 
-    this.setValue(this.optionValue(option));
+    const chosen = this.optionValue(option);
+    this.setValue(chosen);
     this.query.set(this.optionLabel(option));
   }
 
@@ -198,13 +201,61 @@ export class SearchableSelectComponent implements ControlValueAccessor {
 
   onPanelOpened(): void {
     this.panelOpen.set(true);
+    // Reset any leftover search so the panel lists ALL options by default
+    // (after a previous choice the query still held the selected label and
+    // the dropdown showed only that one option). The input keeps showing
+    // the current value and selects its text, so typing replaces it.
+    this.query.set('');
     const input = this.inputElement()?.nativeElement;
     input?.focus();
     input?.select();
+    this.revealSelectedOption();
   }
 
   onPanelClosed(): void {
     this.panelOpen.set(false);
+  }
+
+  /**
+   * When the panel opens with a value already chosen (e.g. the
+   * semi-automatic category/source of the import preview), make that option
+   * the active one and scroll it into view, so the dropdown shows by default
+   * what is currently assigned before the user searches for something else.
+   *
+   * Skipped while a search query is typed: then the first match is the
+   * active option (autoActiveFirstOption) and jumping would fight the filter.
+   */
+  private revealSelectedOption(): void {
+    if (this.multiple() || this.query().trim()) {
+      return;
+    }
+    const selected = this.selectedOptions()[0];
+    if (selected === undefined) {
+      return;
+    }
+    const options = this.filteredOptions();
+    const index = options.findIndex(option =>
+      this.valuesEqual(this.optionValue(option), this.optionValue(selected)),
+    );
+    if (index < 0) {
+      return;
+    }
+
+    // Scroll the selected option into view so the user sees it immediately.
+    // We do NOT touch `_keyManager.setActiveItem` here — that would make
+    // Material autocomplete re-select the active item on blur/Enter instead of
+    // the one the user actually clicked. Only the visual `.searchable-select-option--selected`
+    // class (bound in the template) highlights the current value.
+    const viewport = this.viewport();
+    if (viewport) {
+      viewport.scrollToIndex(index);
+      return;
+    }
+    setTimeout(() => {
+      const optionElements =
+        this.autocompletePanel()?.panel?.nativeElement?.querySelectorAll('mat-option');
+      optionElements?.[index]?.scrollIntoView({ block: 'nearest' });
+    });
   }
 
   focus(): void {

@@ -81,6 +81,7 @@
   <mat-autocomplete
     #optionsPanel="matAutocomplete"
     class="ag-custom-component-popup searchable-select-panel"
+    [autoActiveFirstOption]="false"
     (opened)="onPanelOpened()"
     (closed)="onPanelClosed()"
     (optionSelected)="choose($event.option.value)"
@@ -91,6 +92,7 @@
       <mat-option disabled>{{ 'common.no_options' | translate }}</mat-option>
     } @else if (virtualScrollEnabled) {
       <cdk-virtual-scroll-viewport
+        #viewport
         [itemSize]="48"
         [style.height.px]="virtualScrollHeight"
         class="searchable-select-viewport"
@@ -98,7 +100,7 @@
         <mat-option
           *cdkVirtualFor="let option of filteredOptions(); let index = index"
           [value]="option"
-          [attr.aria-selected]="isSelected(option)"
+          [class.searchable-select-option--selected]="isSelected(option)"
         >
           @let parts = highlightParts(optionLabel(option));
           {{ parts[0] }}<mark>{{ parts[1] }}</mark>{{ parts[2] }}
@@ -106,7 +108,7 @@
       </cdk-virtual-scroll-viewport>
     } @else {
       @for (option of filteredOptions(); track $index) {
-        <mat-option [value]="option" [attr.aria-selected]="isSelected(option)">
+        <mat-option [value]="option" [class.searchable-select-option--selected]="isSelected(option)">
           @let parts = highlightParts(optionLabel(option));
           {{ parts[0] }}<mark>{{ parts[1] }}</mark>{{ parts[2] }}
         </mat-option>
