@@ -12,12 +12,16 @@ from schemas.rules.category_rule_schema import (
     CategorizeBatchRequest,
 )
 from services.rules.categorization_service import CategoryRuleService, CategorizationService
+from services.auth.auth_dependencies import get_current_user_id
 from db.database import get_db
 from services.core.response_service import Response
 
 
 router = APIRouter()
 name = "category_rules"
+
+# NOTE: CategoryRule has NO user_id column — rules are global and applied
+# to every user's transactions. Ownership filtering does not apply.
 
 
 def _get_service(db: Session) -> CategoryRuleService:
@@ -26,8 +30,12 @@ def _get_service(db: Session) -> CategoryRuleService:
 
 
 @router.post("/category_rules")
-def create(payload: CategoryRuleCreate, db: Session = Depends(get_db)):
-    """Create a new categorization rule."""
+def create(
+    payload: CategoryRuleCreate,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    """Create a new categorization rule (global — no ownership filter)."""
     try:
         data = CategoryRuleCreate.model_validate(payload)
     except ValidationError as e:
@@ -43,8 +51,12 @@ def create(payload: CategoryRuleCreate, db: Session = Depends(get_db)):
 
 
 @router.get("/category_rules/{id:int}")
-def get_by_id(id: int, db: Session = Depends(get_db)):
-    """Get a specific categorization rule by ID."""
+def get_by_id(
+    id: int,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    """Get a specific categorization rule by ID (global — no ownership filter)."""
     try:
         service = _get_service(db)
         result = service.get_by_id(id)
@@ -56,8 +68,11 @@ def get_by_id(id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/category_rules")
-def list_all(db: Session = Depends(get_db)):
-    """List all categorization rules."""
+def list_all(
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    """List all categorization rules (global — no ownership filter)."""
     try:
         service = _get_service(db)
         results = service.get_all_unpaginated()
@@ -67,7 +82,11 @@ def list_all(db: Session = Depends(get_db)):
 
 
 @router.post("/category_rules/categorize")
-def categorize_batch(payload: CategorizeBatchRequest, db: Session = Depends(get_db)):
+def categorize_batch(
+    payload: CategorizeBatchRequest,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
     """Categorize a batch of transactions with the same engine the import uses.
 
     Applies category rules + source rules + ignore flag in one pass, so the
@@ -83,8 +102,12 @@ def categorize_batch(payload: CategorizeBatchRequest, db: Session = Depends(get_
 
 
 @router.get("/category_rules/by_type/{transaction_type}")
-def get_active_by_type(transaction_type: str, db: Session = Depends(get_db)):
-    """Get active rules for a specific transaction type."""
+def get_active_by_type(
+    transaction_type: str,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    """Get active rules for a specific transaction type (global — no ownership filter)."""
     try:
         service = CategoryRuleService(db)
         results = service.get_active_by_type(transaction_type)
@@ -96,8 +119,13 @@ def get_active_by_type(transaction_type: str, db: Session = Depends(get_db)):
 
 
 @router.patch("/category_rules/{id:int}")
-def update(id: int, payload: CategoryRuleUpdate, db: Session = Depends(get_db)):
-    """Update a categorization rule."""
+def update(
+    id: int,
+    payload: CategoryRuleUpdate,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    """Update a categorization rule (global — no ownership filter)."""
     try:
         data = CategoryRuleUpdate.model_validate(payload)
     except ValidationError as e:
@@ -115,8 +143,12 @@ def update(id: int, payload: CategoryRuleUpdate, db: Session = Depends(get_db)):
 
 
 @router.delete("/category_rules/{id:int}")
-def delete(id: int, db: Session = Depends(get_db)):
-    """Delete a categorization rule."""
+def delete(
+    id: int,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    """Delete a categorization rule (global — no ownership filter)."""
     try:
         service = _get_service(db)
         if not service.delete(id):

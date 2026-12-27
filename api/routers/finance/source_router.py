@@ -1,4 +1,6 @@
-"""Router for Source endpoints following ISP."""
+"""Router for Source endpoints following ISP.
+NOTE: Sources are global entities (no user ownership).
+"""
 from fastapi import APIRouter, Body, Depends, Query, Request
 from typing import Any
 from sqlalchemy.orm import Session
@@ -12,6 +14,7 @@ from services.finance.source_service import SourceService
 from services.core.response_service import Response
 from services.logs.logger_service import setup_logger
 
+from services.auth.auth_dependencies import get_current_user_id
 from db.database import get_db
 
 
@@ -25,7 +28,13 @@ def _get_service(db: Session) -> SourceService:
 
 
 @router.post("/sources")
-def create(payload: SourceCreate, db: Session = Depends(get_db)):
+def create(
+    payload: SourceCreate,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    # Ownership: global — banks/sources are catalog data shared by all users.
+    # current_user_id is accepted for consistency but not used to filter.
     try:
         data = SourceCreate.model_validate(payload)
     except ValidationError as e:
@@ -41,7 +50,13 @@ def create(payload: SourceCreate, db: Session = Depends(get_db)):
 
 
 @router.get("/sources/{source_id:int}")
-def get_by_id(source_id: int, db: Session = Depends(get_db)):
+def get_by_id(
+    source_id: int,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    # Ownership: global — banks/sources are catalog data shared by all users.
+    # current_user_id is accepted for consistency but not used to filter.
     service = _get_service(db)
     result = service.get_by_id(source_id)
     if not result:
@@ -50,14 +65,26 @@ def get_by_id(source_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/sources")
-def list_all(db: Session = Depends(get_db)):
+def list_all(
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    # Ownership: global — banks/sources are catalog data shared by all users.
+    # current_user_id is accepted for consistency but not used to filter.
     service = _get_service(db)
     results = service.get_all_unpaginated()
     return Response.ok_data([r.model_dump() for r in results], _("SOURCE_LIST"), 200, NAME)
 
 
 @router.get("/sources/suggest")
-def suggest_source(category_id: int | None = None, transaction_type: str | None = Query(default=None, alias="type"), db: Session = Depends(get_db)):
+def suggest_source(
+    category_id: int | None = None,
+    transaction_type: str | None = Query(default=None, alias="type"),
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    # Ownership: global — banks/sources are catalog data shared by all users.
+    # current_user_id is accepted for consistency but not used to filter.
     source_service = SourceService(db)
 
     if not category_id or not transaction_type:
@@ -75,7 +102,14 @@ def suggest_source(category_id: int | None = None, transaction_type: str | None 
 
 
 @router.patch("/sources/{source_id:int}")
-def update(source_id: int, payload: SourceUpdate, db: Session = Depends(get_db)):
+def update(
+    source_id: int,
+    payload: SourceUpdate,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    # Ownership: global — banks/sources are catalog data shared by all users.
+    # current_user_id is accepted for consistency but not used to filter.
     try:
         data = SourceUpdate.model_validate(payload)
     except ValidationError as e:
@@ -93,7 +127,13 @@ def update(source_id: int, payload: SourceUpdate, db: Session = Depends(get_db))
 
 
 @router.delete("/sources/{source_id:int}")
-def delete(source_id: int, db: Session = Depends(get_db)):
+def delete(
+    source_id: int,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    # Ownership: global — banks/sources are catalog data shared by all users.
+    # current_user_id is accepted for consistency but not used to filter.
     try:
         service = _get_service(db)
         success = service.delete(source_id)

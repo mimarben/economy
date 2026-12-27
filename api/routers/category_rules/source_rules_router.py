@@ -9,12 +9,16 @@ from utils.i18n import _
 from schemas.rules.source_rule_schema import SourceRuleBase, SourceRuleCreate, SourceRuleUpdate
 from schemas.core.export_schema import export_schema
 from services.rules.source_rule_service import SourceRuleService
+from services.auth.auth_dependencies import get_current_user_id
 from db.database import get_db
 from services.core.response_service import Response
 
 
 router = APIRouter()
 name = "source_rules"
+
+# NOTE: SourceRule has NO user_id column — rules are global and applied
+# to every user's transactions. Ownership filtering does not apply.
 
 
 def _get_service(db: Session) -> SourceRuleService:
@@ -23,8 +27,12 @@ def _get_service(db: Session) -> SourceRuleService:
 
 
 @router.post("/source_rules")
-def create(payload: SourceRuleCreate, db: Session = Depends(get_db)):
-    """Create a new source rule association."""
+def create(
+    payload: SourceRuleCreate,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    """Create a new source rule association (global — no ownership filter)."""
     try:
         data = SourceRuleCreate.model_validate(payload)
     except ValidationError as e:
@@ -40,8 +48,12 @@ def create(payload: SourceRuleCreate, db: Session = Depends(get_db)):
 
 
 @router.get("/source_rules/{id:int}")
-def get_by_id(id: int, db: Session = Depends(get_db)):
-    """Get a specific source rule by ID."""
+def get_by_id(
+    id: int,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    """Get a specific source rule by ID (global — no ownership filter)."""
     try:
         service = _get_service(db)
         result = service.get_by_id(id)
@@ -53,8 +65,11 @@ def get_by_id(id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/source_rules")
-def list_all(db: Session = Depends(get_db)):
-    """List all source rules."""
+def list_all(
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    """List all source rules (global — no ownership filter)."""
     try:
         service = _get_service(db)
         results = service.get_all_unpaginated()
@@ -64,8 +79,12 @@ def list_all(db: Session = Depends(get_db)):
 
 
 @router.get("/source_rules/by_type/{transaction_type}")
-def get_active_by_type(transaction_type: str, db: Session = Depends(get_db)):
-    """Get active source rules for a specific transaction type."""
+def get_active_by_type(
+    transaction_type: str,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    """Get active source rules for a specific transaction type (global — no ownership filter)."""
     try:
         service = SourceRuleService(db)
         results = service.get_active_by_type(transaction_type)
@@ -77,8 +96,13 @@ def get_active_by_type(transaction_type: str, db: Session = Depends(get_db)):
 
 
 @router.patch("/source_rules/{id:int}")
-def update(id: int, payload: SourceRuleUpdate, db: Session = Depends(get_db)):
-    """Update a source rule."""
+def update(
+    id: int,
+    payload: SourceRuleUpdate,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    """Update a source rule (global — no ownership filter)."""
     try:
         data = SourceRuleUpdate.model_validate(payload)
     except ValidationError as e:
@@ -96,8 +120,12 @@ def update(id: int, payload: SourceRuleUpdate, db: Session = Depends(get_db)):
 
 
 @router.delete("/source_rules/{id:int}")
-def delete(id: int, db: Session = Depends(get_db)):
-    """Delete a source rule."""
+def delete(
+    id: int,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    """Delete a source rule (global — no ownership filter)."""
     try:
         service = _get_service(db)
         if not service.delete(id):

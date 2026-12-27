@@ -22,7 +22,8 @@ class SummaryRepository:
         self,
         start_date: date,
         end_date: date,
-        category_type: str = None  # 'expense' | 'income' | 'investment'
+        category_type: str = None,  # 'expense' | 'income' | 'investment'
+        user_id: int | None = None
     ) -> List[Tuple]:
         """
         Get total amounts aggregated by category.
@@ -33,18 +34,22 @@ class SummaryRepository:
 
         # Expenses aggregation
         if category_type is None or category_type == 'expense':
+            expense_where = [
+                Expense.date >= start_date,
+                Expense.date <= end_date,
+                Expense.deleted_at.is_(None),
+                Expense.ignore_in_analysis.is_(False)
+            ]
+            if user_id is not None:
+                expense_where.append(Expense.user_id == user_id)
+
             expenses = self.db.execute(
                 select(
                     Expense.category_id,
                     ExpensesCategory.name.label('category_name'),
                     func.sum(Expense.amount).label('total')
                 ).join(ExpensesCategory).where(
-                    and_(
-                        Expense.date >= start_date,
-                        Expense.date <= end_date,
-                        Expense.deleted_at.is_(None),
-                        Expense.ignore_in_analysis.is_(False)
-                    )
+                    and_(*expense_where)
                 ).group_by(Expense.category_id, ExpensesCategory.name)
             ).all()
 
@@ -55,18 +60,22 @@ class SummaryRepository:
 
         # Incomes aggregation
         if category_type is None or category_type == 'income':
+            income_where = [
+                Income.date >= start_date,
+                Income.date <= end_date,
+                Income.deleted_at.is_(None),
+                Income.ignore_in_analysis.is_(False)
+            ]
+            if user_id is not None:
+                income_where.append(Income.user_id == user_id)
+
             incomes = self.db.execute(
                 select(
                     Income.category_id,
                     IncomesCategory.name.label('category_name'),
                     func.sum(Income.amount).label('total')
                 ).join(IncomesCategory).where(
-                    and_(
-                        Income.date >= start_date,
-                        Income.date <= end_date,
-                        Income.deleted_at.is_(None),
-                        Income.ignore_in_analysis.is_(False)
-                    )
+                    and_(*income_where)
                 ).group_by(Income.category_id, IncomesCategory.name)
             ).all()
 
@@ -105,7 +114,8 @@ class SummaryRepository:
     def get_totals_over_time(
         self,
         start_date: date,
-        end_date: date
+        end_date: date,
+        user_id: int | None = None
     ) -> Dict[date, Dict[str, float]]:
         """
         Get daily totals aggregated by transaction type.
@@ -121,17 +131,21 @@ class SummaryRepository:
             current += timedelta(days=1)
 
         # Expenses by date
+        expense_where = [
+            Expense.date >= start_date,
+            Expense.date <= end_date,
+            Expense.deleted_at.is_(None),
+            Expense.ignore_in_analysis.is_(False)
+        ]
+        if user_id is not None:
+            expense_where.append(Expense.user_id == user_id)
+
         expenses = self.db.execute(
             select(
                 func.cast(Expense.date, Date).label('date'),
                 func.sum(Expense.amount).label('total')
             ).where(
-                and_(
-                    Expense.date >= start_date,
-                    Expense.date <= end_date,
-                    Expense.deleted_at.is_(None),
-                    Expense.ignore_in_analysis.is_(False)
-                )
+                and_(*expense_where)
             ).group_by(func.cast(Expense.date, Date))
         ).all()
 
@@ -139,17 +153,21 @@ class SummaryRepository:
             daily_totals[exp_date]['expense'] = float(total)
 
         # Incomes by date
+        income_where = [
+            Income.date >= start_date,
+            Income.date <= end_date,
+            Income.deleted_at.is_(None),
+            Income.ignore_in_analysis.is_(False)
+        ]
+        if user_id is not None:
+            income_where.append(Income.user_id == user_id)
+
         incomes = self.db.execute(
             select(
                 func.cast(Income.date, Date).label('date'),
                 func.sum(Income.amount).label('total')
             ).where(
-                and_(
-                    Income.date >= start_date,
-                    Income.date <= end_date,
-                    Income.deleted_at.is_(None),
-                    Income.ignore_in_analysis.is_(False)
-                )
+                and_(*income_where)
             ).group_by(func.cast(Income.date, Date))
         ).all()
 
@@ -188,57 +206,55 @@ class SummaryRepository:
     def get_income_vs_expense(
         self,
         start_date: date,
-        end_date: date
+        end_date: date,
+        user_id: int | None = None
     ) -> Tuple[float, float, int]:
         """
         Get income vs expense totals.
 
         Returns tuple: (total_income, total_expense, transaction_count)
         """
+        # Build common where clauses
+        income_where = [
+            Income.date >= start_date,
+            Income.date <= end_date,
+            Income.deleted_at.is_(None),
+            Income.ignore_in_analysis.is_(False)
+        ]
+        expense_where = [
+            Expense.date >= start_date,
+            Expense.date <= end_date,
+            Expense.deleted_at.is_(None),
+            Expense.ignore_in_analysis.is_(False)
+        ]
+        if user_id is not None:
+            income_where.append(Income.user_id == user_id)
+            expense_where.append(Expense.user_id == user_id)
+
         # Total income
         total_income = self.db.execute(
             select(func.coalesce(func.sum(Income.amount), 0)).where(
-                and_(
-                    Income.date >= start_date,
-                    Income.date <= end_date,
-                    Income.deleted_at.is_(None),
-                    Income.ignore_in_analysis.is_(False)
-                )
+                and_(*income_where)
             )
         ).scalar() or 0.0
 
         # Total expense
         total_expense = self.db.execute(
             select(func.coalesce(func.sum(Expense.amount), 0)).where(
-                and_(
-                    Expense.date >= start_date,
-                    Expense.date <= end_date,
-                    Expense.deleted_at.is_(None),
-                    Expense.ignore_in_analysis.is_(False)
-                )
+                and_(*expense_where)
             )
         ).scalar() or 0.0
 
         # Transaction count
         expense_count = self.db.execute(
             select(func.count(Expense.id)).where(
-                and_(
-                    Expense.date >= start_date,
-                    Expense.date <= end_date,
-                    Expense.deleted_at.is_(None),
-                    Expense.ignore_in_analysis.is_(False)
-                )
+                and_(*expense_where)
             )
         ).scalar() or 0
 
         income_count = self.db.execute(
             select(func.count(Income.id)).where(
-                and_(
-                    Income.date >= start_date,
-                    Income.date <= end_date,
-                    Income.deleted_at.is_(None),
-                    Income.ignore_in_analysis.is_(False)
-                )
+                and_(*income_where)
             )
         ).scalar() or 0
 
@@ -259,7 +275,8 @@ class SummaryRepository:
     def get_totals_by_source(
         self,
         start_date: date,
-        end_date: date
+        end_date: date,
+        user_id: int | None = None
     ) -> List[Tuple]:
         """
         Get total amounts aggregated by source for expenses and incomes.
@@ -268,18 +285,22 @@ class SummaryRepository:
         """
         results = []
 
+        expense_where = [
+            Expense.date >= start_date,
+            Expense.date <= end_date,
+            Expense.deleted_at.is_(None),
+            Expense.ignore_in_analysis.is_(False)
+        ]
+        if user_id is not None:
+            expense_where.append(Expense.user_id == user_id)
+
         expenses = self.db.execute(
             select(
                 Expense.source_id,
                 Source.name.label('source_name'),
                 func.sum(Expense.amount).label('total')
             ).join(Source, Expense.source_id == Source.id).where(
-                and_(
-                    Expense.date >= start_date,
-                    Expense.date <= end_date,
-                    Expense.deleted_at.is_(None),
-                    Expense.ignore_in_analysis.is_(False)
-                )
+                and_(*expense_where)
             ).group_by(Expense.source_id, Source.name)
         ).all()
 
@@ -288,18 +309,22 @@ class SummaryRepository:
             for src_id, src_name, total in expenses
         ])
 
+        income_where = [
+            Income.date >= start_date,
+            Income.date <= end_date,
+            Income.deleted_at.is_(None),
+            Income.ignore_in_analysis.is_(False)
+        ]
+        if user_id is not None:
+            income_where.append(Income.user_id == user_id)
+
         incomes = self.db.execute(
             select(
                 Income.source_id,
                 Source.name.label('source_name'),
                 func.sum(Income.amount).label('total')
             ).join(Source, Income.source_id == Source.id).where(
-                and_(
-                    Income.date >= start_date,
-                    Income.date <= end_date,
-                    Income.deleted_at.is_(None),
-                    Income.ignore_in_analysis.is_(False)
-                )
+                and_(*income_where)
             ).group_by(Income.source_id, Source.name)
         ).all()
 
@@ -313,26 +338,32 @@ class SummaryRepository:
     def get_totals_by_user(
         self,
         start_date: date,
-        end_date: date
+        end_date: date,
+        user_id: int | None = None
     ) -> List[Tuple]:
         """
         Get total expense amounts aggregated by user.
+        If user_id is provided, only returns that user's totals.
 
         Returns list of tuples: (user_id, user_name, total)
         """
+        where_conditions = [
+            Expense.date >= start_date,
+            Expense.date <= end_date,
+            Expense.deleted_at.is_(None),
+            Expense.ignore_in_analysis.is_(False),
+            Expense.user_id.isnot(None)
+        ]
+        if user_id is not None:
+            where_conditions.append(Expense.user_id == user_id)
+
         results = self.db.execute(
             select(
                 User.id,
                 func.concat(User.name, ' ', User.surname1).label('user_name'),
                 func.sum(Expense.amount).label('total')
             ).join(User, Expense.user_id == User.id).where(
-                and_(
-                    Expense.date >= start_date,
-                    Expense.date <= end_date,
-                    Expense.deleted_at.is_(None),
-                    Expense.ignore_in_analysis.is_(False),
-                    Expense.user_id.isnot(None)
-                )
+                and_(*where_conditions)
             ).group_by(User.id, User.name, User.surname1)
         ).all()
 

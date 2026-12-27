@@ -8,7 +8,9 @@
     "current_required": "Enter your current password",
     "new_password": "New password",
     "new_required": "Enter a new password",
-    "confirm_password": "Confirm new password"
+    "confirm_password": "Confirm new password",
+    "tokens": "API Tokens",
+    "new_token": "New token"
   },
   "header": {
     "user": "User",
@@ -1329,5 +1331,38 @@
     "pct": "%",
     "none": "This investment has no instruments. Add one with the button above.",
     "edit_on_investments_page": "Composition is managed from the investments table (expand + button)."
+  },
+  "api_token": {
+    "page_title": "API Tokens",
+    "created": "Token created successfully",
+    "revoked": "Token revoked",
+    "revoke_confirm": "Revoke token \"{name}\"? Applications using it will lose access immediately.",
+    "copy_warning": "Save this token now. It will not be shown again.",
+    "no_expiry_warning": "This token never expires. It is recommended to set an expiration.",
+    "no_expiry": "No expiry",
+    "expires_in_days": "Expires in {days} days",
+    "expires_at": "Expires on {date}",
+    "never": "Never",
+    "scopes_read": "Read",
+    "scopes_write": "Write",
+    "last_used": "Last used",
+    "last_used_never": "Never used",
+    "status": "Status",
+    "status_active": "Active",
+    "status_expired": "Expired",
+    "status_revoked": "Revoked",
+    "name_help": "e.g. brain-sync, backup-automation",
+    "name_placeholder": "Descriptive name",
+    "expiry_label": "Expiration",
+    "expiry_30": "30 days",
+    "expiry_90": "90 days",
+    "expiry_365": "365 days",
+    "expiry_custom": "Custom date",
+    "expiry_never": "Never",
+    "copy_token": "Copy token",
+    "copied": "Copied",
+    "create_title": "Create API token",
+    "empty_list": "You have no API tokens yet",
+    "empty_help": "Tokens let external applications (like the investment brain) securely access your data."
   }
 }

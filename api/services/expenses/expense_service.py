@@ -25,16 +25,27 @@ class ExpenseService(BaseService[Expense, ExpenseRead, ExpenseCreate, ExpenseUpd
     - Transforming between domain and schemas
     """
 
-    def __init__(self, db: Session):
+    def __init__(self, db: Session, user_id: int | None = None):
         super().__init__(
             db=db,
             model=Expense,
             repository=ExpenseRepository(db),
             read_schema=ExpenseRead
         )
+        self.user_id = user_id
         self.balance_service = AccountBalanceService(db)
 
-    def create(self, data: ExpenseCreate) -> ExpenseRead:
+    def get_all(self, page: int = 1, per_page: int = 50):
+        if self.user_id is not None:
+            return self.get_by_user(self.user_id)
+        return super().get_all(page=page, per_page=per_page)
+
+    def get_all_unpaginated(self):
+        if self.user_id is not None:
+            return self.get_by_user(self.user_id)
+        return super().get_all_unpaginated()
+
+    def create(self, data: ExpenseCreate, user_id: int | None = None) -> ExpenseRead:
         """Create a new expense with foreign key validation and dedup protection."""
         is_valid, error = self.repository.validate_foreign_keys(
             source_id=data.source_id,
@@ -51,7 +62,10 @@ class ExpenseService(BaseService[Expense, ExpenseRead, ExpenseCreate, ExpenseUpd
             description=data.description
         )
 
-        obj = Expense(**data.model_dump(), dedup_hash=dedup_hash)
+        obj_data = data.model_dump(exclude={"user_id"})
+        if user_id is not None:
+            obj_data["user_id"] = user_id
+        obj = Expense(**obj_data, dedup_hash=dedup_hash)
         try:
             with self.db.begin_nested():
                 obj = self.repository.create(obj)
@@ -68,7 +82,7 @@ class ExpenseService(BaseService[Expense, ExpenseRead, ExpenseCreate, ExpenseUpd
 
         return ExpenseRead.model_validate(obj)
 
-    def create_batch_atomic(self, items: List[ExpenseCreate]) -> List[ExpenseRead]:
+    def create_batch_atomic(self, items: List[ExpenseCreate], user_id: int | None = None) -> List[ExpenseRead]:
         """
         Create multiple expenses in a single DB transaction with deduplication.
 
@@ -106,7 +120,10 @@ class ExpenseService(BaseService[Expense, ExpenseRead, ExpenseCreate, ExpenseUpd
             if self.repository.exists_by_dedup(item.account_id, dedup_hash):
                 continue
 
-            obj = Expense(**item.model_dump(), dedup_hash=dedup_hash)
+            obj_data = item.model_dump(exclude={"user_id"})
+            if user_id is not None:
+                obj_data["user_id"] = user_id
+            obj = Expense(**obj_data, dedup_hash=dedup_hash)
 
             # SAVEPOINT per row: a duplicate only rolls back its own insert.
             try:
@@ -123,7 +140,7 @@ class ExpenseService(BaseService[Expense, ExpenseRead, ExpenseCreate, ExpenseUpd
         self.db.commit()
         return [ExpenseRead.model_validate(obj) for obj in created_objects]
 
-    def update(self, id: int, data: ExpenseUpdate) -> Optional[ExpenseRead]:
+    def update(self, id: int, data: ExpenseUpdate, current_user_id: int | None = None, current_user_role: str | None = None) -> Optional[ExpenseRead]:
         """
         Update an expense. When the user corrects the category and no active
         rule covers the description, learn a low-priority rule so future
@@ -133,6 +150,11 @@ class ExpenseService(BaseService[Expense, ExpenseRead, ExpenseCreate, ExpenseUpd
             existing = self.repository.get_by_id(id)
             if not existing:
                 return None
+
+            # Ownership check: non-admin users can only update own records
+            if current_user_role != "administrator" and current_user_id is not None:
+                if existing.user_id is not None and existing.user_id != current_user_id:
+                    return None
 
             previous_category_id = existing.category_id
             previous_description = existing.description
@@ -165,10 +187,15 @@ class ExpenseService(BaseService[Expense, ExpenseRead, ExpenseCreate, ExpenseUpd
 
         return result
 
-    def delete(self, id: int) -> bool:
+    def delete(self, id: int, current_user_id: int | None = None, current_user_role: str | None = None) -> bool:
         existing = self.repository.get_by_id(id)
         if existing is None:
             return False
+
+        # Ownership check: non-admin users can only delete own records
+        if current_user_role != "administrator" and current_user_id is not None:
+            if existing.user_id is not None and existing.user_id != current_user_id:
+                return False
 
         account_id = existing.account_id
         if not self.repository.delete(id):
@@ -211,6 +238,27 @@ class ExpenseService(BaseService[Expense, ExpenseRead, ExpenseCreate, ExpenseUpd
         except Exception as e:
             self.db.rollback()
             logger.warning("Could not learn category rule: %s", e)
+
+    # Ownership-aware methods
+    def get_by_id_and_user(self, expense_id: int, user_id: int, user_role: str) -> Optional[ExpenseRead]:
+        """Get expense by id, filtered by user_id (admins bypass filter)."""
+        expense = self.repository.get_by_id(expense_id)
+        if not expense:
+            return None
+        if user_role != "administrator" and expense.user_id is not None and expense.user_id != user_id:
+            return None
+        return ExpenseRead.model_validate(expense)
+
+    def get_all_for_user(self, user_id: int, user_role: str, page: int = 1, per_page: int = 50) -> List[ExpenseRead]:
+        """Get all expenses, filtered by user_id (admins see all)."""
+        if user_role == "administrator":
+            expenses = self.repository.get_all(page=page, per_page=per_page)
+        else:
+            expenses = self.repository.get_by_user(user_id)
+            # Paginate manually since get_by_user returns all
+            start = (page - 1) * per_page
+            expenses = expenses[start:start + per_page]
+        return [ExpenseRead.model_validate(exp) for exp in expenses]
 
     # Domain-specific methods
     def get_by_user(self, user_id: int) -> List[ExpenseRead]:

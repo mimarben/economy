@@ -40,7 +40,18 @@ class ImportService:
         self.categorization_service = CategorizationService(db)
         self.balance_service = AccountBalanceService(db)
 
-    def import_transactions_atomic(self, data: BulkImportRequest) -> Dict[str, Any]:
+    @staticmethod
+    def _validate_ownership(db: Session, user_id: int, account_id: int) -> None:
+        """Raise ValueError if the user does not own the given account."""
+        from models import AccountUser
+        stmt = select(AccountUser).where(
+            AccountUser.user_id == user_id,
+            AccountUser.account_id == account_id,
+        )
+        if db.execute(stmt).first() is None:
+            raise ValueError(f"ACCOUNT_NOT_OWNED: {account_id}")
+
+    def import_transactions_atomic(self, data: BulkImportRequest, user_id: int | None = None) -> Dict[str, Any]:
         """
         Creates both incomes and expenses in a single atomic database transaction.
 
@@ -52,6 +63,7 @@ class ImportService:
 
         Args:
             data: BulkImportRequest with expenses and incomes
+            user_id: When set, verifies that every touched account belongs to this user.
 
         Returns:
             Dict with counts of created resources
@@ -87,6 +99,18 @@ class ImportService:
                             income.source_id = flags["source_id"]
                         if flags["ignore_in_analysis"]:
                             income.ignore_in_analysis = True
+
+            # Step 1b: Validate ownership when user_id is provided
+            if user_id is not None:
+                seen_accounts: set[int] = set()
+                for item in data.expenses:
+                    if item.account_id is not None and item.account_id not in seen_accounts:
+                        self._validate_ownership(self.db, user_id, item.account_id)
+                        seen_accounts.add(item.account_id)
+                for item in data.incomes:
+                    if item.account_id is not None and item.account_id not in seen_accounts:
+                        self._validate_ownership(self.db, user_id, item.account_id)
+                        seen_accounts.add(item.account_id)
 
             # Step 2: Validate foreign keys for all expenses
             for item in data.expenses:

@@ -14,6 +14,7 @@ from schemas.imports.import_origin_schema import (
 from schemas.core.export_schema import export_schema
 
 from services.imports.import_origin_service import ImportOriginService
+from services.auth.auth_dependencies import get_current_user_id
 from services.core.response_service import Response
 from services.logs.logger_service import setup_logger
 
@@ -23,6 +24,11 @@ from db.database import get_db
 router = APIRouter()
 NAME = "import_origins"
 logger = setup_logger(NAME)
+
+# NOTE: ImportOrigin has NO user_id column — it is a global catalogue of
+# import origins (banks, brokers, etc.). All handlers below accept
+# current_user_id for consistency but do NOT filter by it because ownership
+# does not apply at this level.
 
 
 def _get_service(db: Session) -> ImportOriginService:
@@ -43,7 +49,11 @@ def handle_exception(e: Exception, action: str):
 
 
 @router.post("/import-origins")
-def create(payload: ImportOriginCreate, db: Session = Depends(get_db)):
+def create(
+    payload: ImportOriginCreate,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
     data, error = handle_validation(ImportOriginCreate, payload)
     if error:
         return error
@@ -57,7 +67,11 @@ def create(payload: ImportOriginCreate, db: Session = Depends(get_db)):
 
 
 @router.get("/import-origins/{origin_id:int}")
-def get_by_id(origin_id: int, db: Session = Depends(get_db)):
+def get_by_id(
+    origin_id: int,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
     service = _get_service(db)
     result = service.get_by_id(origin_id)
     if not result:
@@ -67,7 +81,10 @@ def get_by_id(origin_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/import-origins")
-def list_all(db: Session = Depends(get_db)):
+def list_all(
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
     service = _get_service(db)
     results = service.get_all()
     return Response.ok_data(
@@ -79,7 +96,12 @@ def list_all(db: Session = Depends(get_db)):
 
 
 @router.patch("/import-origins/{origin_id:int}")
-def update(origin_id: int, payload: ImportOriginUpdate, db: Session = Depends(get_db)):
+def update(
+    origin_id: int,
+    payload: ImportOriginUpdate,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
     data, error = handle_validation(ImportOriginUpdate, payload)
     if error:
         return error
@@ -98,7 +120,11 @@ def update(origin_id: int, payload: ImportOriginUpdate, db: Session = Depends(ge
 
 
 @router.delete("/import-origins/{origin_id:int}")
-def delete(origin_id: int, db: Session = Depends(get_db)):
+def delete(
+    origin_id: int,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
     try:
         service = _get_service(db)
         success = service.delete(origin_id)

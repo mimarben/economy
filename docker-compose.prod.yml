@@ -63,8 +63,12 @@ services:
       APP_ENV: production
       # date.today() en los resúmenes usa la zona del contenedor.
       TZ: Europe/Madrid
-      # nginx está delante; confía en X-Forwarded-*.
-      FORWARDED_ALLOW_IPS: "*"
+      # El frontend (nginx) actúa como proxy inverso; confía solo en su IP.
+      # En producción frontend y backend comparten la red economy-net.
+      # "*" es inseguro porque cualquier contenedor puede falsear cabeceras.
+      # Sustituir por la IP real del contenedor frontend o de nginx.
+      # Para desarrollo local (sin proxy externo), 127.0.0.1 basta.
+      FORWARDED_ALLOW_IPS: "127.0.0.1"
     depends_on:
       postgres:
         condition: service_healthy

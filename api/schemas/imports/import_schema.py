@@ -39,7 +39,7 @@ class IncomeImportCreate(BaseModel):
 
 class BulkImportRequest(BaseModel):
     """Schema for bulk import of incomes and expenses atomically."""
-    expenses: List[ExpenseImportCreate] = Field(default_factory=list)
-    incomes: List[IncomeImportCreate] = Field(default_factory=list)
+    expenses: List[ExpenseImportCreate] = Field(default_factory=list, max_length=500)
+    incomes: List[IncomeImportCreate] = Field(default_factory=list, max_length=500)
     # Option: auto_categorize transactions if category_id is null
     auto_categorize: bool = Field(default=True)

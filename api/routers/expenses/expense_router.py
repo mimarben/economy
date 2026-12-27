@@ -6,7 +6,7 @@ from schemas.expenses.expense_schema import ExpenseBase, ExpenseCreate, ExpenseU
 
 from services.expenses.expense_service import ExpenseService
 from services.core.response_service import Response
-from services.auth.auth_dependencies import get_current_user_id
+from services.auth.auth_dependencies import get_current_user_id, get_current_user_role
 
 from db.database import get_db
 from schemas.core.export_schema import export_schema
@@ -22,11 +22,15 @@ def _get_service(db: Session) -> ExpenseService:
 
 
 @router.post("/expenses")
-def create_expense(payload: ExpenseCreate, db: Session = Depends(get_db)):
+def create_expense(
+    payload: ExpenseCreate,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
     """Create a new expense."""
     service = _get_service(db)
     try:
-        result = service.create(payload)
+        result = service.create(payload, user_id=current_user_id)
     except ValueError as e:
         if str(e) == "DUPLICATE_TRANSACTION":
             return Response.error(_("DUPLICATE_TRANSACTION"), str(e), 409, name)
@@ -36,11 +40,15 @@ def create_expense(payload: ExpenseCreate, db: Session = Depends(get_db)):
 
 
 @router.post("/expenses/bulk")
-def create_expenses_bulk(payload: list[ExpenseCreate], db: Session = Depends(get_db)):
+def create_expenses_bulk(
+    payload: list[ExpenseCreate],
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
     """Create multiple expenses atomically (duplicates skipped)."""
     service = _get_service(db)
     try:
-        result = service.create_batch_atomic(payload)
+        result = service.create_batch_atomic(payload, user_id=current_user_id)
     except ValueError as e:
         return Response.error(_("FK_ERROR"), str(e), 400, name)
     return Response.ok_data(
@@ -52,10 +60,15 @@ def create_expenses_bulk(payload: list[ExpenseCreate], db: Session = Depends(get
 
 
 @router.get("/expenses/{expense_id:int}")
-def get_expense(expense_id: int, db: Session = Depends(get_db)):
-    """Get a single expense by ID."""
+def get_expense(
+    expense_id: int,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+    current_user_role: str = Depends(get_current_user_role),
+):
+    """Get a single expense by ID (own data only unless admin)."""
     service = _get_service(db)
-    result = service.get_by_id(expense_id)
+    result = service.get_by_id_and_user(expense_id, current_user_id, current_user_role)
 
     if not result:
         return Response.error(_("EXPENSE_NOT_FOUND"), _("NONE"), 404, name)
@@ -68,10 +81,12 @@ def list_expenses(
     page: int = Query(default=1, ge=1),
     per_page: int = Query(default=1000, ge=1, le=5000),
     db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+    current_user_role: str = Depends(get_current_user_role),
 ):
-    """Get expenses (newest first). Pagination params are optional."""
+    """Get expenses (newest first). Own data only unless admin."""
     service = _get_service(db)
-    results = service.get_all(page=page, per_page=per_page)
+    results = service.get_all_for_user(current_user_id, current_user_role, page=page, per_page=per_page)
 
     return Response.ok_data(
         [exp.model_dump() for exp in results],
@@ -82,11 +97,17 @@ def list_expenses(
 
 
 @router.patch("/expenses/{expense_id:int}")
-def update_expense(expense_id: int, payload: ExpenseUpdate, db: Session = Depends(get_db)):
-    """Update an expense."""
+def update_expense(
+    expense_id: int,
+    payload: ExpenseUpdate,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+    current_user_role: str = Depends(get_current_user_role),
+):
+    """Update an expense (own data only unless admin)."""
     service = _get_service(db)
     try:
-        result = service.update(expense_id, payload)
+        result = service.update(expense_id, payload, current_user_id=current_user_id, current_user_role=current_user_role)
     except ValueError as e:
         return Response.error(_("FK_ERROR"), str(e), 400, name)
 
@@ -97,10 +118,15 @@ def update_expense(expense_id: int, payload: ExpenseUpdate, db: Session = Depend
 
 
 @router.delete("/expenses/{expense_id:int}")
-def delete_expense(expense_id: int, db: Session = Depends(get_db)):
-    """Delete an expense."""
+def delete_expense(
+    expense_id: int,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+    current_user_role: str = Depends(get_current_user_role),
+):
+    """Delete an expense (own data only unless admin)."""
     service = _get_service(db)
-    success = service.delete(expense_id)
+    success = service.delete(expense_id, current_user_id=current_user_id, current_user_role=current_user_role)
 
     if not success:
         return Response.error(_("EXPENSE_NOT_FOUND"), _("NONE"), 404, name)

@@ -8,14 +8,19 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.ext.compiler import compiles
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import JSONB, ARRAY
 
 
-# SQLite has no native JSONB. Compile JSONB columns as JSON when building the
-# in-memory schema (Base.metadata contains every model, including JSONB ones).
+# SQLite has no native JSONB or ARRAY. Compile them as JSON/TEXT when building
+# the in-memory schema (Base.metadata contains every model, including these).
 @compiles(JSONB, "sqlite")
 def _compile_jsonb_sqlite(type_, compiler, **kw):
     return "JSON"
+
+
+@compiles(ARRAY, "sqlite")
+def _compile_array_sqlite(type_, compiler, **kw):
+    return "TEXT"
 
 
 from models import Base  # noqa: E402  (shim must register before create_all)

@@ -148,6 +148,23 @@ class AccountService(BaseService[Account, AccountRead, AccountCreate, AccountUpd
             self.db.refresh(account)
             return self.read_schema.model_validate(account)
 
+    def get_for_wealth(self, user_id: int) -> list[AccountRead]:
+        """Get accounts associated with a user via account_users."""
+        objs = self.repository.get_for_wealth(user_id)
+        return [self.read_schema.model_validate(obj) for obj in objs]
+
+    def is_user_owner(self, account_id: int, user_id: int) -> bool:
+        """Check if a user is associated with an account."""
+        account = self.repository.get_by_id(account_id)
+        if not account:
+            return False
+        return any(u.id == user_id for u in account.users)
+
+    def _get_user_account_ids(self, user_id: int) -> set[int]:
+        """Get all account IDs accessible by a user."""
+        accounts = self.repository.get_for_wealth(user_id)
+        return {a.id for a in accounts}
+
     def _set_account_users(self, account_id: int, user_ids: list[int]) -> None:
         """Set users for an account (replaces existing associations)."""
         # Delete existing associations

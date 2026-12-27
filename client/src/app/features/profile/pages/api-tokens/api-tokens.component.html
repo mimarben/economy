@@ -1,0 +1,140 @@
+<div class="api-tokens-page">
+
+  <!-- Token recién creado: banner destacado -->
+  @if (createdToken) {
+    <mat-card class="token-created-card" appearance="outlined">
+      <mat-card-header>
+        <mat-icon mat-card-avatar color="primary">vpn_key</mat-icon>
+        <mat-card-title>Token creado: {{ createdToken.name }}</mat-card-title>
+        <mat-card-subtitle>Guarda este token ahora. No se mostrará de nuevo.</mat-card-subtitle>
+      </mat-card-header>
+      <mat-card-content>
+        <div class="token-raw">
+          <code>{{ createdToken.token }}</code>
+          <button mat-icon-button color="primary" (click)="copyToken(createdToken.token)"
+                  [attr.aria-label]="'api_token.copy_token' | translate">
+            <mat-icon>content_copy</mat-icon>
+          </button>
+        </div>
+      </mat-card-content>
+      <mat-card-actions>
+        <button mat-stroked-button (click)="dismissToken()">Cerrar</button>
+      </mat-card-actions>
+    </mat-card>
+  }
+
+  <!-- Sin caducidad: advertencia global -->
+  @if (hasNoExpiryTokens) {
+    <mat-card class="no-expiry-warning" appearance="outlined">
+      <mat-card-content>
+        <mat-icon color="warn">warning_amber</mat-icon>
+        <span>Tienes tokens sin fecha de caducidad. Se recomienda establecer una.</span>
+      </mat-card-content>
+    </mat-card>
+  }
+
+  <!-- Barra de acciones -->
+  <div class="page-actions">
+    <h2>Tokens de API</h2>
+    <button mat-flat-button color="primary" (click)="openCreateDialog()">
+      <mat-icon>add</mat-icon>
+      Nuevo token
+    </button>
+  </div>
+
+  <!-- Tabla -->
+  @if (loading) {
+    <div class="loading-row">
+      <mat-spinner diameter="36"></mat-spinner>
+    </div>
+  } @else if (tokens.length === 0) {
+    <mat-card class="empty-state" appearance="outlined">
+      <mat-card-content>
+        <mat-icon>vpn_key_off</mat-icon>
+        <p>No tienes tokens de API creados.</p>
+        <p class="hint">
+          Los tokens permiten que aplicaciones externas (como el brain de inversiones)
+          accedan a tus datos de forma segura.
+        </p>
+      </mat-card-content>
+    </mat-card>
+  } @else {
+    <div class="table-wrapper mat-elevation-z1">
+      <table mat-table [dataSource]="tokens">
+
+        <!-- Nombre -->
+        <ng-container matColumnDef="name">
+          <th mat-header-cell *matHeaderCellDef>Nombre</th>
+          <td mat-cell *matCellDef="let t">{{ t.name }}</td>
+        </ng-container>
+
+        <!-- Prefijo -->
+        <ng-container matColumnDef="prefix">
+          <th mat-header-cell *matHeaderCellDef>Prefijo</th>
+          <td mat-cell *matCellDef="let t"><code>{{ t.prefix }}…</code></td>
+        </ng-container>
+
+        <!-- Scopes -->
+        <ng-container matColumnDef="scopes">
+          <th mat-header-cell *matHeaderCellDef>Permisos</th>
+          <td mat-cell *matCellDef="let t">
+            <mat-chip-set>
+              @for (s of t.scopes; track s) {
+                <mat-chip [color]="'primary'" highlighted=false>{{ scopeLabel(s) }}</mat-chip>
+              }
+            </mat-chip-set>
+          </td>
+        </ng-container>
+
+        <!-- Caducidad -->
+        <ng-container matColumnDef="expires">
+          <th mat-header-cell *matHeaderCellDef>Caducidad</th>
+          <td mat-cell *matCellDef="let t">
+            @if (t.expires_at) {
+              {{ t.expires_at | date:'dd/MM/yyyy' }}
+            } @else {
+              <span class="no-expiry">Sin caducidad</span>
+            }
+          </td>
+        </ng-container>
+
+        <!-- Último uso -->
+        <ng-container matColumnDef="lastUsed">
+          <th mat-header-cell *matHeaderCellDef>Último uso</th>
+          <td mat-cell *matCellDef="let t">
+            {{ t.last_used_at ? (t.last_used_at | date:'dd/MM/yyyy HH:mm') : 'Nunca' }}
+          </td>
+        </ng-container>
+
+        <!-- Estado -->
+        <ng-container matColumnDef="status">
+          <th mat-header-cell *matHeaderCellDef>Estado</th>
+          <td mat-cell *matCellDef="let t">
+            <mat-chip [color]="statusColor(t.status)" [highlighted]="t.status === 'active'">
+              @if (t.status === 'active') { Activo }
+              @else if (t.status === 'expired') { Caducado }
+              @else { Anulado }
+            </mat-chip>
+          </td>
+        </ng-container>
+
+        <!-- Acciones -->
+        <ng-container matColumnDef="actions">
+          <th mat-header-cell *matHeaderCellDef></th>
+          <td mat-cell *matCellDef="let t">
+            @if (t.status === 'active') {
+              <button mat-stroked-button color="warn" (click)="confirmRevoke(t)">
+                <mat-icon>block</mat-icon>
+                Anular
+              </button>
+            }
+          </td>
+        </ng-container>
+
+        <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+        <tr mat-row *matRowDef="let row; columns: displayedColumns;"></tr>
+      </table>
+    </div>
+  }
+
+</div>

@@ -11,6 +11,7 @@ from schemas.core.export_schema import export_schema
 from services.incomes.income_category_service import IncomesCategoryService
 from db.database import get_db
 from services.core.response_service import Response
+# Ownership: no aplica — las categorías de ingreso son globales, no tienen user_id
 
 
 router = APIRouter()

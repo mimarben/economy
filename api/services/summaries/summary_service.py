@@ -22,7 +22,8 @@ class SummaryService:
     def get_summary(
         self,
         start_date: date,
-        end_date: date
+        end_date: date,
+        user_id: int | None = None
     ) -> SummaryResponse:
         """
         Get comprehensive summary for a date range.
@@ -30,6 +31,7 @@ class SummaryService:
         Args:
             start_date: Start of period (inclusive)
             end_date: End of period (inclusive)
+            user_id: If provided, filter by this user's transactions
             
         Returns:
             SummaryResponse with aggregated data
@@ -39,12 +41,12 @@ class SummaryService:
             raise ValueError("start_date must be <= end_date")
 
         # Fetch aggregated data
-        totals_by_category_raw = self.repository.get_totals_by_category(start_date, end_date)
-        totals_by_source_raw = self.repository.get_totals_by_source(start_date, end_date)
-        totals_by_user_raw = self.repository.get_totals_by_user(start_date, end_date)
-        totals_over_time_raw = self.repository.get_totals_over_time(start_date, end_date)
+        totals_by_category_raw = self.repository.get_totals_by_category(start_date, end_date, user_id=user_id)
+        totals_by_source_raw = self.repository.get_totals_by_source(start_date, end_date, user_id=user_id)
+        totals_by_user_raw = self.repository.get_totals_by_user(start_date, end_date, user_id=user_id)
+        totals_over_time_raw = self.repository.get_totals_over_time(start_date, end_date, user_id=user_id)
         total_income, total_expense, tx_count = self.repository.get_income_vs_expense(
-            start_date, end_date
+            start_date, end_date, user_id=user_id
         )
 
         # Build response objects
@@ -105,19 +107,19 @@ class SummaryService:
             income_vs_expense=income_vs_expense
         )
 
-    def get_today_summary(self) -> SummaryResponse:
+    def get_today_summary(self, user_id: int | None = None) -> SummaryResponse:
         """Get summary for today only."""
         today = date.today()
-        return self.get_summary(today, today)
+        return self.get_summary(today, today, user_id=user_id)
 
-    def get_week_summary(self) -> SummaryResponse:
+    def get_week_summary(self, user_id: int | None = None) -> SummaryResponse:
         """Get summary for current week (Monday-Sunday)."""
         today = date.today()
         start = today - timedelta(days=today.weekday())  # Monday
         end = start + timedelta(days=6)  # Sunday
-        return self.get_summary(start, end)
+        return self.get_summary(start, end, user_id=user_id)
 
-    def get_month_summary(self) -> SummaryResponse:
+    def get_month_summary(self, user_id: int | None = None) -> SummaryResponse:
         """Get summary for current month."""
         today = date.today()
         start = today.replace(day=1)
@@ -128,11 +130,11 @@ class SummaryService:
         else:
             end = date(today.year, today.month + 1, 1) - timedelta(days=1)
         
-        return self.get_summary(start, end)
+        return self.get_summary(start, end, user_id=user_id)
 
-    def get_year_summary(self) -> SummaryResponse:
+    def get_year_summary(self, user_id: int | None = None) -> SummaryResponse:
         """Get summary for current year."""
         today = date.today()
         start = date(today.year, 1, 1)
         end = date(today.year, 12, 31)
-        return self.get_summary(start, end)
+        return self.get_summary(start, end, user_id=user_id)

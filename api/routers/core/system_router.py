@@ -9,12 +9,13 @@ from utils.i18n import _
 router = APIRouter()
 name = "core"
 
+# Ownership: no aplica — los endpoints de sistema son infraestructura pública y no contienen datos de usuario.
 @router.get("/core/db-info")
 def get_db_info(db: Session = Depends(get_db)):
     """
     Get database engine information.
 
-    Infrastructure endpoint.
+    Infrastructure endpoint — no ownership filtering.
     """
     try:
         engine = db.get_bind()

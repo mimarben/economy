@@ -14,6 +14,7 @@ from schemas.imports.import_profile_schema import (
 from schemas.core.export_schema import export_schema
 
 from services.imports.import_profile_service import ImportProfileService
+from services.auth.auth_dependencies import get_current_user_id
 from services.core.response_service import Response
 from services.logs.logger_service import setup_logger
 
@@ -23,6 +24,10 @@ from db.database import get_db
 router = APIRouter()
 NAME = "import_profiles"
 logger = setup_logger(NAME)
+
+# NOTE: ImportProfile has NO user_id column — it is a global configuration
+# for file parsing profiles attached to an ImportOrigin. Ownership filtering
+# does not apply at this level.
 
 
 def get_service(db: Session) -> ImportProfileService:
@@ -42,7 +47,11 @@ def handle_exception(e: Exception, action: str):
 
 
 @router.post("/import-profiles")
-def create(payload: ImportProfileCreate, db: Session = Depends(get_db)):
+def create(
+    payload: ImportProfileCreate,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
     data, error = handle_validation(ImportProfileCreate, payload)
     if error:
         return error
@@ -55,7 +64,11 @@ def create(payload: ImportProfileCreate, db: Session = Depends(get_db)):
 
 
 @router.get("/import-profiles/{profile_id:int}")
-def get_by_id(profile_id: int, db: Session = Depends(get_db)):
+def get_by_id(
+    profile_id: int,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
     result = get_service(db).get_by_id(profile_id)
     if not result:
         return Response.error(_("IMPORT_PROFILE_NOT_FOUND"), _("NONE"), 404, NAME)
@@ -64,7 +77,10 @@ def get_by_id(profile_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/import-profiles")
-def list_all(db: Session = Depends(get_db)):
+def list_all(
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
     results = get_service(db).get_all()
     return Response.ok_data(
         [r.model_dump() for r in results],
@@ -75,7 +91,12 @@ def list_all(db: Session = Depends(get_db)):
 
 
 @router.patch("/import-profiles/{profile_id:int}")
-def update(profile_id: int, payload: ImportProfileUpdate, db: Session = Depends(get_db)):
+def update(
+    profile_id: int,
+    payload: ImportProfileUpdate,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
     data, error = handle_validation(ImportProfileUpdate, payload)
     if error:
         return error
@@ -93,7 +114,11 @@ def update(profile_id: int, payload: ImportProfileUpdate, db: Session = Depends(
 
 
 @router.delete("/import-profiles/{profile_id:int}")
-def delete(profile_id: int, db: Session = Depends(get_db)):
+def delete(
+    profile_id: int,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
     try:
         success = get_service(db).delete(profile_id)
 

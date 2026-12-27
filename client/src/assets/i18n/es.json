@@ -8,7 +8,9 @@
     "current_required": "Introduce tu contraseña actual",
     "new_password": "Contraseña nueva",
     "new_required": "Introduce una contraseña nueva",
-    "confirm_password": "Confirma la contraseña nueva"
+    "confirm_password": "Confirma la contraseña nueva",
+    "tokens": "Tokens de API",
+    "new_token": "Nuevo token"
   },
   "header": {
     "user": "Usuario",
@@ -1330,5 +1332,38 @@
     "pct": "%",
     "none": "Esta inversión no tiene instrumentos. Añade uno con el botón superior.",
     "edit_on_investments_page": "La composición se gestiona desde la tabla de inversiones (botón + al expandir)."
+  },
+  "api_token": {
+    "page_title": "Tokens de API",
+    "created": "Token creado correctamente",
+    "revoked": "Token anulado",
+    "revoke_confirm": "¿Anular el token \"{name}\"? Las aplicaciones que lo usen perderán el acceso inmediatamente.",
+    "copy_warning": "Guarda este token ahora. No se mostrará de nuevo.",
+    "no_expiry_warning": "Este token no tiene fecha de caducidad. Se recomienda establecer una.",
+    "no_expiry": "Sin caducidad",
+    "expires_in_days": "Caduca en {days} días",
+    "expires_at": "Caduca el {date}",
+    "never": "Nunca",
+    "scopes_read": "Lectura",
+    "scopes_write": "Escritura",
+    "last_used": "Último uso",
+    "last_used_never": "Nunca usado",
+    "status": "Estado",
+    "status_active": "Activo",
+    "status_expired": "Caducado",
+    "status_revoked": "Anulado",
+    "name_help": "Ej: brain-sync, backup-automatico",
+    "name_placeholder": "Nombre descriptivo",
+    "expiry_label": "Caducidad",
+    "expiry_30": "30 días",
+    "expiry_90": "90 días",
+    "expiry_365": "365 días",
+    "expiry_custom": "Fecha concreta",
+    "expiry_never": "Sin caducidad",
+    "copy_token": "Copiar token",
+    "copied": "Copiado",
+    "create_title": "Crear token de API",
+    "empty_list": "No tienes tokens de API creados",
+    "empty_help": "Los tokens permiten que aplicaciones externas (como el brain de inversiones) accedan a tus datos de forma segura."
   }
 }

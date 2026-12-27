@@ -83,6 +83,8 @@ class ProductionConfig(Config):
     def validate(cls):
         if not cls.JWT_SECRET_KEY:
             raise ValueError("JWT_SECRET_KEY must be set in production environment")
+        if not os.getenv("API_TOKEN_PEPPER"):
+            raise ValueError("API_TOKEN_PEPPER must be set in production environment")
 
 
 def get_config() -> type[Config]:

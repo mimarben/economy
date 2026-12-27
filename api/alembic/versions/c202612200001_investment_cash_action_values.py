@@ -25,6 +25,4 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     # PostgreSQL does not support removing enum labels without rebuilding the type.
-    pass
-		-0.15	34.51	
-06/12/2026	Otros gastos	Transferencias	Pago en Revolut**9250*		-60.00	34.66	
+    pass	

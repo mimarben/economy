@@ -3,6 +3,8 @@ from fastapi.routing import APIRouter
 
 from routers.ai.transactions_ai_router import router as transactions_ai_router
 from routers.auth.auth_router import router as auth_router
+from routers.analysis.portfolio_router import router as analysis_router
+from routers.auth.token_router import router as token_router
 from routers.cards.card_router import router as card_router
 from routers.category_rules.category_rules_router import router as category_rules_router
 from routers.category_rules.source_rules_router import router as source_rules_router
@@ -73,3 +75,5 @@ def register_routers(app: FastAPI, url_prefix: str = "") -> None:
             dependencies=[Depends(require_access_token)],
         )
     app.include_router(auth_router, prefix=url_prefix)
+    app.include_router(analysis_router, prefix=url_prefix)
+    app.include_router(token_router, prefix=url_prefix)

@@ -14,6 +14,7 @@ from services.finance.account_service import AccountService
 from services.finance.account_balance_service import AccountBalanceService
 from services.core.response_service import Response
 from services.logs.logger_service import setup_logger
+from services.auth.auth_dependencies import get_current_user_id, get_current_user_role
 
 from db.database import get_db
 
@@ -28,7 +29,7 @@ def _get_service(db: Session) -> AccountService:
 
 
 @router.post("/accounts")
-def create(payload: AccountCreate, db: Session = Depends(get_db)):
+def create(payload: AccountCreate, db: Session = Depends(get_db), current_user_id: int = Depends(get_current_user_id)):
     """Create a new account."""
     try:
         data = AccountCreate.model_validate(payload)
@@ -37,6 +38,11 @@ def create(payload: AccountCreate, db: Session = Depends(get_db)):
 
     try:
         service = _get_service(db)
+        # Asignar al usuario actual si no se especificaron otros usuarios
+        if not data.user_ids:
+            data.user_ids = [current_user_id]
+        elif current_user_id not in data.user_ids:
+            data.user_ids.append(current_user_id)
         result = service.create(data)
         return Response.ok_data(result.model_dump(), _("ACCOUNT_CREATED"), 201, NAME)
     except ValueError as e:
@@ -48,21 +54,16 @@ def create(payload: AccountCreate, db: Session = Depends(get_db)):
 
 
 @router.get("/accounts/{id_account:int}")
-def get_by_id(id_account: int, db: Session = Depends(get_db)):
-    print("🔥 ENDPOINT GET_BY_ID HIT")
-    print("🔥 ENDPOINT GET_BY_ID HIT")
-    
+def get_by_id(id_account: int, db: Session = Depends(get_db), current_user_id: int = Depends(get_current_user_id), current_user_role: str = Depends(get_current_user_role)):
     """Get a single account by ID."""
     try:
         service = _get_service(db)
+        # Admin bypass: administrators can access any account
+        if current_user_role != "administrator" and not service.is_user_owner(id_account, current_user_id):
+            return Response.error(_("FORBIDDEN"), _("AUTH_FORBIDDEN"), 403, NAME)
         result = service.get_by_id(id_account)
-        print("IBAN ORM:", result.iban)
-        print("RAW ORM:", result)
-        print("RAW IBAN:", result.iban)
-        print("RAW __dict__:", result.__dict__)
         if not result:
             return Response.error(_("ACCOUNT_NOT_FOUND"), _("NONE"), 404, NAME)
-          # 👇 DEBUG AQUÍ
         return Response.ok_data(result.model_dump(), _("ACCOUNT_FOUND"), 200, NAME)
     except Exception as e:
         logger = setup_logger(NAME or "default_error_source")
@@ -71,11 +72,11 @@ def get_by_id(id_account: int, db: Session = Depends(get_db)):
 
 
 @router.get("/accounts")
-def list_all(db: Session = Depends(get_db)):
-    """Get all accounts."""
+def list_all(db: Session = Depends(get_db), current_user_id: int = Depends(get_current_user_id), current_user_role: str = Depends(get_current_user_role)):
+    """Get all accounts for the current user (admin: all accounts)."""
     try:
         service = _get_service(db)
-        results = service.get_all()
+        results = service.get_for_wealth(user_id=None if current_user_role == "administrator" else current_user_id)
 
         return Response.ok_data(
             [r.model_dump() for r in results],
@@ -90,7 +91,7 @@ def list_all(db: Session = Depends(get_db)):
 
 
 @router.patch("/accounts/{id_account:int}")
-def update(id_account: int, payload: AccountUpdate, db: Session = Depends(get_db)):
+def update(id_account: int, payload: AccountUpdate, db: Session = Depends(get_db), current_user_id: int = Depends(get_current_user_id), current_user_role: str = Depends(get_current_user_role)):
     """Update an account."""
     try:
         data = AccountUpdate.model_validate(payload)
@@ -99,6 +100,9 @@ def update(id_account: int, payload: AccountUpdate, db: Session = Depends(get_db
 
     try:
         service = _get_service(db)
+        # Ownership: admin bypass
+        if current_user_role != "administrator" and not service.is_user_owner(id_account, current_user_id):
+            return Response.error(_("FORBIDDEN"), _("AUTH_FORBIDDEN"), 403, NAME)
         result = service.update(id_account, data)
 
         if not result:
@@ -114,8 +118,11 @@ def update(id_account: int, payload: AccountUpdate, db: Session = Depends(get_db
 
 
 @router.get("/accounts/{id_account:int}/balance-history")
-def balance_history(id_account: int, db: Session = Depends(get_db)):
-    if not AccountService(db).get_by_id(id_account):
+def balance_history(id_account: int, db: Session = Depends(get_db), current_user_id: int = Depends(get_current_user_id), current_user_role: str = Depends(get_current_user_role)):
+    service = AccountService(db)
+    if current_user_role != "administrator" and not service.is_user_owner(id_account, current_user_id):
+        return Response.error(_("FORBIDDEN"), _("AUTH_FORBIDDEN"), 403, NAME)
+    if not service.get_by_id(id_account):
         return Response.error(_("ACCOUNT_NOT_FOUND"), _("NONE"), 404, NAME)
     history = AccountBalanceService(db).history(id_account)
     return Response.ok_data(
@@ -131,6 +138,8 @@ def reconcile_balance(
     id_account: int,
     payload: AccountReconcile,
     db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+    current_user_role: str = Depends(get_current_user_role),
 ):
     try:
         data = AccountReconcile.model_validate(payload)
@@ -138,7 +147,10 @@ def reconcile_balance(
         return Response.error(_("VALIDATION_ERROR"), e.errors(), 400, NAME)
 
     try:
-        result = AccountService(db).reconcile(id_account, data)
+        service = AccountService(db)
+        if current_user_role != "administrator" and not service.is_user_owner(id_account, current_user_id):
+            return Response.error(_("FORBIDDEN"), _("AUTH_FORBIDDEN"), 403, NAME)
+        result = service.reconcile(id_account, data)
     except ValueError as e:
         return Response.error(_("INVALID_DATA"), str(e), 400, NAME)
     if not result:
@@ -150,6 +162,8 @@ def reconcile_balance(
 def recalculate_balance(
     id_account: int,
     db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+    current_user_role: str = Depends(get_current_user_role),
 ):
     """Recalculate the account balance from its checkpoint + movements.
 
@@ -158,6 +172,9 @@ def recalculate_balance(
     """
     from services.finance.account_balance_service import AccountBalanceService
     try:
+        service = AccountService(db)
+        if current_user_role != "administrator" and not service.is_user_owner(id_account, current_user_id):
+            return Response.error(_("FORBIDDEN"), _("AUTH_FORBIDDEN"), 403, NAME)
         balance = AccountBalanceService(db).recalculate(id_account)
         if balance is None:
             return Response.error(
@@ -181,10 +198,12 @@ def recalculate_balance(
 
 
 @router.delete("/accounts/{id_account:int}")
-def delete(id_account: int, db: Session = Depends(get_db)):
+def delete(id_account: int, db: Session = Depends(get_db), current_user_id: int = Depends(get_current_user_id), current_user_role: str = Depends(get_current_user_role)):
     """Delete an account."""
     try:
         service = _get_service(db)
+        if current_user_role != "administrator" and not service.is_user_owner(id_account, current_user_id):
+            return Response.error(_("FORBIDDEN"), _("AUTH_FORBIDDEN"), 403, NAME)
         success = service.delete(id_account)
 
         if not success:

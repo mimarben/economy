@@ -11,6 +11,7 @@ from schemas.core.export_schema import export_schema
 from services.expenses.expense_category_service import ExpensesCategoryService
 from db.database import get_db
 from services.core.response_service import Response
+# Ownership: no aplica — las categorías de gasto son globales, no tienen user_id
 
 
 router = APIRouter()

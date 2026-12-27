@@ -22,6 +22,14 @@ class ExpenseRepository(BaseRepository[Expense]):
         stmt = self._base_query().where(Expense.user_id == user_id)
         return list(self.db.execute(stmt).scalars().all())
 
+    def get_by_id_and_user(self, expense_id: int, user_id: int) -> Optional[Expense]:
+        """Get expense by id and user_id."""
+        stmt = self._base_query().where(
+            Expense.id == expense_id,
+            Expense.user_id == user_id
+        )
+        return self.db.execute(stmt).scalars().one_or_none()
+
     def get_by_category(self, category_id: int) -> List[Expense]:
         """Get all expenses in a specific category."""
         stmt = self._base_query().where(Expense.category_id == category_id)

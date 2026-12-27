@@ -1,6 +1,6 @@
 """Repository for Income entity following segregated interfaces."""
 from decimal import Decimal
-from typing import Optional
+from typing import List, Optional
 from sqlalchemy import and_, func, or_, select
 from repositories.core.base_repository import BaseRepository
 from models import Income, Source, IncomesCategory, Account
@@ -11,6 +11,19 @@ class IncomeRepository(BaseRepository[Income]):
 
     def __init__(self, db):
         super().__init__(db, Income)
+
+    def get_by_user(self, user_id: int) -> List[Income]:
+        """Get all incomes for a specific user."""
+        stmt = self._base_query().where(Income.user_id == user_id)
+        return list(self.db.execute(stmt).scalars().all())
+
+    def get_by_id_and_user(self, income_id: int, user_id: int) -> Optional[Income]:
+        """Get income by id and user_id."""
+        stmt = self._base_query().where(
+            Income.id == income_id,
+            Income.user_id == user_id
+        )
+        return self.db.execute(stmt).scalars().one_or_none()
 
     def source_exists(self, source_id: int) -> bool:
         stmt = select(Source).where(Source.id == source_id)

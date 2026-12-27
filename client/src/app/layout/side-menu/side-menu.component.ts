@@ -22,8 +22,9 @@ interface MenuSection {
 }
 
 const TOP_LINKS: MenuLink[] = [
-  { label: 'home.title',    route: '/',            icon: 'home',   exact: true },
-  { label: 'profile.title', route: '/profile',     icon: 'person' }
+  { label: 'home.title',    route: '/',            icon: 'home',      exact: true },
+  { label: 'profile.title', route: '/profile',     icon: 'person' },
+  { label: 'profile.tokens', route: '/profile/tokens', icon: 'vpn_key' },
 ];
 
 // User management section, rendered only for administrators.

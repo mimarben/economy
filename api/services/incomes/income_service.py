@@ -17,14 +17,25 @@ logger = setup_logger("income_service")
 class IncomeService(BaseService[Income, IncomeRead, IncomeCreate, IncomeUpdate]):
     """Service for Income domain logic."""
 
-    def __init__(self, db: Session):
+    def __init__(self, db: Session, user_id: int | None = None):
         super().__init__(
             db=db,
             model=Income,
             repository=IncomeRepository(db),
             read_schema=IncomeRead
         )
+        self.user_id = user_id
         self.balance_service = AccountBalanceService(db)
+
+    def get_all(self, page: int = 1, per_page: int = 50):
+        if self.user_id is not None:
+            return self.get_by_user(self.user_id)
+        return super().get_all(page=page, per_page=per_page)
+
+    def get_all_unpaginated(self):
+        if self.user_id is not None:
+            return self.get_by_user(self.user_id)
+        return super().get_all_unpaginated()
 
     @staticmethod
     def _to_income_model_kwargs(data: IncomeCreate) -> dict:
@@ -49,7 +60,7 @@ class IncomeService(BaseService[Income, IncomeRead, IncomeCreate, IncomeUpdate])
         }
         return {k: v for k, v in payload.items() if k in allowed}
 
-    def create(self, data: IncomeCreate) -> IncomeRead:
+    def create(self, data: IncomeCreate, user_id: int | None = None) -> IncomeRead:
         is_valid, error = self.repository.validate_foreign_keys(
             source_id=data.source_id,
             category_id=data.category_id,
@@ -65,7 +76,10 @@ class IncomeService(BaseService[Income, IncomeRead, IncomeCreate, IncomeUpdate])
             description=data.description,
         )
 
-        obj = Income(**self._to_income_model_kwargs(data), dedup_hash=dedup_hash)
+        kwargs = self._to_income_model_kwargs(data)
+        if user_id is not None:
+            kwargs["user_id"] = user_id
+        obj = Income(**kwargs, dedup_hash=dedup_hash)
 
         try:
             with self.db.begin_nested():
@@ -83,7 +97,7 @@ class IncomeService(BaseService[Income, IncomeRead, IncomeCreate, IncomeUpdate])
 
         return IncomeRead.model_validate(obj)
 
-    def update(self, id: int, data: IncomeUpdate) -> Optional[IncomeRead]:
+    def update(self, id: int, data: IncomeUpdate, current_user_id: int | None = None, current_user_role: str | None = None) -> Optional[IncomeRead]:
         """
         Update an income. When the user corrects the category and no active
         rule covers the description, learn a low-priority rule so future
@@ -93,6 +107,11 @@ class IncomeService(BaseService[Income, IncomeRead, IncomeCreate, IncomeUpdate])
             existing = self.repository.get_by_id(id)
             if not existing:
                 return None
+
+            # Ownership check: non-admin users can only update own records
+            if current_user_role != "administrator" and current_user_id is not None:
+                if existing.user_id is not None and existing.user_id != current_user_id:
+                    return None
 
             previous_category_id = existing.category_id
             previous_description = existing.description
@@ -125,10 +144,15 @@ class IncomeService(BaseService[Income, IncomeRead, IncomeCreate, IncomeUpdate])
 
         return result
 
-    def delete(self, id: int) -> bool:
+    def delete(self, id: int, current_user_id: int | None = None, current_user_role: str | None = None) -> bool:
         existing = self.repository.get_by_id(id)
         if existing is None:
             return False
+
+        # Ownership check: non-admin users can only delete own records
+        if current_user_role != "administrator" and current_user_id is not None:
+            if existing.user_id is not None and existing.user_id != current_user_id:
+                return False
 
         account_id = existing.account_id
         if not self.repository.delete(id):
@@ -136,6 +160,12 @@ class IncomeService(BaseService[Income, IncomeRead, IncomeCreate, IncomeUpdate])
         self.balance_service.recalculate_many({account_id})
         self.db.commit()
         return True
+
+    # Domain-specific methods
+    def get_by_user(self, user_id: int):
+        """Get all incomes for a specific user."""
+        incomes = self.repository.get_by_user(user_id)
+        return [IncomeRead.model_validate(inc) for inc in incomes]
 
     def _learn_category_rule(
         self, description: str, category_id: int, transaction_type
@@ -172,7 +202,27 @@ class IncomeService(BaseService[Income, IncomeRead, IncomeCreate, IncomeUpdate])
             self.db.rollback()
             logger.warning("Could not learn category rule: %s", e)
 
-    def create_batch_atomic(self, items: List[IncomeCreate]) -> List[IncomeRead]:
+    # Ownership-aware methods
+    def get_by_id_and_user(self, income_id: int, user_id: int, user_role: str) -> Optional[IncomeRead]:
+        """Get income by id, filtered by user_id (admins bypass filter)."""
+        income = self.repository.get_by_id(income_id)
+        if not income:
+            return None
+        if user_role != "administrator" and income.user_id is not None and income.user_id != user_id:
+            return None
+        return IncomeRead.model_validate(income)
+
+    def get_all_for_user(self, user_id: int, user_role: str, page: int = 1, per_page: int = 50) -> List[IncomeRead]:
+        """Get all incomes, filtered by user_id (admins see all)."""
+        if user_role == "administrator":
+            incomes = self.repository.get_all(page=page, per_page=per_page)
+        else:
+            incomes = self.repository.get_by_user(user_id)
+            start = (page - 1) * per_page
+            incomes = incomes[start:start + per_page]
+        return [IncomeRead.model_validate(inc) for inc in incomes]
+
+    def create_batch_atomic(self, items: List[IncomeCreate], user_id: int | None = None) -> List[IncomeRead]:
         """Create multiple incomes atomically (all-or-nothing)."""
         if not items:
             return []
@@ -204,7 +254,10 @@ class IncomeService(BaseService[Income, IncomeRead, IncomeCreate, IncomeUpdate])
             if self.repository.exists_by_dedup(item.account_id, dedup_hash):
                 continue
 
-            obj = Income(**self._to_income_model_kwargs(item), dedup_hash=dedup_hash)
+            kwargs = self._to_income_model_kwargs(item)
+            if user_id is not None:
+                kwargs["user_id"] = user_id
+            obj = Income(**kwargs, dedup_hash=dedup_hash)
 
             # SAVEPOINT per row: a duplicate only rolls back its own insert.
             try:

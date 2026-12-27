@@ -1,4 +1,6 @@
-"""Router for Bank endpoints following ISP - Dependency Inversion Principle."""
+"""Router for Bank endpoints following ISP - Dependency Inversion Principle.
+NOTE: Banks are global entities (no user ownership).
+"""
 from fastapi import APIRouter, Body, Depends, Query, Request
 from typing import Any
 from sqlalchemy.orm import Session
@@ -14,6 +16,7 @@ from services.logs.logger_service import setup_logger
 
 from services.core.response_service import Response
 
+from services.auth.auth_dependencies import get_current_user_id
 from db.database import get_db
 
 
@@ -27,7 +30,13 @@ def _get_service(db: Session) -> BankService:
 
 
 @router.post("/banks")
-def create(payload: BankCreate, db: Session = Depends(get_db)):
+def create(
+    payload: BankCreate,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    # Ownership: global — banks/sources are catalog data shared by all users.
+    # current_user_id is accepted for consistency but not used to filter.
     """Create a new bank."""
     try:
         data = BankCreate.model_validate(payload)
@@ -47,7 +56,13 @@ def create(payload: BankCreate, db: Session = Depends(get_db)):
 
 
 @router.get("/banks/{id:int}")
-def get_by_id(id: int, db: Session = Depends(get_db)):
+def get_by_id(
+    id: int,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    # Ownership: global — banks/sources are catalog data shared by all users.
+    # current_user_id is accepted for consistency but not used to filter.
     """Get a single bank by ID."""
     try:
         service = _get_service(db)
@@ -64,7 +79,12 @@ def get_by_id(id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/banks")
-def list_all(db: Session = Depends(get_db)):
+def list_all(
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    # Ownership: global — banks/sources are catalog data shared by all users.
+    # current_user_id is accepted for consistency but not used to filter.
     """Get all banks."""
     try:
         service = _get_service(db)
@@ -83,7 +103,14 @@ def list_all(db: Session = Depends(get_db)):
 
 
 @router.patch("/banks/{id:int}")
-def update(id: int, payload: BankUpdate, db: Session = Depends(get_db)):
+def update(
+    id: int,
+    payload: BankUpdate,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    # Ownership: global — banks/sources are catalog data shared by all users.
+    # current_user_id is accepted for consistency but not used to filter.
     """Update a bank."""
     try:
         data = BankUpdate.model_validate(payload)
@@ -105,7 +132,13 @@ def update(id: int, payload: BankUpdate, db: Session = Depends(get_db)):
 
 
 @router.delete("/banks/{id:int}")
-def delete(id: int, db: Session = Depends(get_db)):
+def delete(
+    id: int,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    # Ownership: global — banks/sources are catalog data shared by all users.
+    # current_user_id is accepted for consistency but not used to filter.
     """Delete a bank."""
     try:
         service = _get_service(db)

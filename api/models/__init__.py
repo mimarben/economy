@@ -14,6 +14,9 @@ from .core.enums import (
 # Users
 from .users import User
 
+# Auth
+from .auth import ApiToken
+
 # Finance
 from .finance import (
     AccountBalanceLog,
@@ -71,6 +74,7 @@ __all__ = [
     'UserRoleEnum',
     'TransactionEnum',
     'User',
+    'ApiToken',
     'Bank',
     'Account',
     'AccountUser',

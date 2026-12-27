@@ -17,6 +17,7 @@ export const routes: Routes = [
     children: [
       { path: '', loadComponent: () => import('./features/home/home.component').then((m) => m.HomeComponent), data: { title: 'home.title' } },
       { path: 'profile', loadComponent: () => import('./features/profile/profile.component').then((m) => m.ProfileComponent), data: { title: 'profile.title' } },
+      { path: 'profile/tokens', loadComponent: () => import('./features/profile/pages/api-tokens/api-tokens.component').then((m) => m.ApiTokensComponent), data: { title: 'profile.tokens' } },
       { path: 'users', loadComponent: () => import('./features/users/users.component').then((m) => m.UsersComponent), canActivate: [adminGuard], data: { title: 'users.title' } },
       { path: 'banks', loadComponent: () => import('./features/banks/banks.component').then((m) => m.BanksComponent), data: { title: 'banks.title' } },
       { path: 'accounts', loadComponent: () => import('./features/banks/banks-accounts/banks-accounts.component').then((m) => m.BanksAccountsComponent), data: { title: 'accounts.title' } },

@@ -6,6 +6,7 @@ from utils.i18n import _
 
 from schemas.imports.import_schema import BulkImportRequest
 from services.imports.import_service import ImportService
+from services.auth.auth_dependencies import get_current_user_id
 from db.database import get_db
 from services.core.response_service import Response
 
@@ -15,11 +16,17 @@ name = "imports"
 
 
 @router.post("/imports/transactions/bulk")
-def import_transactions_bulk(payload: BulkImportRequest, db: Session = Depends(get_db)):
+def import_transactions_bulk(
+    payload: BulkImportRequest,
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
     """
     Import multiple expenses and incomes atomically.
 
     If any item fails format or fk validation, none are persisted.
+    The current user id is passed through so that ownership of the
+    linked expenses / incomes / accounts can be verified.
     """
     try:
         data = BulkImportRequest.model_validate(payload)
@@ -28,7 +35,7 @@ def import_transactions_bulk(payload: BulkImportRequest, db: Session = Depends(g
 
     try:
         service = ImportService(db)
-        result = service.import_transactions_atomic(data)
+        result = service.import_transactions_atomic(data, user_id=current_user_id)
         return Response.ok_data(
             result,
             _("TRANSACTIONS_IMPORTED"),
