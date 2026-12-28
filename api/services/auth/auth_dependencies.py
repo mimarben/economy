@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import InvalidTokenError
 from sqlalchemy.orm import Session
@@ -10,6 +10,7 @@ from models import User
 from models.auth.api_token import ApiToken
 from services.auth.api_token_crypto import hash_token
 from services.auth.jwt_service import decode_token
+from services.auth.pat_scopes import enforce_pat_scope
 from services.auth.token_store import revoked_tokens
 
 
@@ -17,15 +18,44 @@ _bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def require_access_token(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
     db: Session = Depends(get_db),
 ) -> dict:
     """JWT or PAT — returns a payload dict with ``sub``, ``role``, etc.
 
-    * JWT → decoded payload as-is.
+    * JWT → decoded payload as-is (scopes are not used).
     * PAT → synthetic payload (``sub`` = user id, ``role`` = ``"user"``).
+      The token must have ``read`` for GET/HEAD/OPTIONS and ``write`` for
+      any mutating method; otherwise the request fails with 403.
     """
-    return _require_token(credentials, "access", db)
+    payload = _require_token(credentials, "access", db)
+    if payload.get("source") == "pat":
+        enforce_pat_scope(payload.get("scopes"), request.method)
+    return payload
+
+
+def require_jwt_access_token(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Require a web-session JWT; PATs are rejected with 403.
+
+    Used by token-management and account-password routes, which must never
+    be callable with a machine token.
+    """
+    payload = _require_token(credentials, "access", db)
+    if payload.get("source") == "pat":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="AUTH_JWT_REQUIRED",
+        )
+    return payload
+
+
+def get_current_jwt_user_id(token: dict = Depends(require_jwt_access_token)) -> int:
+    """User id from a web-session JWT (PATs rejected)."""
+    return int(token["sub"])
 
 
 def require_refresh_token(

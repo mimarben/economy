@@ -9,6 +9,172 @@ documentation is available at:
 The existing `/api` endpoints and their response envelope remain in place.
 FastAPI validates request bodies with Pydantic and serves the OpenAPI docs.
 
+## Personal Access Tokens (PAT) for integrations
+
+Personal Access Tokens are the machine-to-machine credential (`pat_...`) used by
+external scripts such as the investment brain. Send them as a Bearer token:
+
+```bash
+curl -s https://economy.local.app/api/analysis/ping \
+  -H "Authorization: Bearer pat_..."
+```
+
+### Creating and revoking a token
+
+Token management is **JWT-session only**; a PAT cannot create, list or revoke
+tokens. Login with email/password to obtain an access JWT, then call:
+
+```bash
+curl -s -X POST https://economy.local.app/api/me/tokens \
+  -H "Authorization: Bearer $JWT" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"brain-sync","scopes":["read"],"expires_in_days":365}'
+```
+
+The raw `token` (`pat_...`) is returned **only once**. Store it outside the
+repository. List tokens (`GET /api/me/tokens`, prefix/status only) and revoke
+them (`DELETE /api/me/tokens/{token_id}`) also require a JWT session.
+
+### Scope policy
+
+PAT scopes are enforced for every login-protected endpoint:
+
+| Scope | Allows |
+|---|---|
+| `read` | `GET`, `HEAD`, `OPTIONS` on protected routes |
+| `write` | `POST`, `PUT`, `PATCH`, `DELETE` on protected routes |
+
+- A token with only `read` cannot mutate data (`403`,
+  `detail: AUTH_INSUFFICIENT_SCOPE`).
+- A token with only `write` cannot read (`GET` also requires `read`). For full
+  access create it with `scopes: ["read", "write"]`.
+- Tokens with an empty scope list fail closed (`403`).
+- Missing, invalid, expired or revoked tokens return `401`
+  (`AUTH_TOKEN_MISSING`, `AUTH_TOKEN_INVALID`, `AUTH_TOKEN_EXPIRED`,
+  `AUTH_TOKEN_REVOKED`, `USER_INACTIVE`).
+- PATs always act with role `user` for their owner: they only see the owner's
+  records (unless an endpoint is documented as global) and cannot call
+  admin-only routes such as `GET/POST /api/users`,
+  `POST /api/users/{id}/password/reset`.
+- `GET /api/analysis/*`, `POST /api/me/tokens*` and
+  `POST /api/auth/change-password` are special cases:
+  - `/api/analysis/ping` and `/api/analysis/snapshot` accept **only** a PAT
+    (require `read`).
+  - `/api/me/tokens` and `/api/auth/change-password` require a JWT session;
+    PATs get `403 AUTH_JWT_REQUIRED`.
+- `GET /api/auth/me` accepts a PAT with `read`.
+
+### Endpoints required by the investment brain
+
+The brain at `/mnt/SRC/00-Inversiones/` (`99-Sistema/scripts/fetch_snapshot.py`)
+uses a PAT with scope `read`. The primary call is now the single read-only
+snapshot bundle:
+
+```bash
+curl -s "https://economy.local.app/api/analysis/snapshot?refresh=false" \
+  -H "Authorization: Bearer pat_..."
+```
+
+Response `response` keys:
+
+| Key | Content |
+|---|---|
+| `generated_at` | UTC timestamp of the snapshot |
+| `scope` | `all` for an administrator-owned PAT, `own` otherwise |
+| `owner_user_id` | Token owner's user id |
+| `currency` | Base currency (`EUR`) |
+| `wealth_summary` | Totals, owners and account rows |
+| `wealth_analysis` | Allocation by class and per-holder detail (`holders`) |
+| `positions` | Positions list + totals |
+
+If the PAT owner has role `administrator` in the database, `/analysis/snapshot`
+returns all owners/accounts so the brain can build **Miguel, Silvia and Carla**
+in one call (same read view as an admin JWT, but read-only). For any other PAT
+owner it only returns that owner's data. It has no administrative write power.
+
+| Method | Endpoint | Purpose | Implemented in |
+|---|---|---|---|
+| `GET` | `/api/analysis/snapshot?refresh=false` | **Primary brain snapshot** (all three personas) | `routers/analysis/portfolio_router.py::snapshot` |
+| `GET` | `/api/analysis/ping` | Optional PAT smoke test | `routers/analysis/portfolio_router.py::ping` |
+| `GET` | `/api/summary/wealth` | Totals and owners (owner-scoped for PAT) | `routers/summaries/summary_router.py::get_wealth_summary` |
+| `GET` | `/api/summary/wealth-analysis` | Allocation and holders (owner-scoped for PAT) | `routers/summaries/summary_router.py::get_wealth_analysis` |
+| `GET` | `/api/positions` | Positions (owner-scoped for PAT; `refresh=true` fetches quotes) | `routers/investments/position_router.py::list_positions` |
+| `GET` | `/api/market/quotes?isins=...&refresh=true` | Quotes by ISIN/ticker | `routers/investments/market_quote_router.py::get_quotes` |
+
+Implementation map for the snapshot bundle:
+
+- Auth/scope: `routers/analysis/portfolio_router.py::snapshot` depends on
+  `services/auth/api_token_dependency.py::require_api_token`; scope policy in
+  `services/auth/pat_scopes.py` (`read` required for GET).
+- Data services: `services/summaries/wealth_summary_service.py::WealthSummaryService.get_summary`,
+  `services/summaries/wealth_analysis_service.py::WealthAnalysisService.get_analysis`,
+  `services/investments/position_service.py::PositionService.list_positions`.
+- Brain client: `/mnt/SRC/00-Inversiones/99-Sistema/scripts/fetch_snapshot.py`
+  (`fetch_snapshot_bundle` / `fetch_all`) calls `/api/analysis/snapshot`, reads
+  credentials from `/mnt/SRC/00-Inversiones/.env` (`ECONOMY_API_TOKEN`,
+  `ECONOMY_API_URL`, `ECONOMY_VERIFY_SSL`) and writes
+  `00-Snapshot/snapshot_YYYY-MM-DD.json`, `99-Sistema/data/initial_facts.json`,
+  `99-Sistema/data/instrument-registry.json` and the three
+  `01-Personas/{Miguel,Silvia,Carla}/datos-iniciales.md` files.
+- Brain commands: `make snapshot`, `make snapshot-dry-run`,
+  `make snapshot-refresh` from `/mnt/SRC/00-Inversiones/`.
+
+The older split endpoints (`/summary/wealth`, `/summary/wealth-analysis`,
+`/positions`, `/market/quotes`) remain available and `fetch_snapshot.py` keeps
+them as a fallback if `/analysis/snapshot` returns 404. Configure the token in
+the brain environment (for example `.env`, copied from `.env.snapshot`) as
+`ECONOMY_API_TOKEN=pat_...` with `scopes: ["read"]`.
+
+Other useful read-only endpoints for the brain (all work with the same
+`read` PAT): `GET /api/accounts`, `/api/accounts/{id_account}`,
+`/api/accounts/{id_account}/balance-history`, `/api/investments`,
+`/api/investments/{id}`, `/api/investments/dashboard`,
+`/api/investments/{investment_id}/history`, `/api/investments/instruments`,
+`/api/investments/{investment_id}/instruments`, `/api/investment_logs`,
+`/api/investment_logs/{id}`, `/api/instruments`, `/api/instruments/{id}`,
+`/api/instruments/search`, `/api/positions/{investment_id}`,
+`/api/market/quotes`, `/api/market/search`,
+`/api/market/instruments/{instrument_id}/history`,
+`/api/market/instruments/{instrument_id}/daily-closes`, `/api/summary`,
+`/api/summary/{today,week,month,year}`, `/api/summary/wealth`,
+`/api/summary/wealth-analysis`, `/api/transfers`, `/api/savings`,
+`/api/savings/{saving_id}`, `/api/cards`, `/api/cards/{card_id}`,
+`/api/expenses`, `/api/expenses/{expense_id}`, `/api/expenses/user/{user_id}`,
+`/api/incomes`, `/api/incomes/{id}`, `/api/households`, `/api/households/{id}`,
+`/api/household_members`, `/api/household_members/{id}`,
+`/api/banks`, `/api/banks/{id}`, `/api/sources`, `/api/sources/{source_id}`,
+`/api/sources/suggest`, `/api/category_rules`, `/api/category_rules/{id}`,
+`/api/category_rules/by_type/{transaction_type}`, `/api/source_rules`,
+`/api/source_rules/{id}`, `/api/source_rules/by_type/{transaction_type}`,
+`/api/import-origins`, `/api/import-origins/{origin_id}`,
+`/api/import-profiles`, `/api/import-profiles/{profile_id}`,
+`/api/expenses_categories`, `/api/expenses_categories/{id}`,
+`/api/income_categories`, `/api/income_categories/{id}`,
+`/api/investment_categories`, `/api/investment_categories/{id}`,
+`/api/meta/{account,bank,card,expense,expense-category,household,household-member,import-origin,import-origins,import-profile,income,income-category,instrument,investment,investment-category,investment-log,saving,source,source_rule}`,
+`/api/users/{user_id}` (own user only), `/api/auth/me`,
+`/api/core/db-info`.
+
+Mutating endpoints (`POST`, `PUT`, `PATCH`, `DELETE`) on the protected CRUD
+routers remain available only to tokens that include the `write` scope. Keep
+the brain token read-only (`scopes: ["read"]`) and create a separate token if a
+script ever needs writes.
+
+### Security notes
+
+- PATs are stored only as HMAC-SHA256 hashes (peppered with
+  `API_TOKEN_PEPPER`); the raw token is never stored or logged.
+- `last_used_at` is updated on successful authentication. Revocation is
+  immediate (`revoked_at`).
+- PATs are isolated to their owner's data by the same ownership filters as JWT
+  requests; they never inherit the administrator role for admin-only routes.
+  The single documented exception is the read-only aggregate
+  `GET /api/analysis/snapshot`, which returns all owners only when the token
+  owner is an administrator in the database (needed for the family brain
+  snapshot); it cannot mutate data.
+- The composition endpoints (`investment_composition_router`) exist in code
+  but are not mounted in the current app, so they are not reachable.
+
 ## Localized response messages
 
 Responses keep `response` (data or the legacy error code) and `details`

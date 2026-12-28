@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -29,19 +29,23 @@ from db.database import get_db
 from models import User
 from models.auth.api_token import ApiToken
 from services.auth.api_token_crypto import hash_token
+from services.auth.pat_scopes import enforce_pat_scope
 
 
 _bearer = HTTPBearer(auto_error=False)
 
 
 async def require_api_token(
+    request: Request,
     credentials=Depends(_bearer),
     db: Session = Depends(get_db),
 ) -> tuple[int, list[str]]:
     """Validate a ``pat_...`` bearer token and return ``(user_id, scopes)``.
 
     Raises ``401`` when the token is missing, invalid, expired, revoked,
-    or belongs to a disabled user.
+    or belongs to a disabled user, and ``403`` when the token lacks the
+    scope required by the request method (``read`` for safe methods,
+    ``write`` for mutations).
     """
     if not credentials:
         raise HTTPException(
@@ -87,6 +91,9 @@ async def require_api_token(
             detail="USER_INACTIVE",
         )
 
+    scopes = list(token.scopes or [])
+    enforce_pat_scope(scopes, request.method)
+
     # Best-effort update: never fail a valid request because of a write error.
     try:
         token.last_used_at = now
@@ -94,7 +101,7 @@ async def require_api_token(
     except Exception:
         db.rollback()
 
-    return token.user_id, list(token.scopes or [])
+    return token.user_id, scopes
 
 
 def require_scope(*scopes: str):

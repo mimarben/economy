@@ -18,6 +18,15 @@ from services.logs.logger_service import setup_logger
 logger = setup_logger("categorization_service")
 
 
+# Import fast AI service for categorization fallback
+try:
+    from services.ai.fast_categorization_service import FastCategorizationService
+    AI_SERVICE_AVAILABLE = True
+except ImportError:
+    AI_SERVICE_AVAILABLE = False
+    logger.warning("Fast AI categorization service not available")
+
+
 class CategoryRuleService(BaseService[CategoryRule, CategoryRuleRead, CategoryRuleCreate, CategoryRuleUpdate]):
     """Service for managing categorization rules."""
 
@@ -103,18 +112,27 @@ class CategorizationService:
     5. If AI fails → return None (mark as needs_review)
     """
 
-    def __init__(self, db: Session, ai_service=None):
+    def __init__(self, db: Session, ai_service=None, use_fast_ai: bool = True):
         """
         Initialize categorization service.
 
         Args:
             db: SQLAlchemy session
             ai_service: Optional AI service for fallback categorization
+            use_fast_ai: If True, auto-create FastCategorizationService if no ai_service provided
         """
         self.db = db
         self.rule_repository = CategoryRuleRepository(db)
         self.source_rule_repository = SourceRuleRepository(db)
         self.ai_service = ai_service
+        
+        # Auto-create fast AI service if enabled and none provided
+        if use_fast_ai and not self.ai_service and AI_SERVICE_AVAILABLE:
+            try:
+                self.ai_service = FastCategorizationService(db)
+                logger.info("Fast AI categorization service initialized")
+            except Exception as e:
+                logger.warning("Failed to initialize fast AI service: %s", e)
 
     def categorize_transaction(
         self,

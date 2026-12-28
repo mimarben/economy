@@ -84,8 +84,9 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
   dataSource: MatTableDataSource<ImportTransaction> = new MatTableDataSource<ImportTransaction>([]);
   readonly columnDefs: ColDef<ImportTransaction>[];
   readonly rowClassRules: RowClassRules<ImportTransaction> = {
-    'row-nocat': params => !params.data?.suggestedCategoryId,
+    'row-nocat': params => !params.data?.suggestedCategoryId && !params.data?.transfer_direction,
     'row-mismatch': params => Boolean(params.data?.balanceMismatch),
+    'row-transfer': params => params.data?.transfer_direction != null,
   };
   searchTerm = '';
   stateFilter: 'all' | 'nocat' | 'mismatch' | 'ignored' = 'all';
@@ -116,9 +117,9 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
       {
         colId: 'select',
         headerName: '',
-        width: 56,
-        minWidth: 56,
-        maxWidth: 56,
+        width: 48,
+        minWidth: 48,
+        maxWidth: 48,
         sortable: false,
         filter: false,
         floatingFilter: false,
@@ -153,30 +154,66 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
             return date - filterTime;
           },
         },
-        minWidth: 120,
+        width: 110,
+        minWidth: 100,
       },
       {
         colId: 'description',
         headerName: this.translate.instant('labels.description'),
         field: 'description',
         comparator: (first: unknown, second: unknown) => compararEs(first, second),
-        minWidth: 220,
-        flex: 2,
+        flex: 1,
+        minWidth: 140,
       },
       {
         colId: 'type',
         headerName: this.translate.instant('labels.type'),
-        valueGetter: params => params.data
-          ? this.translate.instant(params.data.amount < 0 ? 'enum.type.expense' : 'enum.type.income')
-          : '',
+        valueGetter: params => {
+          if (!params.data) return '';
+          if (params.data.transfer_account_id != null) {
+            return this.translate.instant(
+              params.data.transfer_direction === 'out'
+                ? 'excel_import.transfer_out'
+                : 'excel_import.transfer_in',
+            );
+          }
+          if (params.data.transfer_direction != null) {
+            return this.translate.instant(
+              params.data.transfer_direction === 'out'
+                ? 'excel_import.transfer_out'
+                : 'excel_import.transfer_in',
+            );
+          }
+          return this.translate.instant(
+            params.data.amount < 0 ? 'enum.type.expense' : 'enum.type.income',
+          );
+        },
         comparator: (first: unknown, second: unknown) => compararEs(first, second),
-        minWidth: 120,
+        width: 110,
+        minWidth: 100,
       },
+      this.selectColumn('account', 'labels.account',
+        params => params.data?.account_id ?? null,
+        row => this.accounts,
+        value => this.numberOrNull(value),
+        (row, value) => {
+          row.account_id = this.numberOrNull(value);
+          this.updateDataSource();
+        },
+        value => this.accountName(this.numberOrNull(value))),
+      this.selectColumn('transfer', 'excel_import.transfer_column',
+        params => params.data?.transfer_account_id ?? null,
+        row => this.accounts.filter(account => account.id !== row.account_id),
+        value => this.numberOrNull(value),
+        (row, value) => this.setTransferForTransaction(row, this.numberOrNull(value)),
+        value => this.numberOrNull(value) === null
+          ? this.translate.instant('excel_import.not_transfer')
+          : this.accountName(this.numberOrNull(value))),
       {
         colId: 'analysis',
         headerName: this.translate.instant('excel_import.ignored'),
-        width: 110,
-        minWidth: 110,
+        width: 85,
+        minWidth: 85,
         sortable: false,
         filter: false,
         cellRenderer: ImportPreviewCheckboxRendererComponent,
@@ -197,7 +234,8 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
         cellClass: params => typeof params.value === 'number' && params.value < 0
           ? 'amount-expense'
           : 'amount-income',
-        minWidth: 140,
+        width: 120,
+        minWidth: 120,
       },
       {
         colId: 'balance',
@@ -208,13 +246,15 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
           return params.data?.balanceMismatch ? `${value} ⚠` : value;
         },
         filter: 'agNumberColumnFilter',
-        minWidth: 140,
+        width: 120,
+        minWidth: 120,
       },
       this.selectColumn('category', 'labels.category',
         params => params.data?.suggestedCategoryId ?? null,
-        row => this.getCategories(row),
+        row => row?.transfer_account_id != null ? [] : this.getCategories(row),
         value => this.numberOrNull(value),
         (row, value) => {
+          if (row.transfer_account_id != null) return;
           const categoryId = this.numberOrNull(value);
           if (categoryId === null) {
             row.suggestedCategoryId = null;
@@ -225,6 +265,9 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
           }
         },
         (value, row) => {
+          if (row?.transfer_account_id != null) {
+            return this.translate.instant('excel_import.istransfer');
+          }
           const categoryId = this.numberOrNull(value);
           return categoryId === null
             ? row?.suggestedCategoryName ?? '—'
@@ -255,24 +298,7 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
         },
         value => this.userName(value),
         'fullName'),
-      this.selectColumn('account', 'labels.account',
-        params => params.data?.account_id ?? null,
-        row => this.accounts,
-        value => this.numberOrNull(value),
-        (row, value) => {
-          row.account_id = this.numberOrNull(value);
-          this.updateDataSource();
-        },
-        value => this.accountName(this.numberOrNull(value))),
-      this.selectColumn('transfer', 'excel_import.transfer_column',
-        params => params.data?.transfer_account_id ?? null,
-        row => this.accounts.filter(account => account.id !== row.account_id),
-        value => this.numberOrNull(value),
-        (row, value) => this.setTransferForTransaction(row, this.numberOrNull(value)),
-        value => this.numberOrNull(value) === null
-          ? this.translate.instant('excel_import.not_transfer')
-          : this.accountName(this.numberOrNull(value))),
-    ];
+      ];
   }
 
   private selectColumn(
@@ -461,19 +487,19 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
   get transferPairs(): TransferPair[] {
     const outflows = this.transactions.filter(t =>
       t.amount < 0 && t.account_id != null &&
+      t.transfer_account_id == null &&
       /^\d{4}-\d{2}-\d{2}$/.test(t.date),
     );
     const inflows = this.transactions.filter(t =>
       t.amount > 0 && t.account_id != null &&
+      t.transfer_account_id == null &&
       /^\d{4}-\d{2}-\d{2}$/.test(t.date),
     );
     const pairs: TransferPair[] = [];
 
     for (const outflow of outflows) {
-      if (outflow.transfer_account_id != null) continue;
       const candidates = inflows.filter(inflow =>
-        inflow.transfer_account_id == null
-        && inflow.account_id !== outflow.account_id
+        inflow.account_id !== outflow.account_id
         && inflow.date === outflow.date
         && Math.abs(inflow.amount) === Math.abs(outflow.amount),
       );

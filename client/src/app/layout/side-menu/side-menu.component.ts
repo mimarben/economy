@@ -23,17 +23,16 @@ interface MenuSection {
 
 const TOP_LINKS: MenuLink[] = [
   { label: 'home.title',    route: '/',            icon: 'home',      exact: true },
-  { label: 'profile.title', route: '/profile',     icon: 'person' },
-  { label: 'profile.tokens', route: '/profile/tokens', icon: 'vpn_key' },
 ];
 
-// User management section, rendered only for administrators.
+// Administration section, rendered only for administrators.
 const ADMIN_SECTIONS: MenuSection[] = [
   {
     title: 'menu.administration',
     icon: 'admin_panel_settings',
     links: [
-      { label: 'menu.users', route: '/users' }
+      { label: 'menu.users', route: '/users' },
+      { label: 'profile.tokens', route: '/profile/tokens', icon: 'vpn_key' },
     ]
   }
 ];

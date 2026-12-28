@@ -786,7 +786,10 @@
     "remove_filter": "Quitar filtro: {{filter}}",
     "from_date": "Desde {{date}}",
     "to_date": "Hasta {{date}}",
-    "account_filter": "Cuenta: {{name}}"
+    "account_filter": "Cuenta: {{name}}",
+    "transfer_out": "Traspaso (salida)",
+    "transfer_in": "Traspaso (entrada)",
+    "istransfer": "🔁 Traspaso entre cuentas"
   },
   "import_origins": {
     "title": "Orígenes de Importación"

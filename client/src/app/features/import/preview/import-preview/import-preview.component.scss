@@ -171,6 +171,36 @@
   }
 }
 
+/* AG Grid row classes */
+.row-transfer {
+  background-color: rgba(33, 150, 243, 0.08) !important;
+}
+
+.row-transfer .ag-cell {
+  font-weight: 500;
+}
+
+.ag-theme-quartz .row-transfer {
+  background-color: rgba(33, 150, 243, 0.08) !important;
+}
+
+.ag-theme-quartz .row-transfer:hover {
+  background-color: rgba(33, 150, 243, 0.15) !important;
+}
+
+/* ── AG Grid wrapper: scroll horizontal si no caben las columnas ── */
+:host ::ng-deep .data-grid {
+  width: 100%;
+}
+
+:host ::ng-deep .ag-center-cols-viewport {
+  overflow-x: auto !important;
+}
+
+:host ::ng-deep .ag-root-wrapper {
+  width: 100%;
+}
+
 /* Descripción: columna ancha con elipsis (título completo en tooltip) */
 .col-desc {
   max-width: 320px;

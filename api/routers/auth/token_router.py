@@ -18,7 +18,7 @@ from schemas.auth.api_token_schema import (
     ApiTokenCreated,
     ApiTokenSummary,
 )
-from services.auth.auth_dependencies import get_current_user_id
+from services.auth.auth_dependencies import get_current_jwt_user_id as get_current_user_id
 from services.auth.api_token_crypto import generate_token
 from services.core.response_service import Response
 

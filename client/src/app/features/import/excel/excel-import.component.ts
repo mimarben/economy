@@ -443,7 +443,38 @@ export class ExcelImportComponent implements OnInit {
       // preview shows exactly what will be stored. Local rules remain as
       // fallback if the endpoint is unavailable.
       const categorized = await this.categorizeTransactions(tempTransactions);
-      const uncategorized = categorized.filter(t => !t.suggestedCategoryId);
+
+      // ── Detect transfers by description ──
+      // Known patterns: "Traspaso Interno", "Transferencia", "Traspaso entre cuentas",
+      // "Traspaso interno recibido/emitido", etc.  When a description matches, the
+      // transaction is NOT an expense/income: it is a movement between own accounts.
+      // Clear the category. The movement stays visible in the "transfer" column so
+      // the user can pick the counterparty account (or the auto-pair detection in
+      // transferPairs sets it). Without a counterparty it is ignored from analysis
+      // (ignore_in_analysis=true) so it does not block the import.
+      for (const t of categorized) {
+        const desc = this.utilsService.normalize(String(t.description ?? ''));
+        const isTransfer =
+          desc.includes('traspaso') ||
+          desc.includes('transferencia') ||
+          /^traspaso\s+intern/.test(desc) ||
+          /^traspaso\s+(entre\s+)?cuentas/.test(desc) ||
+          /^traspaso\s+interno\s+(recibido|emitido)/.test(desc) ||
+          /traspaso\s+emitido/.test(desc) ||
+          /traspaso\s+recibido/.test(desc);
+        if (isTransfer) {
+          t.suggestedCategoryId = null;
+          t.suggestedCategoryName = null;
+          t.selected = false;
+          t.transfer_direction = t.amount < 0 ? 'out' : 'in';
+          // Leave ignore_in_analysis as false so the row appears in the preview;
+          // setTransferForTransaction() will toggle it when the user picks a
+          // counterparty in the "transfer" column. If the user never picks one,
+          // confirmImport() skips it (transfer_account_id is null).
+        }
+      }
+
+      const uncategorized = categorized.filter(t => !t.suggestedCategoryId && !t.transfer_account_id);
       if (uncategorized.length > 0) {
         this.toastService.warning('excel_import.uncategorized_rows', { count: uncategorized.length });
       }
@@ -532,6 +563,25 @@ export class ExcelImportComponent implements OnInit {
     if (!validTransactions.length && !transferRows.length) {
       this.toastService.warning('excel_import.no_categories');
       return;
+    }
+
+    // Mark detected transfers that still lack a counterparty as ignored
+    // so they don't block the import (the user chose not to assign one).
+    for (const t of this.transactions) {
+      if (
+        t.transfer_direction != null &&
+        t.transfer_account_id == null &&
+        !t.ignore_in_analysis
+      ) {
+        const desc = this.utilsService.normalize(String(t.description ?? ''));
+        const isTransfer =
+          desc.includes('traspaso') || desc.includes('transferencia') ||
+          /traspaso/.test(desc);
+        if (isTransfer) {
+          t.ignore_in_analysis = true;
+          t.selected = false;
+        }
+      }
     }
 
     const expenses = [

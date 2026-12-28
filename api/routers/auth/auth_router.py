@@ -7,7 +7,11 @@ from utils.i18n import _
 
 from schemas.auth.auth_schema import ChangePasswordRequest, LoginRequest, RegisterRequest
 from services.auth.auth_service import AuthService
-from services.auth.auth_dependencies import require_access_token, require_refresh_token
+from services.auth.auth_dependencies import (
+    require_access_token,
+    require_jwt_access_token,
+    require_refresh_token,
+)
 from services.auth.rate_limiter import login_rate_limiter
 from services.auth.token_store import revoked_tokens
 from services.core.response_service import Response
@@ -140,10 +144,10 @@ def me(
 @router.post("/auth/change-password")
 def change_password(
     payload: ChangePasswordRequest,
-    token: dict = Depends(require_access_token),
+    token: dict = Depends(require_jwt_access_token),
     db: Session = Depends(get_db),
 ):
-    """Change own password. Requires the current password."""
+    """Change own password. Requires the current password and a JWT session."""
     try:
         service = AuthService(db)
         service.change_password(token["sub"], payload.current_password, payload.new_password)

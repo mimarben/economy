@@ -785,7 +785,10 @@
     "remove_filter": "Remove filter: {{filter}}",
     "from_date": "From {{date}}",
     "to_date": "To {{date}}",
-    "account_filter": "Account: {{name}}"
+    "account_filter": "Account: {{name}}",
+    "transfer_out": "Transfer (out)",
+    "transfer_in": "Transfer (in)",
+    "istransfer": "🔁 Transfer between accounts"
   },
   "import_origins": {
     "title": "Import Origins"
