@@ -29,7 +29,6 @@
 }
 
 :host ::ng-deep .ag-cell.editable-select-cell:not(.ag-cell-inline-editing) {
-  position: relative;
   padding-inline: 0.55rem 1.75rem;
   cursor: pointer;
 }

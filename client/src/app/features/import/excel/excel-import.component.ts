@@ -89,6 +89,7 @@ export class ExcelImportComponent implements OnInit {
   expenseCategories: ExpenseCategoryBase[] = [];
   incomeCategories: IncomeCategoryBase[] = [];
   isClassifying = false;
+  isImporting = false;  // Nuevo: loader para importación
 
   private destroyRef = inject(DestroyRef);
 
@@ -462,19 +463,21 @@ export class ExcelImportComponent implements OnInit {
           /^traspaso\s+interno\s+(recibido|emitido)/.test(desc) ||
           /traspaso\s+emitido/.test(desc) ||
           /traspaso\s+recibido/.test(desc);
-        if (isTransfer) {
+        
+        // Detectar categoría "Traspasos" (ID 33) y convertir en traspaso
+        const isTraspasosCategory = t.suggestedCategoryId === 33;
+        
+        if (isTransfer || isTraspasosCategory) {
           t.suggestedCategoryId = null;
           t.suggestedCategoryName = null;
           t.selected = false;
           t.transfer_direction = t.amount < 0 ? 'out' : 'in';
           // Leave ignore_in_analysis as false so the row appears in the preview;
-          // setTransferForTransaction() will toggle it when the user picks a
-          // counterparty in the "transfer" column. If the user never picks one,
-          // confirmImport() skips it (transfer_account_id is null).
+          // user will pick counterparty account in the "transferCounterparty" column.
         }
       }
 
-      const uncategorized = categorized.filter(t => !t.suggestedCategoryId && !t.transfer_account_id);
+      const uncategorized = categorized.filter(t => !t.suggestedCategoryId && !t.transfer_counterparty_account_id);
       if (uncategorized.length > 0) {
         this.toastService.warning('excel_import.uncategorized_rows', { count: uncategorized.length });
       }
@@ -551,7 +554,7 @@ export class ExcelImportComponent implements OnInit {
   confirmImport() {
     // Only process transactions marked as importable (selected: true)
     const importable = this.transactions.filter((t) => t.selected);
-    const transferRows = this.transactions.filter((t) => t.transfer_account_id != null);
+    const transferRows = this.transactions.filter((t) => t.transfer_counterparty_account_id != null);
     if (!importable.length && !transferRows.length) {
       this.toastService.warning('excel_import.nothing_selected');
       return;
@@ -570,7 +573,7 @@ export class ExcelImportComponent implements OnInit {
     for (const t of this.transactions) {
       if (
         t.transfer_direction != null &&
-        t.transfer_account_id == null &&
+        t.transfer_counterparty_account_id == null &&
         !t.ignore_in_analysis
       ) {
         const desc = this.utilsService.normalize(String(t.description ?? ''));
@@ -603,8 +606,7 @@ export class ExcelImportComponent implements OnInit {
       account_id: t.account_id ?? this.selectedAccount?.id,
       card_id: t.card_id ?? this.selectedCard?.id ?? null,
       ignore_in_analysis: t.ignore_in_analysis ?? false,
-      transfer_account_id: t.transfer_account_id ?? null,
-      transfer_direction: t.transfer_direction ?? null,
+      transfer_counterparty_account_id: t.transfer_counterparty_account_id ?? null,
       currency: t.currency ?? CurrencyEnum.EUR,
       user_id: t.user_id ?? this.selectedUserId,
     }));
@@ -618,8 +620,7 @@ export class ExcelImportComponent implements OnInit {
       source_id: t.source_id ?? t.suggestedSourceId,
       account_id: t.account_id ?? this.selectedAccount?.id,
       ignore_in_analysis: t.ignore_in_analysis ?? false,
-      transfer_account_id: t.transfer_account_id ?? null,
-      transfer_direction: t.transfer_direction ?? null,
+      transfer_counterparty_account_id: t.transfer_counterparty_account_id ?? null,
       currency: t.currency ?? CurrencyEnum.EUR,
       user_id: t.user_id ?? this.selectedUserId,
     }));

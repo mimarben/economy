@@ -788,7 +788,9 @@
     "account_filter": "Account: {{name}}",
     "transfer_out": "Transfer (out)",
     "transfer_in": "Transfer (in)",
-    "istransfer": "🔁 Transfer between accounts"
+    "istransfer": "🔁 Transfer between accounts",
+    "importing": "Importing transactions...",
+    "processing": "Processing..."
   },
   "import_origins": {
     "title": "Import Origins"
@@ -1051,7 +1053,8 @@
     "saving": "Saving…",
     "reset_password": "Regenerate password",
     "temporary_password": "New temporary password (shown only once):",
-    "summary_unavailable": "The financial summary is not available yet."
+    "summary_unavailable": "The financial summary is not available yet.",
+    "transfer": "Transfer"
   },
   "validation": {
     "min_length": "Minimum length: {{limit}} characters",
@@ -1261,7 +1264,8 @@
       "investment": "Investment",
       "other": "Other",
       "revolving": "Revolving credit",
-      "saving": "Saving"
+      "saving": "Saving",
+      "transfer": "Transfer"
     },
     "saving_status": {
       "active": "Active",

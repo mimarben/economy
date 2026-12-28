@@ -382,6 +382,31 @@
   }
 }
 
+.importing-state {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  margin-block: 32px;
+  color: #475569;
+
+  &:not(.importing-active) {
+    display: none;
+  }
+
+  .importing-spinner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .importing-subtext {
+    font-size: 0.875rem;
+    color: #64748b;
+  }
+}
+
 .preview-section {
   min-width: 0;
   margin-block-start: 24px;

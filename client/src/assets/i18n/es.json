@@ -789,7 +789,9 @@
     "account_filter": "Cuenta: {{name}}",
     "transfer_out": "Traspaso (salida)",
     "transfer_in": "Traspaso (entrada)",
-    "istransfer": "🔁 Traspaso entre cuentas"
+    "istransfer": "🔁 Traspaso entre cuentas",
+    "importing": "Importando transacciones...",
+    "processing": "Procesando..."
   },
   "import_origins": {
     "title": "Orígenes de Importación"
@@ -1052,7 +1054,8 @@
     "saving": "Guardando…",
     "reset_password": "Regenerar contraseña",
     "temporary_password": "Nueva contraseña temporal (solo se muestra una vez):",
-    "summary_unavailable": "El resumen financiero todavía no está disponible."
+    "summary_unavailable": "El resumen financiero todavía no está disponible.",
+    "transfer": "Traspaso"
   },
   "validation": {
     "min_length": "Longitud mínima: {{limit}} caracteres",
@@ -1262,7 +1265,8 @@
       "investment": "Inversión",
       "other": "Otro",
       "revolving": "Crédito renovable",
-      "saving": "Ahorro"
+      "saving": "Ahorro",
+      "transfer": "Traspaso"
     },
     "saving_status": {
       "active": "Activo",

@@ -15,11 +15,25 @@ router = APIRouter()
 name = "imports"
 
 
+def get_selected_account_id(request: Request) -> int | None:
+    """Extract selected account ID from request headers or query."""
+    # Try to get from query param or header
+    selected_account = request.query_params.get("selected_account_id") or \
+                      request.headers.get("X-Selected-Account")
+    if selected_account:
+        try:
+            return int(selected_account)
+        except (ValueError, TypeError):
+            pass
+    return None
+
+
 @router.post("/imports/transactions/bulk")
 def import_transactions_bulk(
     payload: BulkImportRequest,
     db: Session = Depends(get_db),
     current_user_id: int = Depends(get_current_user_id),
+    selected_account_id: int | None = None,
 ):
     """
     Import multiple expenses and incomes atomically.
@@ -27,6 +41,11 @@ def import_transactions_bulk(
     If any item fails format or fk validation, none are persisted.
     The current user id is passed through so that ownership of the
     linked expenses / incomes / accounts can be verified.
+    
+    Transferencias:
+    - amount < 0: traspaso saliente DE la cuenta seleccionada
+    - amount >= 0: traspaso entrante A la cuenta seleccionada
+    - La cuenta contraparte se especifica en transfer_account_id
     """
     try:
         data = BulkImportRequest.model_validate(payload)
@@ -35,7 +54,11 @@ def import_transactions_bulk(
 
     try:
         service = ImportService(db)
-        result = service.import_transactions_atomic(data, user_id=current_user_id)
+        result = service.import_transactions_atomic(
+            data, 
+            user_id=current_user_id,
+            selected_account_id=selected_account_id
+        )
         return Response.ok_data(
             result,
             _("TRANSACTIONS_IMPORTED"),

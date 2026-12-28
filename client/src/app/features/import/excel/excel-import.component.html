@@ -182,6 +182,7 @@
     </section>
   </mat-expansion-panel>
 
+  <!-- Loader para clasificación -->
   <div class="classifying-state" role="status" aria-live="polite" aria-atomic="true"
        [class.classifying-active]="isClassifying">
     @if (isClassifying) {
@@ -190,7 +191,21 @@
     }
   </div>
 
-  @if (!isClassifying && transactions.length > 0) {
+  <!-- Loader para importación -->
+  <div class="importing-state" role="status" aria-live="polite" aria-atomic="true"
+       [class.importing-active]="isImporting">
+    @if (isImporting) {
+      <div class="importing-spinner">
+        <mat-spinner diameter="48"></mat-spinner>
+        <div class="importing-text">
+          <span>{{ 'excel_import.importing' | translate }}</span>
+          <span class="importing-subtext">{{ 'excel_import.processing' | translate }}</span>
+        </div>
+      </div>
+    }
+  </div>
+
+  @if (!isClassifying && !isImporting && transactions.length > 0) {
     <div class="preview-section">
       <app-import-preview
         [transactions]="transactions"

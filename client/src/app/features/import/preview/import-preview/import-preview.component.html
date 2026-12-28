@@ -205,7 +205,25 @@
   (quickFilterTextChange)="onGridSearch($event)"
 />
 <br>
-<button matFab extended (click)="importClick.emit()">
-  <mat-icon>content_paste_go</mat-icon>
-  {{"IMPORT_DATA" | translate}}
+
+<!-- Loader durante importación -->
+<div class="importing-indicator" role="status" aria-live="polite"
+     [class.importing-active]="isImporting">
+  @if (isImporting) {
+    <mat-spinner diameter="32"></mat-spinner>
+    <span>{{ 'excel_import.importing' | translate }}</span>
+    <span class="importing-subtext">{{ 'excel_import.processing' | translate }}</span>
+  }
+</div>
+
+<button matFab extended (click)="importClick.emit()" [disabled]="isImporting">
+  @if (isImporting) {
+    <mat-spinner diameter="24"></mat-spinner>
+    <span>{{ 'excel_import.importing' | translate }}</span>
+  } @else {
+    <ng-container>
+      <mat-icon>content_paste_go</mat-icon>
+      {{"IMPORT_DATA" | translate}}
+    </ng-container>
+  }
 </button>

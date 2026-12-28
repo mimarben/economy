@@ -229,6 +229,12 @@ th.col-amount {
   font-weight: 500;
 }
 
+/* Traspasos - color azul suave */
+.amount-transfer {
+  color: #1976d2;
+  font-weight: 500;
+}
+
 .col-date {
   font-variant-numeric: tabular-nums;
 }
@@ -273,4 +279,28 @@ th.col-amount {
 
 .cell-field-wide {
   width: 200px;
+}
+
+/* Loader durante importación */
+.importing-indicator {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0;
+  color: #475569;
+
+  &:not(.importing-active) {
+    display: none;
+  }
+
+  .importing-subtext {
+    font-size: 0.875rem;
+    color: #64748b;
+  }
+}
+
+/* Ocultar celdas cuando no es transferencia */
+.hidden-cell {
+  display: none;
 }

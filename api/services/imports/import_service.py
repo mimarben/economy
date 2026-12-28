@@ -1,5 +1,7 @@
-from typing import Dict, Any
-from datetime import datetime, timedelta
+"""Servicio de importación optimizado con detección inteligente de traspasos."""
+
+from typing import Dict, Any, List, Optional
+from datetime import datetime
 from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -24,13 +26,14 @@ logger = setup_logger("import_service")
 
 class ImportService:
     """
-    Service handling bulk import orchestration across domains.
+    Service handling bulk import with optimized transfer logic.
     
-    Features:
-    - Atomic database transaction (all or nothing)
-    - Automatic categorization if category_id is null
-    - Validation of foreign keys
-    - Fallback to AI service for categorization
+    Transferencias (TRASPASOS):
+    - Se detectan por descripción: "traspaso", "transferencia", etc.
+    - amount < 0: traspaso SALIENTE (de la cuenta seleccionada)
+    - amount >= 0: traspaso ENTRANTE (a la cuenta seleccionada)
+    - La cuenta contraparte se especifica en transfer_account_id
+    - Solo SE REQUIERE una cuenta (la contraparte), la otra es la seleccionada
     """
 
     def __init__(self, db: Session):
@@ -40,518 +43,395 @@ class ImportService:
         self.categorization_service = CategorizationService(db)
         self.balance_service = AccountBalanceService(db)
 
-    @staticmethod
-    def _validate_ownership(db: Session, user_id: int, account_id: int) -> None:
-        """Raise ValueError if the user does not own the given account."""
-        from models import AccountUser
-        stmt = select(AccountUser).where(
-            AccountUser.user_id == user_id,
-            AccountUser.account_id == account_id,
-        )
-        if db.execute(stmt).first() is None:
-            raise ValueError(f"ACCOUNT_NOT_OWNED: {account_id}")
-
-    def import_transactions_atomic(self, data: BulkImportRequest, user_id: int | None = None) -> Dict[str, Any]:
+    def import_transactions_atomic(self, data: BulkImportRequest, user_id: int | None = None,
+                                   selected_account_id: int | None = None) -> Dict[str, Any]:
         """
-        Creates both incomes and expenses in a single atomic database transaction.
-
-        Behavior:
-        - If category_id is null and auto_categorize=True → apply rules + AI
-        - If categorization fails → category_id remains null
-        - If any FK validation fails → raise ValueError (transaction rolls back)
-        - All transactions must pass validation or entire import fails
-
-        Args:
-            data: BulkImportRequest with expenses and incomes
-            user_id: When set, verifies that every touched account belongs to this user.
-
-        Returns:
-            Dict with counts of created resources
-
-        Raises:
-            ValueError: If any foreign key validation fails
+        Importa transacciones con detección inteligente de traspasos.
+        
+        Flujo:
+        1. Clasificar transacciones (reglas + AI)
+        2. Separar traspasos de gastos/ingresos normales
+        3. Procesar traspasos con cuenta de destino/origen fija
+        4. Procesar gastos/ingresos normales
         """
         with atomic(self.db):
-            # Step 1: Auto-categorize transactions if needed.
-            # Uses the *_with_flags variant so category rules ALSO apply
-            # source rules and the ignore_in_analysis flag independently.
+            # Step 1: Auto-categorize
             if data.auto_categorize:
                 for expense in data.expenses:
                     if expense.category_id is None and expense.description:
-                        flags = self.categorization_service.categorize_transaction_with_flags(
-                            description=expense.description,
-                            transaction_type="expense"
-                        )
-                        expense.category_id = flags["category_id"]
-                        if expense.source_id is None and flags["source_id"]:
-                            expense.source_id = flags["source_id"]
-                        if flags["ignore_in_analysis"]:
-                            expense.ignore_in_analysis = True
-
+                        self._auto_categorize_transaction(expense, "expense")
                 for income in data.incomes:
                     if income.category_id is None and income.description:
-                        flags = self.categorization_service.categorize_transaction_with_flags(
-                            description=income.description,
-                            transaction_type="income"
-                        )
-                        income.category_id = flags["category_id"]
-                        if income.source_id is None and flags["source_id"]:
-                            income.source_id = flags["source_id"]
-                        if flags["ignore_in_analysis"]:
-                            income.ignore_in_analysis = True
+                        self._auto_categorize_transaction(income, "income")
 
-            # Step 1b: Validate ownership when user_id is provided
-            if user_id is not None:
-                seen_accounts: set[int] = set()
-                for item in data.expenses:
-                    if item.account_id is not None and item.account_id not in seen_accounts:
-                        self._validate_ownership(self.db, user_id, item.account_id)
-                        seen_accounts.add(item.account_id)
-                for item in data.incomes:
-                    if item.account_id is not None and item.account_id not in seen_accounts:
-                        self._validate_ownership(self.db, user_id, item.account_id)
-                        seen_accounts.add(item.account_id)
+            # Step 2: Separate transfers
+            regular_expenses, transfer_expenses = self._separate_transfers(data.expenses, "expense")
+            regular_incomes, transfer_incomes = self._separate_transfers(data.incomes, "income")
 
-            # Step 2: Validate foreign keys for all expenses
-            for item in data.expenses:
-                if item.transfer_account_id is not None:
-                    continue
-                # category_id can be None now (needs_review)
-                is_valid, error = self.expense_repo.validate_foreign_keys(
-                    user_id=item.user_id,
-                    source_id=item.source_id,
-                    category_id=item.category_id,  # Can be None
-                    account_id=item.account_id
-                )
-                if not is_valid:
-                    raise ValueError(f"Expense FK error: {error}")
-
-            # Step 3: Validate foreign keys for all incomes
-            for item in data.incomes:
-                if item.transfer_account_id is not None:
-                    continue
-                # category_id can be None now (needs_review)
-                is_valid, error = self.income_repo.validate_foreign_keys(
-                    source_id=item.source_id,
-                    category_id=item.category_id,  # Can be None
-                    account_id=item.account_id
-                )
-                if not is_valid:
-                    raise ValueError(f"Income FK error: {error}")
-
-            # Internal transfers are imported by known side. Sides with a known
-            # counterparty can be materialized without waiting for the other
-            # statement row.
-            skipped_expense_items: set[int] = set()
-            skipped_income_items: set[int] = set()
-            affected_accounts: set[int] = set()
-
-            for expense in data.expenses:
-                if expense.transfer_direction != "out" or expense.account_id is None:
-                    continue
-                expense_date = (
-                    datetime.fromisoformat(expense.date).date()
-                    if isinstance(expense.date, str)
-                    else expense.date
-                )
-                base_hash = generate_dedup_hash(
-                    account_id=expense.account_id,
-                    txn_date=expense_date,
-                    amount=expense.amount,
-                    description=expense.description,
-                )
-                dedup_hash = generate_scoped_dedup_hash(base_hash, "transfer|out")
-                existing = self.db.scalar(
-                    select(TransferSide).where(
-                        TransferSide.dedup_hash == dedup_hash,
-                        TransferSide.deleted_at.is_(None),
-                    )
-                )
-                if existing is None:
-                    existing = TransferSide(
-                        date=expense_date,
-                        amount=expense.amount,
-                        description=expense.description,
-                        direction="out",
-                        account_id=expense.account_id,
-                        counterpart_account_id=expense.transfer_account_id,
-                        dedup_hash=dedup_hash,
-                    )
-                    self.db.add(existing)
-                    self.db.flush()
-                elif expense.transfer_account_id is not None:
-                    existing.counterpart_account_id = expense.transfer_account_id
-                skipped_expense_items.add(id(expense))
-                affected_accounts.update({expense.account_id})
-                if expense.transfer_account_id is not None:
-                    affected_accounts.add(expense.transfer_account_id)
-
-            for income in data.incomes:
-                if income.transfer_direction != "in" or income.account_id is None:
-                    continue
-                income_date = (
-                    datetime.fromisoformat(income.date).date()
-                    if isinstance(income.date, str)
-                    else income.date
-                )
-                base_hash = generate_dedup_hash(
-                    account_id=income.account_id,
-                    txn_date=income_date,
-                    amount=income.amount,
-                    description=income.description,
-                )
-                dedup_hash = generate_scoped_dedup_hash(base_hash, "transfer|in")
-                existing = self.db.scalar(
-                    select(TransferSide).where(
-                        TransferSide.dedup_hash == dedup_hash,
-                        TransferSide.deleted_at.is_(None),
-                    )
-                )
-                if existing is None:
-                    existing = TransferSide(
-                        date=income_date,
-                        amount=income.amount,
-                        description=income.description,
-                        direction="in",
-                        account_id=income.account_id,
-                        counterpart_account_id=income.transfer_account_id,
-                        dedup_hash=dedup_hash,
-                    )
-                    self.db.add(existing)
-                    self.db.flush()
-                elif income.transfer_account_id is not None:
-                    existing.counterpart_account_id = income.transfer_account_id
-                skipped_income_items.add(id(income))
-                affected_accounts.update({income.account_id})
-                if income.transfer_account_id is not None:
-                    affected_accounts.add(income.transfer_account_id)
-
-            unmatched_out = list(self.db.scalars(
-                select(TransferSide).where(
-                    TransferSide.direction == "out",
-                    TransferSide.matched_transfer_id.is_(None),
-                    TransferSide.deleted_at.is_(None),
-                )
-            ).all())
-            unmatched_in = list(self.db.scalars(
-                select(TransferSide).where(
-                    TransferSide.direction == "in",
-                    TransferSide.matched_transfer_id.is_(None),
-                    TransferSide.deleted_at.is_(None),
-                )
-            ).all())
-
-            for out_side in unmatched_out:
-                for in_side in unmatched_in:
-                    if in_side.matched_transfer_id is not None:
-                        continue
-                    if abs((in_side.date - out_side.date).days) > 2:
-                        continue
-                    if Decimal(str(in_side.amount)) != Decimal(str(out_side.amount)):
-                        continue
-                    if (
-                        out_side.counterpart_account_id is not None
-                        and out_side.counterpart_account_id != in_side.account_id
-                    ):
-                        continue
-                    if (
-                        in_side.counterpart_account_id is not None
-                        and in_side.counterpart_account_id != out_side.account_id
-                    ):
-                        continue
-
-                    transfer = self.db.scalar(
-                        select(Transfer).where(
-                            Transfer.date == out_side.date,
-                            Transfer.amount == out_side.amount,
-                            Transfer.from_account_id == out_side.account_id,
-                            Transfer.to_account_id == in_side.account_id,
-                            Transfer.deleted_at.is_(None),
-                        )
-                    )
-                    if transfer is None:
-                        transfer = Transfer(
-                            date=out_side.date,
-                            amount=out_side.amount,
-                            description=out_side.description or in_side.description,
-                            from_account_id=out_side.account_id,
-                            to_account_id=in_side.account_id,
-                        )
-                        self.db.add(transfer)
-                        self.db.flush()
-                    out_side.matched_transfer_id = transfer.id
-                    in_side.matched_transfer_id = transfer.id
-                    affected_accounts.update({out_side.account_id, in_side.account_id})
-                    break
-
-            self.db.flush()
-            self._materialize_known_transfer_sides(affected_accounts)
-
-            # Step 4: Deduplicate and insert.
-            # Dedup scheme: each row gets a deterministic ordinal = its
-            # position within its "family" (same account + date + amount +
-            # description) IN THIS FILE. Occurrence 0 keeps the base hash
-            # (legacy compatibility); occurrence N is stored as a re-hash of
-            # '<base>|<N>' (64 chars, fits the VARCHAR(64) column).
-            # Bank exports list whole days, so any export covering a day
-            # contains ALL of that day's transactions: file position is
-            # therefore stable across exports. Re-importing the same file
-            # reproduces the same ordinals → everything is a duplicate
-            # (idempotency), while a second identical coffee on the same day
-            # gets its own slot and is no longer lost.
-            inserted_expenses = 0
-            inserted_incomes = 0
-            duplicates = 0
-            expense_family_positions: Dict[Any, int] = {}
-            income_family_positions: Dict[Any, int] = {}
-            affected_expense_ids: set[int] = set()
-            affected_income_ids: set[int] = set()
-
-            for item in data.expenses:
-                if id(item) in skipped_expense_items:
-                    continue
-                date = item.date
-                if isinstance(date, str):
-                    date = datetime.fromisoformat(date)
-
-                base_hash = generate_dedup_hash(
-                    account_id=item.account_id,
-                    txn_date=date,
-                    amount=item.amount,
-                    description=item.description
-                )
-
-                family_key = (item.account_id, base_hash)
-                position = expense_family_positions.get(family_key, 0)
-                expense_family_positions[family_key] = position + 1
-
-                dedup_hash = generate_ordinal_dedup_hash(base_hash, position)
-
-                existing = self.expense_repo.get_by_dedup_including_deleted(item.account_id, dedup_hash)
-                if existing is not None:
-                    if existing.deleted_at is not None:
-                        # Soft-deleted row holds the UNIQUE slot: revive it with
-                        # the statement's data instead of failing as "duplicate".
-                        existing.deleted_at = None
-                        existing.name = item.name
-                        existing.description = item.description
-                        existing.amount = item.amount
-                        existing.date = date
-                        existing.currency = item.currency
-                        existing.user_id = item.user_id
-                        existing.source_id = item.source_id
-                        existing.category_id = item.category_id
-                        existing.card_id = item.card_id
-                        existing.ignore_in_analysis = bool(item.ignore_in_analysis)
-                        inserted_expenses += 1
-                        affected_accounts.add(existing.account_id)
-                        affected_expense_ids.add(existing.id)
-                    else:
-                        duplicates += 1
-                    continue
-
-                obj = Expense(
-                    name=item.name,
-                    description=item.description,
-                    amount=item.amount,
-                    date=date,
-                    currency=item.currency,
-                    user_id=item.user_id,
-                    source_id=item.source_id,
-                    category_id=item.category_id,
-                    account_id=item.account_id,
-                    card_id=item.card_id,
-                    ignore_in_analysis=bool(item.ignore_in_analysis),
-                    dedup_hash=dedup_hash
-                )
-
-                try:
-                    with self.db.begin_nested():
-                        self.db.add(obj)
-                        self.db.flush()
-                    inserted_expenses += 1
-                    affected_accounts.add(obj.account_id)
-                    affected_expense_ids.add(obj.id)
-                except IntegrityError as e:
-                    if 'uq_expenses_account_dedup_hash' in str(e.orig):
-                        duplicates += 1
-                    else:
-                        # Any other constraint violation (NOT NULL, FK...) must
-                        # not be silently counted as a duplicate.
-                        raise ValueError(f"Expense constraint error: {e.orig}")
-
-            for item in data.incomes:
-                if id(item) in skipped_income_items:
-                    continue
-                date = item.date
-                if isinstance(date, str):
-                    date = datetime.fromisoformat(date)
-
-                base_hash = generate_dedup_hash(
-                    account_id=item.account_id,
-                    txn_date=date,
-                    amount=item.amount,
-                    description=item.description
-                )
-
-                family_key = (item.account_id, base_hash)
-                position = income_family_positions.get(family_key, 0)
-                income_family_positions[family_key] = position + 1
-
-                dedup_hash = generate_ordinal_dedup_hash(base_hash, position)
-
-                existing = self.income_repo.get_by_dedup_including_deleted(item.account_id, dedup_hash)
-                if existing is not None:
-                    if existing.deleted_at is not None:
-                        # Soft-deleted row holds the UNIQUE slot: revive it with
-                        # the statement's data instead of failing as "duplicate".
-                        existing.deleted_at = None
-                        existing.description = item.description
-                        existing.amount = item.amount
-                        existing.date = date
-                        existing.currency = item.currency
-                        existing.source_id = item.source_id
-                        existing.category_id = item.category_id
-                        existing.ignore_in_analysis = bool(item.ignore_in_analysis)
-                        inserted_incomes += 1
-                        affected_accounts.add(existing.account_id)
-                        affected_income_ids.add(existing.id)
-                    else:
-                        duplicates += 1
-                    continue
-
-                obj = Income(
-                    description=item.description,
-                    amount=item.amount,
-                    date=date,
-                    currency=item.currency,
-                    source_id=item.source_id,
-                    category_id=item.category_id,
-                    account_id=item.account_id,
-                    ignore_in_analysis=bool(item.ignore_in_analysis),
-                    dedup_hash=dedup_hash
-                )
-
-                try:
-                    with self.db.begin_nested():
-                        self.db.add(obj)
-                        self.db.flush()
-                    inserted_incomes += 1
-                    affected_accounts.add(obj.account_id)
-                    affected_income_ids.add(obj.id)
-                except IntegrityError as e:
-                    if 'uq_incomes_account_dedup_hash' in str(e.orig):
-                        duplicates += 1
-                    else:
-                        # Any other constraint violation (NOT NULL, FK...) must
-                        # not be silently counted as a duplicate.
-                        raise ValueError(f"Income constraint error: {e.orig}")
-
-            self.balance_service.recalculate_many(
-                affected_accounts,
-                forced_expense_ids=affected_expense_ids,
-                forced_income_ids=affected_income_ids,
+            # Step 3: Process transfers
+            affected_accounts = self._process_transfers(
+                transfer_expenses, transfer_incomes, selected_account_id, user_id
             )
+
+            # Step 4: Process regular expenses
+            inserted_expenses = self._bulk_insert_expenses(
+                regular_expenses, user_id, selected_account_id, affected_accounts
+            )
+
+            # Step 5: Process regular incomes
+            inserted_incomes = self._bulk_insert_incomes(
+                regular_incomes, user_id, selected_account_id, affected_accounts
+            )
+
+            # Step 6: Recalculate balances
+            self.balance_service.recalculate_many(affected_accounts)
+
             total = len(data.expenses) + len(data.incomes)
-            logger.info(f"Import complete: {inserted_expenses + inserted_incomes} inserted, {duplicates} duplicates")
+            logger.info(f"Import complete: {inserted_expenses + inserted_incomes} inserted, "
+                       f"{len(transfer_expenses) + len(transfer_incomes)} transfers, {total} total")
 
             return {
                 "inserted": inserted_expenses + inserted_incomes,
-                "duplicates": duplicates,
+                "transfers": len(transfer_expenses) + len(transfer_incomes),
                 "total": total
             }
 
-    def _materialize_known_transfer_sides(self, affected_accounts: set[int]) -> None:
-        pending_sides = self.db.scalars(
-            select(TransferSide)
-            .where(
-                TransferSide.matched_transfer_id.is_(None),
-                TransferSide.counterpart_account_id.is_not(None),
+    def _separate_transfers(self, items: List, txn_type: str) -> tuple[List, List]:
+        """Separate transfers from regular transactions."""
+        regular = []
+        transfers = []
+        for item in items:
+            if self._is_transfer(item):
+                transfers.append(item)
+            else:
+                regular.append(item)
+        return regular, transfers
+
+    def _is_transfer(self, item: Any) -> bool:
+        """Check if an item is a transfer."""
+        # Es traspaso si tiene transfer_account_id especificado
+        has_transfer = hasattr(item, 'transfer_account_id') and item.transfer_account_id
+        # O si la descripción indica traspaso
+        is_desc = self._is_transfer_description(item.description) if item.description else False
+        return has_transfer or is_desc
+
+    def _is_transfer_description(self, description: str) -> bool:
+        """Detect transfer by description."""
+        if not description:
+            return False
+        desc = str(description).lower()
+        return any(p in desc for p in [
+            'traspaso', 'transferencia', 'traspaso entre cuentas',
+            'traspaso interno', 'traspaso emitido', 'traspaso recibido'
+        ])
+
+    def _process_transfers(self, transfer_expenses: List, transfer_incomes: List,
+                          selected_account_id: int | None, user_id: int | None) -> set:
+        """Process transfer transactions."""
+        affected_accounts = set()
+        
+        # Process expense transfers (outgoing)
+        for item in transfer_expenses:
+            if not selected_account_id:
+                continue
+            # For outgoing: account_id is the source (selected_account)
+            self._upsert_transfer_side(
+                item=item,
+                direction="out",
+                account_id=selected_account_id,
+                counterpart_account_id=item.transfer_account_id,
+                user_id=user_id
+            )
+            affected_accounts.add(selected_account_id)
+            if item.transfer_account_id:
+                affected_accounts.add(item.transfer_account_id)
+
+        # Process income transfers (incoming)
+        for item in transfer_incomes:
+            if not selected_account_id:
+                continue
+            # For incoming: account_id is the destination (selected_account)
+            self._upsert_transfer_side(
+                item=item,
+                direction="in",
+                account_id=selected_account_id,
+                counterpart_account_id=item.transfer_account_id,
+                user_id=user_id
+            )
+            affected_accounts.add(selected_account_id)
+            if item.transfer_account_id:
+                affected_accounts.add(item.transfer_account_id)
+
+        # Match transfer sides
+        self._match_transfer_sides(affected_accounts)
+        
+        return affected_accounts
+
+    def _upsert_transfer_side(self, item: Any, direction: str, account_id: int,
+                             counterpart_account_id: int | None, user_id: int | None) -> None:
+        """Create or update TransferSide record."""
+        if not counterpart_account_id:
+            return
+
+        item_date = item.date
+        if isinstance(item_date, str):
+            item_date = datetime.fromisoformat(item_date)
+
+        base_hash = generate_dedup_hash(
+            account_id=account_id,
+            txn_date=item_date,
+            amount=abs(item.amount),
+            description=item.description,
+        )
+        dedup_hash = generate_scoped_dedup_hash(base_hash, f"transfer|{direction}")
+
+        existing = self.db.scalar(
+            select(TransferSide).where(
+                TransferSide.dedup_hash == dedup_hash,
                 TransferSide.deleted_at.is_(None),
             )
-            .order_by(TransferSide.id)
-        ).all()
+        )
 
-        for side in pending_sides:
-            if side.matched_transfer_id is not None:
+        if existing:
+            existing.counterpart_account_id = counterpart_account_id
+            return
+
+        transfer_side = TransferSide(
+            date=item_date,
+            amount=abs(item.amount),
+            description=item.description,
+            direction=direction,
+            account_id=account_id,
+            counterpart_account_id=counterpart_account_id,
+            dedup_hash=dedup_hash,
+        )
+
+        if direction == "out" and user_id:
+            transfer_side.user_id = user_id
+
+        self.db.add(transfer_side)
+        self.db.flush()
+
+    def _match_transfer_sides(self, affected_accounts: set) -> None:
+        """Match out and in sides to create Transfer records."""
+        unmatched_out = list(self.db.scalars(
+            select(TransferSide).where(
+                TransferSide.direction == "out",
+                TransferSide.matched_transfer_id.is_(None),
+                TransferSide.deleted_at.is_(None),
+            )
+        ).all())
+
+        unmatched_in = list(self.db.scalars(
+            select(TransferSide).where(
+                TransferSide.direction == "in",
+                TransferSide.matched_transfer_id.is_(None),
+                TransferSide.deleted_at.is_(None),
+            )
+        ).all())
+
+        for out_side in unmatched_out:
+            for in_side in unmatched_in:
+                if in_side.matched_transfer_id is not None:
+                    continue
+
+                # Match criteria
+                if abs((in_side.date - out_side.date).days) > 2:
+                    continue
+                if abs(float(in_side.amount) - float(out_side.amount)) > 0.01:
+                    continue
+                if out_side.counterpart_account_id != in_side.account_id:
+                    continue
+                if in_side.counterpart_account_id != out_side.account_id:
+                    continue
+
+                # Find or create Transfer
+                transfer = self.db.scalar(
+                    select(Transfer).where(
+                        Transfer.date == out_side.date,
+                        Transfer.amount == out_side.amount,
+                        Transfer.from_account_id == out_side.account_id,
+                        Transfer.to_account_id == in_side.account_id,
+                        Transfer.deleted_at.is_(None),
+                    )
+                )
+
+                if transfer is None:
+                    transfer = Transfer(
+                        date=out_side.date,
+                        amount=out_side.amount,
+                        description=out_side.description or in_side.description,
+                        from_account_id=out_side.account_id,
+                        to_account_id=in_side.account_id,
+                    )
+                    self.db.add(transfer)
+                    self.db.flush()
+
+                out_side.matched_transfer_id = transfer.id
+                in_side.matched_transfer_id = transfer.id
+                affected_accounts.update({out_side.account_id, in_side.account_id})
+                break
+
+    def _auto_categorize_transaction(self, item: Any, txn_type: str) -> None:
+        """Auto-categorize using rules + AI."""
+        try:
+            flags = self.categorization_service.categorize_transaction_with_flags(
+                description=str(item.description or ''),
+                transaction_type=txn_type
+            )
+            item.category_id = flags["category_id"]
+            if item.source_id is None and flags["source_id"]:
+                item.source_id = flags["source_id"]
+            if flags["ignore_in_analysis"]:
+                item.ignore_in_analysis = True
+        except Exception as e:
+            logger.warning(f"Auto-categorization failed: {e}")
+
+    def _bulk_insert_expenses(self, expenses: List, user_id: int | None,
+                             selected_account_id: int | None, affected_accounts: set) -> int:
+        """Insert expenses with deduplication."""
+        inserted = 0
+        family_positions: Dict[Any, int] = {}
+
+        for item in expenses:
+            # Auto-cat if needed
+            if item.category_id is None and item.description:
+                self._auto_categorize_transaction(item, "expense")
+
+            account_id = item.account_id or selected_account_id
+            if not account_id:
                 continue
 
-            if side.direction == "out":
-                from_account_id = side.account_id
-                to_account_id = side.counterpart_account_id
-            elif side.direction == "in":
-                from_account_id = side.counterpart_account_id
-                to_account_id = side.account_id
-            else:
-                raise ValueError(f"Invalid transfer side direction: {side.direction}")
+            item_date = item.date
+            if isinstance(item_date, str):
+                item_date = datetime.fromisoformat(item_date)
 
-            if from_account_id == to_account_id:
-                raise ValueError("A transfer cannot have the same source and destination account")
-
-            candidate_transfers = self.db.scalars(
-                select(Transfer)
-                .where(
-                    Transfer.amount == side.amount,
-                    Transfer.from_account_id == from_account_id,
-                    Transfer.to_account_id == to_account_id,
-                    Transfer.deleted_at.is_(None),
-                )
-                .where(
-                    Transfer.date >= side.date - timedelta(days=2),
-                    Transfer.date <= side.date + timedelta(days=2),
-                )
-                .order_by(Transfer.id)
-            ).all()
-            opposite_direction = "in" if side.direction == "out" else "out"
-            opposite_account_id = (
-                to_account_id if side.direction == "out" else from_account_id
+            base_hash = generate_dedup_hash(
+                account_id=account_id,
+                txn_date=item_date,
+                amount=abs(item.amount),
+                description=item.description,
             )
-            transfers_with_opposite_side = []
-            for candidate in candidate_transfers:
-                opposite_side_exists = self.db.scalar(
-                    select(TransferSide.id)
-                    .where(
-                        TransferSide.matched_transfer_id == candidate.id,
-                        TransferSide.direction == opposite_direction,
-                        TransferSide.account_id == opposite_account_id,
-                        TransferSide.amount == side.amount,
-                        TransferSide.date >= side.date - timedelta(days=2),
-                        TransferSide.date <= side.date + timedelta(days=2),
-                        TransferSide.deleted_at.is_(None),
-                    )
-                    .limit(1)
-                )
-                if opposite_side_exists is not None:
-                    transfers_with_opposite_side.append(candidate)
 
-            transfer = min(
-                transfers_with_opposite_side,
-                key=lambda candidate: (
-                    abs((candidate.date - side.date).days),
-                    candidate.id,
-                ),
-                default=None,
+            family_key = (account_id, base_hash)
+            position = family_positions.get(family_key, 0)
+            family_positions[family_key] = position + 1
+
+            dedup_hash = generate_ordinal_dedup_hash(base_hash, position)
+
+            existing = self.expense_repo.get_by_dedup_including_deleted(account_id, dedup_hash)
+
+            if existing:
+                if existing.deleted_at is not None:
+                    existing.deleted_at = None
+                    existing.name = str(item.description).strip()[:255]
+                    existing.description = str(item.description).strip()
+                    existing.amount = abs(item.amount)
+                    existing.date = item_date
+                    existing.currency = item.currency
+                    existing.user_id = item.user_id or user_id
+                    existing.source_id = item.source_id
+                    existing.category_id = item.category_id
+                    existing.card_id = item.card_id
+                    existing.ignore_in_analysis = bool(item.ignore_in_analysis)
+                    inserted += 1
+                    affected_accounts.add(existing.account_id)
+                continue
+
+            obj = Expense(
+                name=str(item.description).strip()[:255],
+                description=str(item.description).strip(),
+                amount=abs(item.amount),
+                date=item_date,
+                currency=item.currency,
+                user_id=item.user_id or user_id,
+                source_id=item.source_id,
+                category_id=item.category_id,
+                account_id=account_id,
+                card_id=item.card_id,
+                ignore_in_analysis=bool(item.ignore_in_analysis),
+                dedup_hash=dedup_hash
             )
-            if transfer is None:
-                transfer = next(
-                    (
-                        candidate
-                        for candidate in candidate_transfers
-                        if candidate.date == side.date
-                    ),
-                    None,
-                )
-            if transfer is None:
-                transfer = Transfer(
-                    date=side.date,
-                    amount=side.amount,
-                    description=side.description,
-                    from_account_id=from_account_id,
-                    to_account_id=to_account_id,
-                )
-                self.db.add(transfer)
-                self.db.flush()
 
-            side.matched_transfer_id = transfer.id
-            affected_accounts.update({from_account_id, to_account_id})
-            self.db.flush()
+            try:
+                with self.db.begin_nested():
+                    self.db.add(obj)
+                    self.db.flush()
+                inserted += 1
+                affected_accounts.add(obj.account_id)
+            except IntegrityError as e:
+                if 'uq_expenses_account_dedup_hash' not in str(e.orig):
+                    raise ValueError(f"Expense constraint error: {e.orig}")
+
+        return inserted
+
+    def _bulk_insert_incomes(self, incomes: List, user_id: int | None,
+                            selected_account_id: int | None, affected_accounts: set) -> int:
+        """Insert incomes with deduplication."""
+        inserted = 0
+        family_positions: Dict[Any, int] = {}
+
+        for item in incomes:
+            if item.category_id is None and item.description:
+                self._auto_categorize_transaction(item, "income")
+
+            account_id = item.account_id or selected_account_id
+            if not account_id:
+                continue
+
+            item_date = item.date
+            if isinstance(item_date, str):
+                item_date = datetime.fromisoformat(item_date)
+
+            base_hash = generate_dedup_hash(
+                account_id=account_id,
+                txn_date=item_date,
+                amount=abs(item.amount),
+                description=item.description,
+            )
+
+            family_key = (account_id, base_hash)
+            position = family_positions.get(family_key, 0)
+            family_positions[family_key] = position + 1
+
+            dedup_hash = generate_ordinal_dedup_hash(base_hash, position)
+
+            existing = self.income_repo.get_by_dedup_including_deleted(account_id, dedup_hash)
+
+            if existing:
+                if existing.deleted_at is not None:
+                    existing.deleted_at = None
+                    existing.description = str(item.description).strip()
+                    existing.amount = abs(item.amount)
+                    existing.date = item_date
+                    existing.currency = item.currency
+                    existing.source_id = item.source_id
+                    existing.category_id = item.category_id
+                    existing.ignore_in_analysis = bool(item.ignore_in_analysis)
+                    inserted += 1
+                    affected_accounts.add(existing.account_id)
+                continue
+
+            obj = Income(
+                description=str(item.description).strip(),
+                amount=abs(item.amount),
+                date=item_date,
+                currency=item.currency,
+                source_id=item.source_id,
+                category_id=item.category_id,
+                account_id=account_id,
+                ignore_in_analysis=bool(item.ignore_in_analysis),
+                dedup_hash=dedup_hash
+            )
+
+            try:
+                with self.db.begin_nested():
+                    self.db.add(obj)
+                    self.db.flush()
+                inserted += 1
+                affected_accounts.add(obj.account_id)
+            except IntegrityError as e:
+                if 'uq_incomes_account_dedup_hash' not in str(e.orig):
+                    raise ValueError(f"Income constraint error: {e.orig}")
+
+        return inserted
