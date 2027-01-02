@@ -172,21 +172,17 @@ export class HouseholdsComponent implements OnInit {
     }
   }
 
-  /** Configuración para el árbol manual: agrupar por household_id */
+  /** Configuración para el árbol manual: usar households como root y members como hijos */
   readonly treeConfig: ManualTreeTableConfig<HouseHoldTreeRow> = {
     getId: (row: HouseHoldTreeRow) => row.id!,
-    groupBy: (row: HouseHoldTreeRow) => {
-      // Para households, usar su propio id como clave de agrupación
-      // Para members, usar su household_id como clave de agrupación
+    getChildren: (row: HouseHoldTreeRow) => {
+      // Si es un household (tiene name), devolver sus miembros
       if ('name' in row) {
-        return row.id!;
+        const members = this.membersByHousehold()[row.id!];
+        return (members as any) ?? [];
       }
-      return (row as HouseHoldMember).household_id;
-    },
-    groupLabel: (key: string | number) => {
-      // Para groups, devolver el nombre del household
-      const household = this.households().find(h => h.id === key);
-      return household?.name || `Household ${key}`;
+      // Si es un member, no tiene hijos
+      return [];
     },
   };
 
