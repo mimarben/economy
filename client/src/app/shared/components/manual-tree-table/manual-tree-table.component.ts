@@ -167,10 +167,11 @@ export class ManualTreeTableComponent<T> {
   // Filas visibles convertidas a datos para AG Grid
   readonly gridRows = computed<T[]>(() => {
     return this.visibleNodes().map((node) => {
-      if (node.original) {
+      // Solo incluir root items (depth = 0) en las filas
+      // Los children se muestran visualmente pero sin datos en las columnas
+      if (node.depth === 0 && node.original) {
         return node.original;
       }
-      // Para grupos, crear un objeto especial con el prefijo de indentación
       return {
         _treeGroupId: node.id,
         _treeGroupLabel: node.label,
