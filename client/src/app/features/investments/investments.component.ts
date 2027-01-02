@@ -34,6 +34,23 @@ function isInstrumentDetailRow(row: Investment | undefined): row is InvestmentIn
   return row !== undefined && '_investmentDetail' in row && row._investmentDetail === true;
 }
 
+type InvestmentTreeRow = Investment & {
+  investment_id?: number;
+  isin?: string | null;
+  ticker?: string | null;
+  market?: string | null;
+  units?: number;
+  price_per_unit?: number | null;
+  total?: number | null;
+  percentage?: number | null;
+  market_price?: number | null;
+  market_total?: number | null;
+  market_percentage?: number | null;
+  instrument_price?: number | null;
+  instrument_total?: number | null;
+  instrument_percentage?: number | null;
+};
+
 @Component({
   selector: 'app-investments',
   standalone: true,
@@ -46,7 +63,7 @@ export class InvestmentsComponent implements OnInit {
   private readonly translate = inject(TranslateService);
 
   readonly investments = signal<Investment[]>([]);
-  readonly rootInvestments = signal<Investment[]>([]);
+  readonly rootInvestments = signal<InvestmentTreeRow[]>([]);
   readonly isLoading = signal(false);
   readonly errorMessage = signal('');
   formFields: FormFieldConfig[] = [];
@@ -89,20 +106,48 @@ export class InvestmentsComponent implements OnInit {
       : undefined;
   };
 
-  readonly columns = signal<DataTableColumn<Investment>[]>([]);
+  readonly columns = signal<DataTableColumn<InvestmentTreeRow>[]>([]);
   /** Instrument name displayed next to description for expandable rows */
   readonly expandFormatter = (value: unknown) => `▶ ${value}`;
   accountMap: Record<number, string> = {};
   categoryMap: Record<number, string> = {};
   instrumentMap: Record<number, Instrument> = {};
 
-  readonly childrenOf = (row: Investment): Investment[] =>
+  readonly childrenOf = (row: InvestmentTreeRow): InvestmentTreeRow[] =>
     this.membersByParent.get(row.id as number) ?? [];
 
-  readonly treeConfig: DataTableTreeConfig<Investment> = {
-    getId: row => `investment:${row.id}`,
-    getChildren: row => this.childrenOf(row),
+  readonly treeConfig: DataTableTreeConfig<InvestmentTreeRow> = {
+    getId: row => this.isInstrumentRow(row)
+      ? `instrument:${row.id ?? `${row.investment_id}:${row.instrument_id ?? row.isin ?? row.ticker ?? row.units}`}`
+      : `investment:${row.id}`,
+    getChildren: row => this.isInstrumentRow(row)
+      ? []
+      : [
+        ...this.childrenOf(row),
+        ...this.getInstruments(row.id as number) as unknown as InvestmentTreeRow[],
+      ],
+    rowFields: row => {
+      if (!this.isInstrumentRow(row)) {
+        return row as unknown as Readonly<Record<string, unknown>>;
+      }
+      const instrument = row as unknown as InvestmentInstrument;
+      const parent = this.investments().find(investment => investment.id === row.investment_id);
+      return {
+        ...(row as unknown as Readonly<Record<string, unknown>>),
+        description: this.getInstrumentName(instrument),
+        currency: parent?.currency ?? 'EUR',
+        units: row.units,
+        instrument_price: instrument.market_price ?? instrument.price_per_unit,
+        instrument_total: instrument.market_total ?? instrument.total,
+        instrument_percentage: instrument.market_percentage ?? instrument.percentage,
+      };
+    },
   };
+
+  isInstrumentRow(row: InvestmentTreeRow): boolean {
+    return !Object.prototype.hasOwnProperty.call(row, 'description') &&
+      row.investment_id != null && row.units !== undefined;
+  }
 
   private membersByParent = new Map<number, Investment[]>();
 
@@ -167,7 +212,7 @@ export class InvestmentsComponent implements OnInit {
           };
           if (col.field === 'description') return {
             ...col,
-            formatter: (value: unknown) => value == null || value === '' ? '' : `▶ ${value}`,
+            formatter: (value: unknown) => value == null || value === '' ? '' : String(value),
           };
           if (col.field === 'date') return {
             ...col,
@@ -194,6 +239,28 @@ export class InvestmentsComponent implements OnInit {
           type: 'amount',
           currencyField: 'currency',
           tone: 'auto',
+          footer: 'none',
+        }, {
+          field: 'units',
+          header: 'investments_instrument.units',
+          type: 'text',
+          footer: 'none',
+        }, {
+          field: 'instrument_price',
+          header: 'investments_instrument.price',
+          type: 'amount',
+          currencyField: 'currency',
+          footer: 'none',
+        }, {
+          field: 'instrument_total',
+          header: 'investments_instrument.total',
+          type: 'amount',
+          currencyField: 'currency',
+          footer: 'none',
+        }, {
+          field: 'instrument_percentage',
+          header: 'investments_instrument.pct',
+          type: 'percentage',
           footer: 'none',
         }]);
 
@@ -232,8 +299,8 @@ export class InvestmentsComponent implements OnInit {
     this.membersByParent = members;
     this.rootInvestments.set(sorted.filter(i => i.parent_investment_id == null));
 
-    // Load instruments for all root investments
-    this.loadAllInstruments(sorted.filter(i => i.parent_investment_id == null).map(i => i.id as number));
+    // Load instruments for every investment so they can be shown as tree children.
+    this.loadAllInstruments(sorted.map(i => i.id as number));
   }
 
   private loadAllInstruments(ids: number[]): void {
@@ -428,16 +495,16 @@ export class InvestmentsComponent implements OnInit {
     return `${value.toFixed(2)} €`;
   }
 
-  private buildColumns(fields: FormFieldConfig[]): DataTableColumn<Investment>[] {
+  private buildColumns(fields: FormFieldConfig[]): DataTableColumn<InvestmentTreeRow>[] {
     return fields.map(field => ({
       field: field.key,
       header: field.label,
       type: this.columnType(field),
       sortable: true,
-    })) as DataTableColumn<Investment>[];
+    })) as DataTableColumn<InvestmentTreeRow>[];
   }
 
-  private columnType(field: FormFieldConfig): DataTableColumn<Investment>['type'] {
+  private columnType(field: FormFieldConfig): DataTableColumn<InvestmentTreeRow>['type'] {
     if (field.type === 'date') return 'date';
     if (field.type === 'checkbox') return 'category';
     if (field.type === 'number') return 'text';

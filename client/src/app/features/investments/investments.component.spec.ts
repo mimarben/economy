@@ -37,6 +37,23 @@ describe('InvestmentsComponent', () => {
     expect(fixture.componentInstance).toBeTruthy();
   });
 
+  it('exposes attached instruments as expandable tree children', () => {
+    const component = fixture.componentInstance;
+    const investment = { id: 23, description: 'Portfolio' } as Investment;
+    const instrument: InvestmentInstrument = {
+      id: 7,
+      investment_id: 23,
+      instrument_id: 3,
+      units: 2,
+    };
+    component.investments.set([investment]);
+    component.instrumentsByInvestment.set({ 23: [instrument] });
+
+    const children = component.treeConfig.getChildren(investment);
+    expect(children).toHaveSize(1);
+    expect(children[0]).toBe(instrument);
+  });
+
   it('shows the net contributed amount returned for an investment', () => {
     const component = fixture.componentInstance;
     (component.ngOnInit as jasmine.Spy).and.callThrough();

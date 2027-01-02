@@ -198,9 +198,15 @@ export class DataTableComponent<T> {
   readonly gridFilteredRows = computed<T[]>(() => {
     const tree = this.tree();
     if (tree) {
-      const rows = this.hasActiveFilters()
-        ? this.treeMatchingRows()
-        : flattenTreeRows(this.data(), tree.getId, tree.getChildren, this.openTreeIds(), tree.rowFields);
+      let rows: TreeRow<T>[];
+      if (this.hasActiveFilters()) {
+        rows = this.treeMatchingRows();
+      } else {
+        this.allTreeRows();
+        rows = flattenTreeRows(
+          this.data(), tree.getId, tree.getChildren, this.openTreeIds(), tree.rowFields,
+        );
+      }
       return reorderTreeRows(this.withTreeDetails(rows)) as T[];
     }
     const matches = this.data().filter(row =>

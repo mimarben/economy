@@ -15,4 +15,5 @@
   (add)="addInvestment()"
   (delete)="deleteInvestment($event)"
   (duplicate)="duplicateInvestment($event)"
+  [showActionsFor]="row => !isInstrumentRow(row)"
 ></app-data-table>
