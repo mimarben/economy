@@ -1001,7 +1001,8 @@ export class DataTableComponent<T> {
       return '';
     }
     if (column.formatter) {
-      return this.translate.instant(column.formatter(value, row));
+      const formatted = column.formatter(value, row);
+      return formatted === '' ? '' : this.translate.instant(formatted);
     }
 
     switch (column.type) {

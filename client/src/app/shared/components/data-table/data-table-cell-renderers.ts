@@ -124,7 +124,11 @@ export class DataTableCellRendererComponent<T> implements ICellRendererAngularCo
       return String(value ?? '—');
     }
     if (column.formatter) {
-      return this.params.translateService?.instant(column.formatter(value, data)) ?? String(value);
+      const formatted = column.formatter(value, data);
+      if (formatted === '') {
+        return '—';
+      }
+      return this.params.translateService?.instant(formatted) ?? formatted;
     }
     if (value === null || value === undefined || value === '') {
       return '—';
