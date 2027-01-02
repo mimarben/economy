@@ -143,7 +143,8 @@ export class HouseholdmembersComponent implements OnInit {
   }
 
   updateHouseHoldMember(householdMember: HouseHoldMember): void {
-    this.householdmemberService.update(householdMember.id!, householdMember).subscribe({
+    const payload = this.normalizeMember(householdMember);
+    this.householdmemberService.update(payload.id!, payload).subscribe({
       next: (response: ApiResponse<HouseHoldMember>) => {
         const updated = response.response;
         this.houseHoldsMembers.update(rows => {
@@ -164,7 +165,8 @@ export class HouseholdmembersComponent implements OnInit {
   }
 
   createHouseHoldMember(householdMember: HouseHoldMember): void {
-    this.householdmemberService.create(householdMember).subscribe({
+    const payload = this.normalizeMember(householdMember);
+    this.householdmemberService.create(payload).subscribe({
       next: (response: ApiResponse<HouseHoldMember>) => {
         this.houseHoldsMembers.update(rows => [...rows, response.response]);
         this.toastService.showToast(response, environment.toastType.Success, {});
@@ -173,5 +175,23 @@ export class HouseholdmembersComponent implements OnInit {
         this.toastService.showError(err);
       },
     });
+  }
+
+  deleteHouseHoldMember(householdMember: HouseHoldMember): void {
+    this.householdmemberService.delete(householdMember.id!).subscribe({
+      next: response => {
+        this.houseHoldsMembers.update(rows => rows.filter(row => row.id !== householdMember.id));
+        this.toastService.showToast(response, environment.toastType.Success, {});
+      },
+      error: err => this.toastService.showError(err),
+    });
+  }
+
+  private normalizeMember(member: HouseHoldMember): HouseHoldMember {
+    return {
+      ...member,
+      household_id: Number(member.household_id),
+      user_id: Number(member.user_id),
+    };
   }
 }

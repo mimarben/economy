@@ -12,5 +12,9 @@
 </mat-dialog-content>
 <mat-dialog-actions align="end">
   <button mat-flat-button (click)="onCancel()">{{ 'common.cancel' | translate }}</button>
-  <button mat-stroked-button color="primary" (click)="onSave()" [disabled]="!isFormValid">{{ 'common.save' | translate }}</button>
+  <button
+    mat-stroked-button
+    color="primary"
+    (click)="onSave()"
+  >{{ 'common.save' | translate }}</button>
 </mat-dialog-actions>

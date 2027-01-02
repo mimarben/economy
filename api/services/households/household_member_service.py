@@ -24,9 +24,12 @@ class HouseholdMemberService(BaseService[HouseholdMember, HouseholdMemberRead, H
     # ======================
 
     def _user_member_ids(self, user_id: int) -> set[int]:
-        """Return the set of household_member IDs that belong to the user."""
-        stmt = select(HouseholdMember.id).where(
+        """Return all member IDs in households where the user is a member."""
+        household_ids = select(HouseholdMember.household_id).where(
             HouseholdMember.user_id == user_id
+        ).scalar_subquery()
+        stmt = select(HouseholdMember.id).where(
+            HouseholdMember.household_id.in_(household_ids)
         )
         rows = self.db.execute(stmt).scalars().all()
         return set(rows)
@@ -39,8 +42,15 @@ class HouseholdMemberService(BaseService[HouseholdMember, HouseholdMemberRead, H
         return self.get_by_id(id)
 
     def get_all_for_user(self, user_id: int) -> List[HouseholdMemberRead]:
-        """List all household member records for the user."""
-        objs = self.repository.search(user_id=user_id)
+        """List all members of households where the user is a member."""
+        household_ids = self.db.execute(
+            select(HouseholdMember.household_id).where(
+                HouseholdMember.user_id == user_id
+            )
+        ).scalars().all()
+        if not household_ids:
+            return []
+        objs = self.repository.search(household_id__in=household_ids)
         objs.sort(key=lambda obj: obj.id, reverse=True)
         return [self.read_schema.model_validate(o) for o in objs]
 

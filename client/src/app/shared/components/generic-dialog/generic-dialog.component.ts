@@ -37,6 +37,7 @@ export class GenericDialogComponent {
       });
     }
   }
+
   onSave() {
     if (this.genericFormComponent?.form?.valid) {
       const raw = this.genericFormComponent.serializeDates(this.genericFormComponent.form.getRawValue());
