@@ -30,8 +30,13 @@ type HouseHoldTreeRow = (Household | HouseHoldMember) & {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class HouseholdsComponent implements OnInit {
-  readonly houseHolds = signal<Household[]>([]);
+  readonly households = signal<Household[]>([]);
   readonly membersByHousehold = signal<Record<number, HouseHoldMember[]>>({});
+  readonly allData = computed<HouseHoldTreeRow[]>(() => {
+    const h = this.households();
+    const m = Object.values(this.membersByHousehold()).flat();
+    return [...h, ...m] as HouseHoldTreeRow[];
+  });
   readonly isLoading = signal(false);
   readonly errorMessage = signal('');
   formFields: FormFieldConfig[] = [];
@@ -59,7 +64,7 @@ export class HouseholdsComponent implements OnInit {
       meta: this.metaService.getMeta('household'),
     }).subscribe({
       next: ({ households, members, meta }) => {
-        this.houseHolds.set(households.response);
+        this.households.set(households.response);
         this.membersByHousehold.set(
           members.response.reduce((acc, member) => {
             const key = member.household_id;
@@ -130,7 +135,7 @@ export class HouseholdsComponent implements OnInit {
     this.householdService.update(houseHold.id!, houseHold).subscribe({
       next: (response: ApiResponse<Household>) => {
         const updated = response.response;
-        this.houseHolds.update(rows => {
+        this.households.update(rows => {
           const index = rows.findIndex(h => h.id === updated.id);
           if (index !== -1) {
             const next = [...rows];
@@ -150,7 +155,7 @@ export class HouseholdsComponent implements OnInit {
   createHouseHold(houseHold: Household): void {
     this.householdService.create(houseHold).subscribe({
       next: (response: ApiResponse<Household>) => {
-        this.houseHolds.update(rows => [...rows, response.response]);
+        this.households.update(rows => [...rows, response.response]);
         this.toastService.showToast(response, environment.toastType.Success, {});
       },
       error: (err) => {
@@ -167,17 +172,21 @@ export class HouseholdsComponent implements OnInit {
     }
   }
 
-  /** Configuración para el árbol manual: usar households como root y members como hijos */
+  /** Configuración para el árbol manual: agrupar por household_id */
   readonly treeConfig: ManualTreeTableConfig<HouseHoldTreeRow> = {
     getId: (row: HouseHoldTreeRow) => row.id!,
-    getChildren: (row: HouseHoldTreeRow) => {
-      // Si es un household (tiene name), devolver sus miembros
+    groupBy: (row: HouseHoldTreeRow) => {
+      // Para households, usar su propio id como clave de agrupación
+      // Para members, usar su household_id como clave de agrupación
       if ('name' in row) {
-        const members = this.membersByHousehold()[row.id!];
-        return (members as any) ?? [];
+        return row.id!;
       }
-      // Si es un member, no tiene hijos
-      return [];
+      return (row as HouseHoldMember).household_id;
+    },
+    groupLabel: (key: string | number) => {
+      // Para groups, devolver el nombre del household
+      const household = this.households().find(h => h.id === key);
+      return household?.name || `Household ${key}`;
     },
   };
 
