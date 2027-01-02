@@ -24,6 +24,7 @@ import {
   RowClickedEvent,
   RowClassRules,
   IRowNode,
+  PostSortRowsParams,
   themeQuartz,
 } from 'ag-grid-community';
 import type { GetRowHeight, IsFullWidthRow } from 'ag-grid-community';
@@ -70,6 +71,8 @@ export class DataGridComponent<T> {
   readonly fullWidthCellRendererParams = input<unknown>();
   readonly getRowHeight = input<GetRowHeight<T>>();
   readonly isFullWidthRow = input<IsFullWidthRow<T>>();
+  readonly postSortRows = input<((params: PostSortRowsParams<T>) => void)>();
+  readonly pagination = input(true);
 
   readonly theme = themeQuartz;
   readonly localeText = AG_GRID_LOCALE_ES_ES;

@@ -58,6 +58,12 @@ export interface DataTableSort {
   direction: 'asc' | 'desc';
 }
 
+export interface DataTableTreeConfig<T> {
+  getId: (row: T) => string | number;
+  getChildren: (row: T) => readonly T[];
+  rowFields?: (row: T) => Readonly<Record<string, unknown>>;
+}
+
 /** Estado interno de un filtro de columna. */
 export interface DataTableFilterValue {
   text?: string;

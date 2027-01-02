@@ -64,6 +64,15 @@
 
       <span class="toolbar-spacer"></span>
 
+      @if (tree()) {
+        <button mat-stroked-button type="button" (click)="expandAll()">
+          {{ 'table.expand_all' | translate }}
+        </button>
+        <button mat-stroked-button type="button" (click)="collapseAll()">
+          {{ 'table.collapse_all' | translate }}
+        </button>
+      }
+
       <span class="results-counter" role="status" aria-live="polite">
         @if (hasActiveFilters()) {
           {{
@@ -210,7 +219,7 @@
       <app-data-grid
         [rowData]="gridFilteredRows()"
         [columnDefs]="gridColumnDefs()"
-        [quickFilterText]="searchTerm()"
+        [quickFilterText]="tree() ? '' : searchTerm()"
         [sumColumns]="gridSumColumns()"
         [totalLabelColumn]="totalLabelColumn() ?? ''"
         [totalLabel]="'table.total' | translate"
@@ -221,6 +230,9 @@
         [fullWidthCellRendererParams]="fullWidthCellRendererParams()"
         [getRowHeight]="getRowHeight()"
         [isFullWidthRow]="isFullWidthRow()"
+        [getRowId]="tree() ? treeGetRowId : undefined"
+        [pagination]="!tree()"
+        [postSortRows]="tree() ? gridPostSortRows : undefined"
         (rowClicked)="onRowClick($event)"
       />
       @if (filteredCount() === 0) {

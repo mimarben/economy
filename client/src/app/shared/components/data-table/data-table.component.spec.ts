@@ -83,6 +83,31 @@ describe(DataTableComponent.name, () => {
     expect(definitions.every(column => column.sortable)).toBeTrue();
   });
 
+  it('keeps the flat table filters and includes a parent for a matching child in a tree', () => {
+    const flatDefinitions = component.gridColumnDefs();
+    expect(flatDefinitions.slice(0, COLUMNS.length).map(column => column.filter)).toEqual([
+      'agTextColumnFilter',
+      'agTextColumnFilter',
+      'agNumberColumnFilter',
+      'agDateColumnFilter',
+    ]);
+
+    const child: TestRow = { ...ROWS[1], id: 4, name: 'Libro hijo' };
+    fixture.componentRef.setInput('tree', {
+      getId: (row: TestRow) => row.id,
+      getChildren: (row: TestRow) => row.id === 1 ? [child] : [],
+    });
+    fixture.detectChanges();
+
+    expect(component.gridColumnDefs().every(column => column.filter === false && column.floatingFilter === false))
+      .toBeTrue();
+    expect(component.gridFilteredRows().map(row => row.name)).toEqual(['Café', 'Libro', 'Taxi']);
+
+    component.onSearchInput(inputEvent('hijo'));
+    expect(component.gridFilteredRows().map(row => row.name)).toEqual(['Café', 'Libro hijo']);
+    expect((component.gridFilteredRows()[1] as unknown as { source: TestRow }).source).toBe(child);
+  });
+
   it('sorts text naturally in Spanish and numeric values by their raw values', () => {
     const definitions = component.gridColumnDefs();
     const textComparator = definitions[0].comparator;

@@ -12,35 +12,67 @@ import {
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { DataTableCellContext, DataTableColumn } from './data-table.types';
 
+export interface DataTableTreeRowInfo {
+  level: number;
+  hasChildren: boolean;
+  expanded: boolean;
+}
+
 export type DataTableCellRendererParams<T> = ICellRendererParams<T> & {
   dataColumn?: DataTableColumn<T>;
   cellTemplate?: TemplateRef<DataTableCellContext<T>> | null;
   translateService?: TranslateService;
+  treeInfo?: (row: T) => DataTableTreeRowInfo | null;
+  isTreeFirstColumn?: boolean;
+  onTreeToggle?: (row: T) => void;
 };
 
 @Component({
   selector: 'app-data-table-cell-renderer',
   standalone: true,
-  imports: [CommonModule, NgTemplateOutlet, TranslateModule, MatIconModule, MatTooltipModule],
+  imports: [CommonModule, NgTemplateOutlet, TranslateModule, MatButtonModule, MatIconModule, MatTooltipModule],
   template: `
-    @if (params.cellTemplate) {
-      <ng-container
-        *ngTemplateOutlet="params.cellTemplate; context: {
-          $implicit: params.data,
-          row: params.data,
-          value: params.value,
-          column: params.dataColumn
-        }"
-      ></ng-container>
-    } @else if (params.value === true || params.value === false) {
-      <span class="boolean-chip" [class.boolean-chip-true]="params.value" [class.boolean-chip-false]="!params.value">
-        {{ (params.dataColumn?.formatter ? formattedValue() : (params.value ? 'labels.yes' : 'labels.no')) | translate }}
-      </span>
-    } @else if (isMixedTotal()) {
-      <span class="mixed-total" [matTooltip]="'table.mixed_currency' | translate">—</span>
+    @if (treeInfo(); as info) {
+      <div [style.display]="'flex'" [style.align-items]="'center'"
+        [style.padding-left.rem]="params.isTreeFirstColumn ? info.level * 1.25 : 0">
+        @if (params.isTreeFirstColumn && info.hasChildren) {
+          <button
+            mat-icon-button
+            type="button"
+            [attr.aria-expanded]="info.expanded"
+            [attr.aria-label]="(info.expanded ? 'common.collapse' : 'common.expand') | translate"
+            [matTooltip]="(info.expanded ? 'common.collapse' : 'common.expand') | translate"
+            (click)="toggleTree($event)"
+          >
+            <mat-icon aria-hidden="true">{{ info.expanded ? 'expand_more' : 'chevron_right' }}</mat-icon>
+          </button>
+        }
+        <ng-container [ngTemplateOutlet]="content"></ng-container>
+      </div>
     } @else {
-      {{ formattedValue() }}
+      <ng-container [ngTemplateOutlet]="content"></ng-container>
     }
+
+    <ng-template #content>
+      @if (params.cellTemplate) {
+        <ng-container
+          *ngTemplateOutlet="params.cellTemplate; context: {
+            $implicit: params.data,
+            row: params.data,
+            value: params.value,
+            column: params.dataColumn
+          }"
+        ></ng-container>
+      } @else if (params.value === true || params.value === false) {
+        <span class="boolean-chip" [class.boolean-chip-true]="params.value" [class.boolean-chip-false]="!params.value">
+          {{ (params.dataColumn?.formatter ? formattedValue() : (params.value ? 'labels.yes' : 'labels.no')) | translate }}
+        </span>
+      } @else if (isMixedTotal()) {
+        <span class="mixed-total" [matTooltip]="'table.mixed_currency' | translate">—</span>
+      } @else {
+        {{ formattedValue() }}
+      }
+    </ng-template>
   `,
 })
 export class DataTableCellRendererComponent<T> implements ICellRendererAngularComp<T> {
@@ -53,6 +85,16 @@ export class DataTableCellRendererComponent<T> implements ICellRendererAngularCo
   refresh(params: ICellRendererParams<T>): boolean {
     this.params = params as DataTableCellRendererParams<T>;
     return true;
+  }
+
+  treeInfo(): DataTableTreeRowInfo | null {
+    const row = this.params.data;
+    return row && this.params.treeInfo ? this.params.treeInfo(row) : null;
+  }
+
+  toggleTree(event: Event): void {
+    event.stopPropagation();
+    if (this.params.data) this.params.onTreeToggle?.(this.params.data);
   }
 
   formattedValue(): string {
@@ -150,6 +192,7 @@ export type DataTableActionsRendererParams<T> = ICellRendererParams<T> & {
   onDelete?: (row: T) => void;
   onDuplicate?: (row: T) => void;
   translateService?: TranslateService;
+  showActionsFor?: (row: T) => boolean;
 };
 
 @Component({
@@ -157,7 +200,7 @@ export type DataTableActionsRendererParams<T> = ICellRendererParams<T> & {
   standalone: true,
   imports: [MatButtonModule, MatIconModule, MatTooltipModule, TranslateModule],
   template: `
-    @if (params.data) {
+    @if (params.data && hasActions()) {
       @if (params.showEdit) {
         <button mat-icon-button type="button" [matTooltip]="'common.edit' | translate"
           [attr.aria-label]="'common.edit' | translate"
@@ -192,5 +235,9 @@ export class DataTableActionsRendererComponent<T> implements ICellRendererAngula
   refresh(params: ICellRendererParams<T>): boolean {
     this.params = params as DataTableActionsRendererParams<T>;
     return true;
+  }
+
+  hasActions(): boolean {
+    return !!this.params.data && (this.params.showActionsFor?.(this.params.data) ?? true);
   }
 }

@@ -1,9 +1,11 @@
 <app-data-table
-  [data]="houseHolds()"
+  [data]="householdRows()"
   [columns]="columns()"
+  [tree]="treeConfig"
   [loading]="isLoading()"
   [errorMessage]="errorMessage()"
   [showAdd]="true"
   (edit)="editHouseHold($event)"
   (add)="addHouseHold()"
+  [showActionsFor]="row => !row.role"
 ></app-data-table>

@@ -31,6 +31,7 @@ import {
   ColDef,
   ICellRendererParams,
   IRowNode,
+  PostSortRowsParams,
   ValueGetterParams,
 } from 'ag-grid-community';
 import type { GetRowHeight, IsFullWidthRow } from 'ag-grid-community';
@@ -53,7 +54,9 @@ import {
   DataTableFilterValue,
   DataTableFooterTotal,
   DataTableSort,
+  DataTableTreeConfig,
 } from './data-table.types';
+import { filterTreeRows, flattenTreeRows, reorderTreeRows, TreeRow } from './tree-rows';
 
 interface DateRangeControls {
   start: FormControl<Date | null>;
@@ -142,6 +145,10 @@ export class DataTableComponent<T> {
   readonly customFilter = input<(row: T) => boolean>((_: T) => true);
   /** Nombre base del CSV; si está vacío se usa el título traducido. */
   readonly exportFilename = input('');
+  /** Configuración opcional de árbol manual; sin ella la tabla es plana. */
+  readonly tree = input<DataTableTreeConfig<T>>();
+  /** Decide qué filas muestran acciones cuando se usa un árbol. */
+  readonly showActionsFor = input<(row: T) => boolean>();
 
   /** El consumidor recibe la fila y decide qué hacer. */
   readonly edit = output<T>();
@@ -163,6 +170,7 @@ export class DataTableComponent<T> {
   readonly filteredCount = signal(0);
 
   private readonly filteredRows = signal<readonly T[]>([]);
+  private readonly openTreeIds = signal<ReadonlySet<string>>(new Set());
   private readonly filterVersion = signal(0);
   private readonly cellDirectives = contentChildren(DataTableCellDirective, { descendants: true });
   private readonly dateRangeGroups = new Map<string, FormGroup<DateRangeControls>>();
@@ -171,7 +179,30 @@ export class DataTableComponent<T> {
     maximumFractionDigits: 8,
     useGrouping: false,
   });
-  readonly gridFilteredRows = computed(() => {
+  private readonly allTreeRows = computed(() => {
+    const config = this.tree();
+    return config
+      ? flattenTreeRows(this.data(), config.getId, config.getChildren, new Set(this.allTreeIds(config)), config.rowFields)
+      : [];
+  });
+
+  private readonly treeMatchingRows = computed(() => {
+    const config = this.tree();
+    if (!config) return [];
+    return filterTreeRows(
+      this.allTreeRows(),
+      row => this.customFilter()(row as T) && this.matchesFilters(row as T),
+    );
+  });
+
+  readonly gridFilteredRows = computed<T[]>(() => {
+    const tree = this.tree();
+    if (tree) {
+      const rows = this.hasActiveFilters()
+        ? this.treeMatchingRows()
+        : flattenTreeRows(this.data(), tree.getId, tree.getChildren, this.openTreeIds(), tree.rowFields);
+      return reorderTreeRows(rows) as T[];
+    }
     const matches = this.data().filter(row =>
       this.customFilter()(row) && this.matchesColumnFilters(row),
     );
@@ -249,7 +280,8 @@ export class DataTableComponent<T> {
         params.data ? params.data[column.field] : null,
       headerName: this.translate.instant(column.header),
       sortable: column.sortable !== false,
-      filter: this.gridFilter(column),
+      filter: this.tree() ? false : this.gridFilter(column),
+      floatingFilter: this.tree() ? false : undefined,
       filterParams: column.type === 'date'
         ? {
             comparator: (filterDate: Date, cellValue: unknown) => {
@@ -281,6 +313,9 @@ export class DataTableComponent<T> {
         dataColumn: column,
         cellTemplate: this.cellTemplates().get(column.field) ?? null,
         translateService: this.translate,
+        treeInfo: this.tree() ? row => this.treeRowInfo(row) : undefined,
+        isTreeFirstColumn: this.tree() && this.columns()[0] === column,
+        onTreeToggle: row => this.toggleTreeRow(row),
       }),
       cellClass: params => params.data ? this.cellClass(params.data, column) : this.alignClass(column),
       minWidth: this.widthInPixels(column.minWidth),
@@ -305,10 +340,11 @@ export class DataTableComponent<T> {
           showEdit: this.showEdit(),
           showDelete: this.showDelete(),
           showDuplicate: this.showDuplicate(),
-          onEdit: row => this.onEdit(row),
-          onDelete: row => this.onDelete(row),
-          onDuplicate: row => this.onDuplicate(row),
+          onEdit: row => this.onEdit(this.sourceFor(row)),
+          onDelete: row => this.onDelete(this.sourceFor(row)),
+          onDuplicate: row => this.onDuplicate(this.sourceFor(row)),
           translateService: this.translate,
+          showActionsFor: row => this.canShowActions(row),
         }),
       });
     }
@@ -321,10 +357,29 @@ export class DataTableComponent<T> {
       .filter(column => this.isSumColumn(column))
       .map(column => ({
         field: column.field,
-        value: row => this.numberValue(row, column) ?? 0,
+        value: row => this.isTreeRoot(row) ? this.numberValue(row, column) ?? 0 : 0,
         currency: row => this.currencyFor(row, column),
       })),
   );
+
+  readonly gridPostSortRows = (params: PostSortRowsParams<T>): void => {
+    if (!this.tree()) return;
+    const rows = params.nodes
+      .filter(node => node.data)
+      .map(node => this.treeRow(node.data!))
+      .filter((row): row is TreeRow<T> => row !== null);
+    const ordered = reorderTreeRows(rows);
+    const nodesById = new Map(
+      params.nodes.map(node => [this.treeRow(node.data!)?.treeId, node]),
+    );
+    params.nodes.splice(
+      0,
+      params.nodes.length,
+      ...ordered.map(row => nodesById.get(row.treeId)!).filter(Boolean),
+    );
+  };
+
+  readonly treeGetRowId = (params: { data: T }): string => this.treeRow(params.data)?.treeId ?? '';
 
   private readonly columnMap = computed(
     () =>
@@ -561,6 +616,35 @@ export class DataTableComponent<T> {
     this.add.emit();
   }
 
+  expandAll(): void {
+    const config = this.tree();
+    if (config) this.openTreeIds.set(new Set(this.allTreeIds(config)));
+  }
+
+  collapseAll(): void {
+    this.openTreeIds.set(new Set());
+  }
+
+  toggleTreeRow(row: T): void {
+    const treeRow = this.treeRow(row);
+    if (!treeRow) return;
+    const open = new Set(this.openTreeIds());
+    if (open.has(treeRow.treeId)) open.delete(treeRow.treeId);
+    else open.add(treeRow.treeId);
+    this.openTreeIds.set(open);
+  }
+
+  treeRowInfo(row: T): { level: number; hasChildren: boolean; expanded: boolean } | null {
+    const config = this.tree();
+    const treeRow = this.treeRow(row);
+    if (!config || !treeRow) return null;
+    return {
+      level: treeRow.level,
+      hasChildren: config.getChildren(treeRow.source).length > 0,
+      expanded: this.openTreeIds().has(treeRow.treeId),
+    };
+  }
+
   onRefresh(): void {
     this.refresh.emit();
   }
@@ -628,7 +712,44 @@ export class DataTableComponent<T> {
     this.syncFiltered();
   }
 
+  private canShowActions(row: T): boolean {
+    return this.showActionsFor()?.(this.sourceFor(row)) ?? true;
+  }
+
+  private isTreeRoot(row: T): boolean {
+    return this.treeRow(row)?.level === 0;
+  }
+
+  private sourceFor(row: T): T {
+    return (this.treeRow(row)?.source ?? row) as T;
+  }
+
+  private treeRow(row: T): TreeRow<T> | null {
+    const value = row as T & Partial<TreeRow<T>>;
+    return typeof value.treeId === 'string' && value.source !== undefined
+      ? value as TreeRow<T>
+      : null;
+  }
+
+  private allTreeIds(config: DataTableTreeConfig<T>): string[] {
+    const ids: string[] = [];
+    const visit = (row: T): void => {
+      ids.push(String(config.getId(row)));
+      for (const child of config.getChildren(row)) visit(child);
+    };
+    for (const root of this.data()) visit(root);
+    return ids;
+  }
+
   private syncFiltered(): void {
+    if (this.tree()) {
+      const rows = this.treeMatchingRows()
+        .filter(row => row.level === 0)
+        .map(row => row.source);
+      this.filteredRows.set(rows);
+      this.filteredCount.set(rows.length);
+      return;
+    }
     const rows = this.dataSource.filteredData;
     this.filteredRows.set(rows);
     this.filteredCount.set(rows.length);
@@ -823,7 +944,11 @@ export class DataTableComponent<T> {
   }
 
   private sortedFilteredRows(): T[] {
-    const rows = [...this.dataSource.filteredData];
+    const rows = this.tree()
+      ? this.treeMatchingRows()
+        .filter(row => row.level === 0)
+        .map(row => row.source)
+      : [...this.dataSource.filteredData];
     const sort = this.defaultSort() ?? (() => {
       const dateColumn = this.columns().find(column => column.type === 'date');
       return dateColumn ? { active: dateColumn.field, direction: 'desc' as const } : null;
