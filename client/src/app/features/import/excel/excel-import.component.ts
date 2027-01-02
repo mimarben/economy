@@ -650,6 +650,13 @@ export class ExcelImportComponent implements OnInit {
       this.toastService.warning('excel_import.no_categories');
       return;
     }
+    const missingSources = validTransactions.filter((transaction) => transaction.source_id == null);
+    if (missingSources.length > 0) {
+      this.toastService.warning('excel_import.source_required', {
+        count: missingSources.length,
+      });
+      return;
+    }
 
     const expenses = [
       ...validTransactions.filter((t) => t.amount < 0),

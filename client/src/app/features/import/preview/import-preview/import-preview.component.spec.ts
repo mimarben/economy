@@ -108,6 +108,7 @@ describe('ImportPreviewComponent grid editors', () => {
       { id: 3, name: 'Expense source', type: SourceEnum.EXPENSE },
       { id: 4, name: 'Income source', type: SourceEnum.INCOME },
     ];
+    expect(component.sources.map(source => String(source.type))).toEqual(['expense', 'income']);
     const categoryColumn = component.columnDefs.find(def => def.colId === 'category');
     const sourceColumn = component.columnDefs.find(def => def.colId === 'source');
     const editorParams = sourceColumn?.cellEditorParams;

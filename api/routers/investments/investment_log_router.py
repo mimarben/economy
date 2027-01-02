@@ -61,14 +61,17 @@ def create(
     payload: InvestmentLogCreate,
     db: Session = Depends(get_db),
     current_user_id: int = Depends(get_current_user_id),
+    current_user_role: str = Depends(get_current_user_role),
 ):
     try:
         data = InvestmentLogCreate.model_validate(payload)
     except ValidationError as e:
         return Response.error(_("VALIDATION_ERROR"), e.errors(), 400, name)
     try:
-        inv_ids = _user_investment_ids(db, current_user_id)
-        if data.investment_id not in inv_ids:
+        if (
+            current_user_role != "administrator"
+            and data.investment_id not in _user_investment_ids(db, current_user_id)
+        ):
             return Response.error(_("INVESTMENT_NOT_FOUND"), _("NONE"), 404, name)
         service = _get_service(db)
         result = service.create(data)

@@ -4,12 +4,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { TranslateService } from '@ngx-translate/core';
 
 import { DataTableComponent } from '@shared/data-table/data-table.component';
-import {
-  DataTableColumn,
-  DataTableFilterOption,
-  DataTableFilterPrimitive,
-  DataTableSort,
-} from '@shared/data-table/data-table.types';
+import { DataTableColumn, DataTableSort } from '@shared/data-table/data-table.types';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
 import { FormFieldConfig } from '@shared/generic-form/form-config';
 import { ToastService } from '@core_services/toast.service';
@@ -307,7 +302,6 @@ export class ExpensesComponent implements OnInit {
         sortable: true,
         minWidth: this.minWidthFor(key),
         formatter: this.formatterFor(key),
-        filterOptions: this.filterOptionsFor(key, field),
       };
 
       if (key === 'amount') {
@@ -406,47 +400,4 @@ export class ExpensesComponent implements OnInit {
     };
   }
 
-  private filterOptionsFor(
-    key: ExpenseField,
-    field: FormFieldConfig,
-  ): readonly DataTableFilterOption[] | undefined {
-    switch (key) {
-      case 'category_id':
-        return this.optionsFromMap(this.categoriesMap);
-      case 'source_id':
-        return this.optionsFromMap(this.sourcesMap);
-      case 'account_id':
-        return this.optionsFromMap(this.accountsMap);
-      case 'card_id':
-        return this.optionsFromMap(this.cardsMap);
-      case 'user_id':
-        return this.optionsFromMap(this.usersMap);
-      case 'currency':
-        return this.optionsFromField(field);
-      case 'ignore_in_analysis':
-      case 'is_personal':
-        return [
-          { value: true, label: this.translate.instant('labels.yes') },
-          { value: false, label: this.translate.instant('labels.no') },
-        ];
-      default:
-        return undefined;
-    }
-  }
-
-  private optionsFromMap(map: Record<number, string>): DataTableFilterOption[] {
-    return Object.entries(map).map(([id, label]) => ({ value: Number(id), label }));
-  }
-
-  private optionsFromField(field: FormFieldConfig): DataTableFilterOption[] {
-    return (field.options ?? []).flatMap((option) =>
-      this.isFilterPrimitive(option.value)
-        ? [{ value: option.value, label: option.label }]
-        : [],
-    );
-  }
-
-  private isFilterPrimitive(value: unknown): value is DataTableFilterPrimitive {
-    return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
-  }
 }

@@ -79,6 +79,28 @@ def list_all(
     return Response.ok_data([r.model_dump() for r in results], _("HOUSEHOLD_LIST"), 200, name)
 
 
+@router.get("/households/members-for-all")
+def get_members_for_all(
+    db: Session = Depends(get_db),
+    current_user_id: int = Depends(get_current_user_id),
+):
+    """Get all members grouped by household for all households where user is a member."""
+    service = _get_service(db)
+    member_service = HouseholdMemberService(db)
+    
+    # Get all households where user is a member
+    households = service.get_all_for_user(current_user_id)
+    household_ids = [h.id for h in households]
+    
+    if not household_ids:
+        return Response.ok_data([], _("NONE"), 200, name)
+    
+    # Get all members for these households
+    members = member_service.get_all_for_households(household_ids)
+    
+    return Response.ok_data([m.model_dump() for m in members], _("HOUSEHOLD_MEMBER_LIST"), 200, name)
+
+
 @router.patch("/households/{id:int}")
 def update(
     id: int,

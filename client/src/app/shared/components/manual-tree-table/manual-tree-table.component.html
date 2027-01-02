@@ -1,0 +1,88 @@
+<div class="manual-tree-table-container">
+  <!-- Toolbar con búsqueda y acciones -->
+  <div class="manual-tree-table-toolbar">
+    @if (showSearch()) {
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search-field">
+        <mat-label>{{ 'common.search' | translate }}</mat-label>
+        <mat-icon matPrefix aria-hidden="true">search</mat-icon>
+        <input
+          matInput
+          [value]="searchQuery()"
+          (input)="searchQuery.set($event.target!.value)"
+          [attr.aria-label]="'common.search' | translate"
+        />
+        @if (searchQuery()) {
+          <button
+            mat-icon-button
+            matSuffix
+            type="button"
+            [attr.aria-label]="'table.clear_search' | translate"
+            (click)="searchQuery.set('')"
+          >
+            <mat-icon>close</mat-icon>
+          </button>
+        }
+      </mat-form-field>
+    }
+
+    <span class="toolbar-spacer"></span>
+
+    <span class="results-counter" role="status" aria-live="polite">
+      {{ 'table.records' | translate: { total: visibleCount() } }}
+    </span>
+
+    <button
+      mat-stroked-button
+      type="button"
+      (click)="expandAll()"
+      [disabled]="visibleCount() === 0"
+    >
+      <mat-icon aria-hidden="true">unfold_more</mat-icon>
+      {{ 'common.expand_all' | translate }}
+    </button>
+
+    <button
+      mat-stroked-button
+      type="button"
+      (click)="collapseAll()"
+      [disabled]="visibleCount() === 0"
+    >
+      <mat-icon aria-hidden="true">unfold_less</mat-icon>
+      {{ 'common.collapse_all' | translate }}
+    </button>
+  </div>
+
+  <!-- Tabla AG Grid -->
+  <div
+    class="manual-tree-table-grid"
+    [style.max-height]="maxHeight()"
+    [attr.aria-busy]="loading()"
+  >
+    <ag-grid-angular
+      class="ag-theme-quartz manual-tree-table-grid-inner"
+      [style.height]="'100%'"
+      [theme]="theme"
+      [rowData]="gridRows()"
+      [columnDefs]="gridColumnDefs()"
+      [defaultColDef]="defaultColDef"
+      [localeText]="localeText"
+      [suppressMultiSort]="false"
+      (gridReady)="onGridReady($event)"
+      (rowClicked)="onRowClicked($event)"
+    ></ag-grid-angular>
+
+    <!-- Estado vacío -->
+    @if (visibleCount() === 0 && data().length > 0) {
+      <div class="no-data" role="status">
+        <mat-icon aria-hidden="true">search_off</mat-icon>
+        <p>{{ 'table.no_results' | translate }}</p>
+      </div>
+    }
+    @if (data().length === 0) {
+      <div class="no-data" role="status">
+        <mat-icon aria-hidden="true">inbox</mat-icon>
+        <p>{{ 'table.no_data' | translate }}</p>
+      </div>
+    }
+  </div>
+</div>

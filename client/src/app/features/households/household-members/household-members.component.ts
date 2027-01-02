@@ -6,7 +6,7 @@ import { HouseholdMemberBase as HouseHoldMember } from '@households_models/House
 import { UserBase as User } from '@users_models/UserBase';
 import { HouseholdBase as Household } from '@households_models/HouseholdBase';
 import { DataTableComponent } from '@shared/data-table/data-table.component';
-import { DataTableColumn, DataTableFilterOption } from '@shared/data-table/data-table.types';
+import { DataTableColumn } from '@shared/data-table/data-table.types';
 import { ApiResponse } from '@app/models/core/APIResponse';
 import { FormFactoryService } from '@app/core/factories/form-factory.service';
 import { FormFieldConfig } from '@shared/generic-form/form-config';
@@ -87,17 +87,9 @@ export class HouseholdmembersComponent implements OnInit {
       const col = this.mapToDataTableColumn(field);
       if (col.field === 'user_id') {
         col.formatter = (v: unknown) => this.usersMap[v as number] ?? String(v);
-        col.filterOptions = Object.entries(this.usersMap).map(([id, label]) => ({
-          value: Number(id),
-          label,
-        }));
       }
       if (col.field === 'household_id') {
         col.formatter = (v: unknown) => this.householdsMap[v as number] ?? String(v);
-        col.filterOptions = Object.entries(this.householdsMap).map(([id, label]) => ({
-          value: Number(id),
-          label,
-        }));
       }
       return col;
     });

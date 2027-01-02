@@ -71,6 +71,8 @@ def test_term_deposit_settlement_is_idempotent(db_session):
         annual_interest_rate=Decimal("3"),
     ))
 
+    db_session.refresh(account)
+    assert account.balance == Decimal("4000.00")
     assert service.process_matured(date(2026, 4, 1)) == [deposit.id]
     assert service.process_matured(date(2026, 4, 1)) == []
 
@@ -120,6 +122,8 @@ def test_deleting_active_term_deposit_returns_principal_once(db_session):
         annual_interest_rate=Decimal("3"),
     ))
 
+    db_session.refresh(account)
+    assert account.balance == Decimal("4000.00")
     assert service.delete(deposit.id) is True
     assert service.delete(deposit.id) is False
     db_session.refresh(account)

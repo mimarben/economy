@@ -1,8 +1,9 @@
-import { ChangeDetectionStrategy, Component, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, signal, computed } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
 import { HouseholdBase as Household } from '@households_models/HouseholdBase';
-import { DataTableComponent } from '@shared/data-table/data-table.component';
+import { HouseholdMemberBase as HouseHoldMember } from '@households_models/HouseholdMemberBase';
+import { ManualTreeTableComponent, ManualTreeTableConfig } from '@shared/manual-tree-table';
 import { DataTableColumn } from '@shared/data-table/data-table.types';
 import { ApiResponse } from '@app/models/core/APIResponse';
 import { FormFactoryService } from '@app/core/factories/form-factory.service';
@@ -12,40 +13,62 @@ import { environment } from '@env/environment';
 import { HouseholdService } from '@households_services/household.service';
 import { MetaService } from '@core_services/meta.service';
 import { forkJoin } from 'rxjs';
+import { ColDef } from 'ag-grid-community';
+
+type HouseHoldTreeRow = Household & {
+  _treeGroupId?: string;
+  _treeGroupLabel?: string;
+  _treeDepth?: number;
+  _members?: HouseHoldMember[];
+};
 
 @Component({
   selector: 'app-households',
-  imports: [DataTableComponent],
+  imports: [ManualTreeTableComponent],
   templateUrl: './households.component.html',
   styleUrl: './households.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class HouseholdsComponent implements OnInit{
-readonly houseHolds = signal<Household[]>([]);
-readonly isLoading = signal(false);
-readonly errorMessage = signal('');
-formFields: FormFieldConfig[]=[]
-isFormValid= false
-readonly columns = signal<DataTableColumn<Household>[]>([]);
+export class HouseholdsComponent implements OnInit {
+  readonly houseHolds = signal<Household[]>([]);
+  readonly membersByHousehold = signal<Record<number, HouseHoldMember[]>>({});
+  readonly isLoading = signal(false);
+  readonly errorMessage = signal('');
+  formFields: FormFieldConfig[] = [];
+  isFormValid = false;
+  readonly columns = signal<DataTableColumn<HouseHoldTreeRow>[]>([]);
+  householdsMap: Record<number, string> = {};
 
-constructor(
-          private householdService: HouseholdService,
-          private dialog: MatDialog,
-          private toastService: ToastService,
-          private formFactory: FormFactoryService,
-          private metaService: MetaService,
-          ){}
+  constructor(
+    private householdService: HouseholdService,
+    private dialog: MatDialog,
+    private toastService: ToastService,
+    private formFactory: FormFactoryService,
+    private metaService: MetaService,
+  ) {}
+
   ngOnInit(): void {
     this.loadInitialData();
   }
+
   private loadInitialData(): void {
     this.isLoading.set(true);
     forkJoin({
       households: this.householdService.getAll(),
+      members: this.householdService.getMembersForAll(),
       meta: this.metaService.getMeta('household'),
     }).subscribe({
-      next: ({ households, meta }) => {
+      next: ({ households, members, meta }) => {
         this.houseHolds.set(households.response);
+        this.membersByHousehold.set(
+          members.response.reduce((acc, member) => {
+            const key = member.household_id;
+            const list = acc[key] || [];
+            list.push(member);
+            acc[key] = list;
+            return acc;
+          }, {} as Record<number, HouseHoldMember[]>)
+        );
         this.formFields = this.formFactory.enrichMetadataFields(meta.fields);
         this.columns.set(this.buildColumns(this.formFields));
         this.isLoading.set(false);
@@ -56,8 +79,12 @@ constructor(
       },
     });
   }
-  private buildColumns(fields: FormFieldConfig[]): DataTableColumn<Household>[] {
-    return fields.map(field => this.mapToDataTableColumn(field));
+
+  private buildColumns(fields: FormFieldConfig[]): DataTableColumn<HouseHoldTreeRow>[] {
+    return fields.map(field => {
+      const col = this.mapToDataTableColumn(field);
+      return col as DataTableColumn<HouseHoldTreeRow>;
+    });
   }
 
   private mapToDataTableColumn(field: FormFieldConfig): DataTableColumn<any> {
@@ -74,12 +101,15 @@ constructor(
       sortable: true,
     };
   }
-  editHouseHold(houseHold: Household): void{
-    this.openDialog(houseHold)
+
+  editHouseHold(houseHold: Household): void {
+    this.openDialog(houseHold);
   }
-  addHouseHold():void {
+
+  addHouseHold(): void {
     this.openDialog();
   }
+
   openDialog(data?: Household): void {
     const dialogRef = this.dialog.open(GenericDialogComponent, {
       data: {
@@ -95,35 +125,98 @@ constructor(
       }
     });
   }
+
   updateHouseHold(houseHold: Household): void {
     this.householdService.update(houseHold.id!, houseHold).subscribe({
-    next: (response: ApiResponse<Household>) => {
-      const updated = response.response;
-      this.houseHolds.update(rows => {
-        const index = rows.findIndex(h => h.id === updated.id);
-        if (index !== -1) {
-          const next = [...rows];
-          next[index] = updated;
-          return next;
-        }
-        return rows;
-      });
-      this.toastService.showToast(response, environment.toastType.Success, {});
-    },
-    error: (err) => {
-      this.toastService.showError(err);
-    }
-  });
+      next: (response: ApiResponse<Household>) => {
+        const updated = response.response;
+        this.houseHolds.update(rows => {
+          const index = rows.findIndex(h => h.id === updated.id);
+          if (index !== -1) {
+            const next = [...rows];
+            next[index] = updated;
+            return next;
+          }
+          return rows;
+        });
+        this.toastService.showToast(response, environment.toastType.Success, {});
+      },
+      error: (err) => {
+        this.toastService.showError(err);
+      },
+    });
   }
+
   createHouseHold(houseHold: Household): void {
     this.householdService.create(houseHold).subscribe({
-    next: (response: ApiResponse<Household>) => {
-      this.houseHolds.update(rows => [...rows, response.response]);
-      this.toastService.showToast(response, environment.toastType.Success, {});
+      next: (response: ApiResponse<Household>) => {
+        this.houseHolds.update(rows => [...rows, response.response]);
+        this.toastService.showToast(response, environment.toastType.Success, {});
+      },
+      error: (err) => {
+        this.toastService.showError(err);
+      },
+    });
+  }
+
+  /** Configuración para el árbol manual: agrupar miembros por household_id */
+  readonly treeConfig: ManualTreeTableConfig<HouseHoldTreeRow> = {
+    getId: (row: HouseHoldTreeRow) => row.id!,
+    groupBy: (row: HouseHoldTreeRow) => {
+      // Los households tienen id como clave de agrupación
+      return row.id!;
     },
-    error: (err) => {
-      this.toastService.showError(err);
-    }
+    groupLabel: (key: string | number) => {
+      // Para groups, devolver el nombre del household
+      const household = this.houseHolds().find(h => h.id === key);
+      return household?.name || `Household ${key}`;
+    },
+  };
+
+  /** Convertir columnas DataTableColumn a ColDef para AG Grid */
+  readonly gridColumnDefs = computed<ColDef[]>(() => {
+    return this.columns().map(col => ({
+      field: col.field,
+      headerName: col.header,
+      sortable: col.sortable !== false,
+      filter: col.filterable !== false,
+      cellRenderer: this.cellRendererFor(col),
+      formatter: col.formatter,
+      type: this.gridColumnType(col.type),
+      minWidth: col.minWidth ? this.minWidthInPixels(col.minWidth) : undefined,
+      flex: 1,
+    }));
   });
+
+  /** Renderizador para celdas */
+  private cellRendererFor(col: DataTableColumn<HouseHoldTreeRow>) {
+    return (params: any) => {
+      if (params.data && '_treeGroupId' in params.data) {
+        return params.data._treeGroupLabel;
+      }
+      const value = params.data?.[col.field];
+      if (col.formatter) {
+        return col.formatter(value, params.data);
+      }
+      return String(value ?? '');
+    };
+  }
+
+  /** Convertir DataTableColumnType a AG Grid column type */
+  private gridColumnType(type: string) {
+    switch (type) {
+      case 'date': return 'dateColumnFilter';
+      case 'amount': return 'numberColumnFilter';
+      case 'percentage': return 'numberColumnFilter';
+      case 'category': return 'setColumnFilter';
+      default: return 'textColumnFilter';
+    }
+  }
+
+  /** Convertir minWidth CSS a píxeles */
+  private minWidthInPixels(minWidth: string): number | undefined {
+    const value = Number.parseFloat(minWidth);
+    if (!Number.isFinite(value)) return undefined;
+    return minWidth.endsWith('rem') ? value * 16 : value;
   }
 }

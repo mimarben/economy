@@ -44,6 +44,12 @@ class HouseholdMemberService(BaseService[HouseholdMember, HouseholdMemberRead, H
         objs.sort(key=lambda obj: obj.id, reverse=True)
         return [self.read_schema.model_validate(o) for o in objs]
 
+    def get_all_for_households(self, household_ids: List[int]) -> List[HouseholdMemberRead]:
+        """List all household member records for specific households."""
+        objs = self.repository.search(household_id_in=household_ids)
+        objs.sort(key=lambda obj: obj.id, reverse=True)
+        return [self.read_schema.model_validate(o) for o in objs]
+
     def update_for_user(self, id: int, data, user_id: int) -> Optional[HouseholdMemberRead]:
         """Update a household member record only if it belongs to the user."""
         member_ids = self._user_member_ids(user_id)

@@ -9,6 +9,7 @@ from sqlalchemy.orm import sessionmaker
 from models import Investment, InvestmentInstrument, ManagedPortfolioFundEntry, ManagedPortfolioOpening
 from position_helpers import make_instrument, seed_book, seed_quote
 from routers.investments.investment_instrument_router import create_instrument, delete_instrument, list_instruments, update_instrument
+from routers.investments.investment_log_router import create as create_investment_log
 from schemas.investments.investment_instrument_schema import InvestmentInstrumentCreate, InvestmentInstrumentUpdate
 from schemas.investments.investment_log_schema import InvestmentLogCreate, InvestmentTransferCreate, InvestmentLogUpdate
 from schemas.investments.managed_portfolio_schema import FundTradeCreate
@@ -35,6 +36,25 @@ def _make_position(db_session, name: str) -> Investment:
     db_session.add(position)
     db_session.commit()
     return position
+
+
+def test_administrator_can_create_log_for_any_investment(db_session):
+    position = _make_position(db_session, "Admin investment log")
+
+    response = create_investment_log(
+        InvestmentLogCreate(
+            date=D1,
+            action="buy",
+            investment_id=position.id,
+            quantity="1",
+            price_per_unit="10",
+        ),
+        db_session,
+        current_user_id=999,
+        current_user_role="administrator",
+    )
+
+    assert response.status_code == 201
 
 
 @pytest.mark.parametrize(("quantity", "price", "expected_quantity", "expected_price"), [

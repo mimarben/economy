@@ -28,12 +28,6 @@
   flex-wrap: wrap;
 }
 
-.filter-field,
-.search-field {
-  flex: 1 1 220px;
-  min-width: 180px;
-}
-
 .table-container {
   width: 100%;
   overflow-x: auto;
@@ -184,11 +178,6 @@
 @media (max-width: 768px) {
   .toolbar {
     align-items: stretch;
-  }
-
-  .search-field,
-  .filter-field {
-    flex-basis: 100%;
   }
 
   .mat-mdc-cell,

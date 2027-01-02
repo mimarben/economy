@@ -46,26 +46,10 @@
         </mat-form-field>
       }
 
-      @if (showFilters() && filterableColumns().length > 0) {
-        <button
-          mat-stroked-button
-          type="button"
-          class="filters-toggle"
-          [attr.aria-expanded]="filtersOpen()"
-          (click)="toggleFilters()"
-        >
-          <mat-icon aria-hidden="true">filter_list</mat-icon>
-          {{ 'table.filters' | translate }}
-          @if (activeFilterCount() > 0) {
-            <span class="filter-count">{{ activeFilterCount() }}</span>
-          }
-        </button>
-      }
-
       <span class="toolbar-spacer"></span>
 
       <span class="results-counter" role="status" aria-live="polite">
-        @if (hasActiveFilters()) {
+        @if (filteredCount() < data().length) {
           {{
             'table.results'
               | translate: { filtered: filteredCount(), total: data().length }
@@ -102,104 +86,6 @@
       }
     </div>
 
-    @if (filtersOpen() && filterableColumns().length > 0) {
-      <div class="filter-panel" role="group" [attr.aria-label]="'table.filters' | translate">
-        @for (column of filterableColumns(); track column.field) {
-          <div class="filter-field">
-            @if (column.type === 'date') {
-              <mat-form-field appearance="outline" subscriptSizing="dynamic" class="filter-control">
-                <mat-label>{{ column.header | translate }}</mat-label>
-                <mat-date-range-input
-                  [formGroup]="dateRangeGroup(column.field)"
-                  [rangePicker]="picker"
-                >
-                  <input
-                    matStartDate
-                    [placeholder]="'table.from' | translate"
-                    [attr.aria-label]="(column.header | translate) + ' ' + ('table.from' | translate)"
-                    (dateChange)="onDateFilterChange(column.field, 'from', $event.value)"
-                  />
-                  <input
-                    matEndDate
-                    [placeholder]="'table.to' | translate"
-                    [attr.aria-label]="(column.header | translate) + ' ' + ('table.to' | translate)"
-                    (dateChange)="onDateFilterChange(column.field, 'to', $event.value)"
-                  />
-                </mat-date-range-input>
-                <mat-datepicker-toggle matIconSuffix [for]="picker"></mat-datepicker-toggle>
-                <mat-date-range-picker #picker></mat-date-range-picker>
-              </mat-form-field>
-            } @else if (column.type === 'amount' || column.type === 'percentage') {
-              <div class="filter-range">
-                <span class="filter-label">{{ column.header | translate }}</span>
-                <div class="filter-range-inputs">
-                  <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                    <mat-label>{{ 'table.min' | translate }}</mat-label>
-                    <input
-                      matInput
-                      type="number"
-                      inputmode="decimal"
-                      step="any"
-                      [value]="filterNumberValue(column.field, 'min')"
-                      (input)="onNumberFilterInput(column.field, 'min', $event)"
-                      [attr.aria-label]="(column.header | translate) + ' ' + ('table.min' | translate)"
-                    />
-                  </mat-form-field>
-                  <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                    <mat-label>{{ 'table.max' | translate }}</mat-label>
-                    <input
-                      matInput
-                      type="number"
-                      inputmode="decimal"
-                      step="any"
-                      [value]="filterNumberValue(column.field, 'max')"
-                      (input)="onNumberFilterInput(column.field, 'max', $event)"
-                      [attr.aria-label]="(column.header | translate) + ' ' + ('table.max' | translate)"
-                    />
-                  </mat-form-field>
-                </div>
-              </div>
-            } @else if (column.filterOptions?.length) {
-              <app-searchable-select
-                [options]="column.filterOptions ?? []"
-                bindLabel="label"
-                bindValue="value"
-                [multiple]="true"
-                [label]="column.header | translate"
-                [placeholder]="'labels.all' | translate"
-                [valor]="filterSelectedValues(column.field)"
-                (valorChange)="onCategoryFilterChange(column.field, $event)"
-              />
-            } @else {
-              <mat-form-field appearance="outline" subscriptSizing="dynamic" class="filter-control">
-                <mat-label>{{ column.header | translate }}</mat-label>
-                <input
-                  matInput
-                  type="text"
-                  autocomplete="off"
-                  [value]="filterTextValue(column.field)"
-                  (input)="onTextFilterInput(column.field, $event)"
-                />
-              </mat-form-field>
-            }
-          </div>
-        }
-
-        <div class="filter-panel-footer">
-          <span class="filter-hint">{{ 'table.filters_hint' | translate }}</span>
-          <button
-            mat-button
-            type="button"
-            [disabled]="!hasActiveFilters()"
-            (click)="clearFilters()"
-          >
-            <mat-icon aria-hidden="true">filter_alt_off</mat-icon>
-            {{ 'table.clear_filters' | translate }}
-          </button>
-        </div>
-      </div>
-    }
-
     <div
       class="table-scroll"
       [style.--table-max-height]="maxHeight()"
@@ -208,7 +94,7 @@
       [attr.aria-label]="(title() || 'table.region_label') | translate"
     >
       <app-data-grid
-        [rowData]="gridFilteredRows()"
+        [rowData]="gridRows()"
         [columnDefs]="gridColumnDefs()"
         [quickFilterText]="searchTerm()"
         [sumColumns]="gridSumColumns()"
@@ -222,13 +108,14 @@
         [getRowHeight]="getRowHeight()"
         [isFullWidthRow]="isFullWidthRow()"
         (rowClicked)="onRowClick($event)"
+        (filteredRowsChange)="onFilteredRowsChange($event)"
       />
       @if (filteredCount() === 0) {
         <div class="no-data" role="status">
           @if (loading()) {
             <mat-spinner diameter="36"></mat-spinner>
             <p>{{ 'common.loading' | translate }}</p>
-          } @else if (hasActiveFilters()) {
+          } @else if (data().length > 0) {
             <mat-icon aria-hidden="true">search_off</mat-icon>
             <p>{{ noResultsMessage() | translate }}</p>
           } @else {

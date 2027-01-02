@@ -34,7 +34,6 @@ export class GenericTableComponent<T> implements OnChanges {
   @Input() columns: TableColumn<T>[] = [];
   @Input() isLoading = false;
   @Input() errorMessage = '';
-  @Input() filter = '';
   @Input() title = '';
   @Input() subtitle = '';
   @Input() addButtonLabel = '';
@@ -59,21 +58,12 @@ export class GenericTableComponent<T> implements OnChanges {
   @Input() autoExpandFirstGroup = false;
   /** Translation key used as the nested table caption. */
   @Input() nestedLabel = '';
-  /**
-   * Custom filter predicate.
-   * When set, it overrides the default MatTableDataSource.filterPredicate.
-   * (row: T, filter: string) => boolean
-   */
-  @Input() filterPredicate: ((row: T, filter: string) => boolean) | null = null;
-
   @Output() edit = new EventEmitter<T>();
   @Output() add = new EventEmitter<void>();
   @Output() delete = new EventEmitter<T>();
   @Output() duplicate = new EventEmitter<T>();
   @Output() composition = new EventEmitter<T>();
   @Output() refresh = new EventEmitter<void>();
-  @Output() filterChanged = new EventEmitter<string>();
-
   dataSource = new MatTableDataSource<T>([]);
   private readonly expandedRows = new Set<unknown>();
   private autoExpanded = false;
@@ -91,9 +81,6 @@ export class GenericTableComponent<T> implements OnChanges {
   @ViewChild(MatTable) private table?: MatTable<T>;
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['filterPredicate'] && this.filterPredicate) {
-      this.dataSource.filterPredicate = this.filterPredicate;
-    }
     if (changes['data']) {
       this.dataSource.data = this.data;
       if (this.autoExpandFirstGroup && !this.autoExpanded) {
@@ -105,15 +92,6 @@ export class GenericTableComponent<T> implements OnChanges {
       }
     }
 
-    if (changes['filter'] && this.filter !== undefined) {
-      this.dataSource.filter = this.filter.trim().toLowerCase();
-    }
-  }
-
-  applyFilter(event: Event): void {
-    const filterValue = (event.target as HTMLInputElement).value.trim().toLowerCase();
-    this.dataSource.filter = filterValue;
-    this.filterChanged.emit(filterValue);
   }
 
   onEdit(row: T): void {

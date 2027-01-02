@@ -89,4 +89,23 @@ describe('ExcelImportComponent import exclusions', () => {
       incomes: [],
     });
   });
+
+  it('requires sources on categorized transactions before importing', () => {
+    const component = fixture.componentInstance;
+    component.transactions = [
+      {
+        date: '2026-01-01',
+        description: 'Expense without source',
+        amount: -10,
+        selected: true,
+        suggestedCategoryId: 1,
+        source_id: null,
+      },
+    ];
+
+    component.confirmImport();
+
+    expect(warning).toHaveBeenCalledWith('excel_import.source_required', { count: 1 });
+    expect(importAtomic).not.toHaveBeenCalled();
+  });
 });

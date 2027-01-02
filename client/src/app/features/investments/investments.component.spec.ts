@@ -43,6 +43,13 @@ describe('InvestmentsComponent', () => {
     fixture.detectChanges();
     http.expectOne('/api/investments').flush({ response: [{
       id: 23, description: 'Portfolio', currency: 'EUR', account_id: 1, category_id: 1,
+    }, {
+      id: 24,
+      description: 'Child portfolio',
+      currency: 'EUR',
+      account_id: 1,
+      category_id: 1,
+      parent_investment_id: 23,
     }] });
     http.expectOne('/api/meta/investment').flush({ fields: [] });
     http.expectOne('/api/accounts').flush({ response: [] });
@@ -54,6 +61,11 @@ describe('InvestmentsComponent', () => {
     http.expectOne('/api/investments/23/instruments').flush({ response: [] });
     expect(component.rootInvestments()[0].net_contributed).toBe(1180);
     expect(component.columns().some(column => column.field === 'net_contributed')).toBeTrue();
+
+    component.toggleDetails(component.rootInvestments()[0]);
+    expect(component.treeRows().map(row => row._treeKind))
+      .toEqual(['investment', 'investment', 'instrument-group', 'empty']);
+    expect(component.treeRows()[1]._treeParent.id).toBe(24);
   });
 
   it('shows movement-derived values when market values are unavailable', () => {
@@ -62,7 +74,6 @@ describe('InvestmentsComponent', () => {
       id: 23,
       currency: CurrencyEnum.EUR,
     } as Investment]);
-    component.expanded.set(23);
     component.instrumentsByInvestment.set({
       23: [{
         id: 1,
@@ -77,13 +88,16 @@ describe('InvestmentsComponent', () => {
       }],
     });
 
-    fixture.detectChanges();
+    component.toggleDetails(component.rootInvestments()[0]);
 
-    const cells = fixture.nativeElement.querySelectorAll('.instruments-table tbody tr td');
-    expect(cells[0].textContent.trim()).toBe('—');
-    expect(cells[2].textContent.trim()).toBe('12.50');
-    expect(cells[3].textContent.trim()).toContain('25.00');
-    expect(cells[4].textContent.trim()).toBe('100.00%');
+    const instrumentRow = component.treeRows().find(row => row._treeKind === 'instrument');
+    expect(instrumentRow?.current_value).toBe(25);
+    expect(instrumentRow?._treeInstrument).toEqual(jasmine.objectContaining({
+      units: 2,
+      price_per_unit: 12.5,
+      percentage: 100,
+    }));
+    expect(component.getInstrumentDetails(instrumentRow!._treeInstrument!)).toContain('12.50');
   });
 
   it('falls back to the stored identifiers when the leg has no catalogue instrument', () => {
@@ -92,7 +106,6 @@ describe('InvestmentsComponent', () => {
       id: 23,
       currency: CurrencyEnum.EUR,
     } as Investment]);
-    component.expanded.set(23);
     component.instrumentsByInvestment.set({
       23: [{
         id: 4,
@@ -104,11 +117,12 @@ describe('InvestmentsComponent', () => {
       }],
     });
 
-    fixture.detectChanges();
+    component.toggleDetails(component.rootInvestments()[0]);
 
-    const cell = fixture.nativeElement.querySelector('.instruments-table tbody tr td');
-    expect(cell.querySelector('.instrument-name').textContent.trim()).toBe('SAN');
-    expect(cell.querySelector('.instrument-ids').textContent.trim()).toBe('ES0123456789 · SAN · XMAD');
+    const instrumentRow = component.treeRows().find(row => row._treeKind === 'instrument');
+    expect(component.getInstrumentName(instrumentRow!._treeInstrument!)).toBe('SAN');
+    expect(component.getInstrumentIdentifiers(instrumentRow!._treeInstrument!))
+      .toBe('ES0123456789 · SAN · XMAD');
   });
 
   it('shows the instrument name with its identifiers in one column', () => {
@@ -128,18 +142,30 @@ describe('InvestmentsComponent', () => {
       id: 23,
       currency: CurrencyEnum.EUR,
     } as Investment]);
-    component.expanded.set(23);
     component.instrumentsByInvestment.set({
       23: [{ id: 9, investment_id: 23, instrument_id: 3, units: 1 }],
     });
 
-    fixture.detectChanges();
+    component.toggleDetails(component.rootInvestments()[0]);
 
-    const cell = fixture.nativeElement.querySelector('.instruments-table tbody tr td');
-    expect(cell.querySelector('.instrument-name').textContent.trim())
+    const instrumentRow = component.treeRows().find(row => row._treeKind === 'instrument');
+    expect(instrumentRow?.description)
       .toBe('Vanguard FTSE All-World UCITS ETF Accumulated');
-    expect(cell.querySelector('.instrument-ids').textContent.trim())
+    expect(component.getInstrumentIdentifiers(instrumentRow!._treeInstrument!))
       .toBe('IE00B3RBWM25 · VWCE · XETR');
+  });
+
+  it('does not repeat the same instrument identifier in the nested row', () => {
+    const component = fixture.componentInstance;
+
+    expect(component.getInstrumentIdentifiers({
+      investment_id: 23,
+      instrument_id: null,
+      isin: 'ES0160482008',
+      ticker: 'ES0160482008',
+      market: 'XETR',
+      units: 1,
+    })).toBe('ES0160482008 · XETR');
   });
 
   it('only offers catalog instruments not already attached to this investment', () => {

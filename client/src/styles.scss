@@ -611,3 +611,11 @@ app-layout .mat-mdc-paginator {
     transition: none;
   }
 }
+
+.investment-log-dialog .mat-mdc-dialog-content {
+  max-height: min(68dvh, 42rem);
+}
+
+.investment-log-dialog app-generic-form form.two-column-layout {
+  row-gap: 0.75rem;
+}

@@ -12,13 +12,6 @@ export type DataTableTone = 'auto' | 'positive' | 'negative' | 'neutral';
 
 export type DataTableFooter = 'sum' | 'none';
 
-export type DataTableFilterPrimitive = string | number | boolean;
-
-export interface DataTableFilterOption {
-  value: DataTableFilterPrimitive;
-  label: string;
-}
-
 export interface DataTableColumn<T> {
   /** Clave del modelo que se muestra en la celda. */
   field: Extract<keyof T, string>;
@@ -39,8 +32,6 @@ export interface DataTableColumn<T> {
   autoHeight?: boolean;
   /** Permite que el contenido de la celda se distribuya en varias líneas. */
   wrapText?: boolean;
-  /** Opciones del selector múltiple cuando `type` es `category`. */
-  filterOptions?: readonly DataTableFilterOption[];
   /** Divisa para columnas de importe. Por defecto `'EUR'`. */
   currency?: string;
   /** Decimales máximo de un importe. Por defecto `2`; los totales de fondos usan `3`. */
@@ -56,17 +47,6 @@ export interface DataTableColumn<T> {
 export interface DataTableSort {
   active: string;
   direction: 'asc' | 'desc';
-}
-
-/** Estado interno de un filtro de columna. */
-export interface DataTableFilterValue {
-  text?: string;
-  /** Valor tal cual se escribe en el input; se parsea al aplicar el filtro. */
-  min?: string;
-  max?: string;
-  from?: Date | null;
-  to?: Date | null;
-  selected?: DataTableFilterPrimitive[];
 }
 
 export interface DataTableCellContext<T> {

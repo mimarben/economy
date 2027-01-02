@@ -1,6 +1,6 @@
 # `app-data-table` — Guía de migración
 
-Componente tabla reutilizable sobre Angular Material (`mat-table`) para
+Componente tabla CRUD reutilizable sobre AG Grid Community para
 sustituir progresivamente a `app-generic-table`.
 
 Señales, `OnPush`, tipado estricto. Sin dependencias adicionales.
@@ -30,12 +30,11 @@ const columns: DataTableColumn<Expense>[] = [
 | `header`       | Sí     | Clave i18n |
 | `type`         | Sí     | `text` / `date` / `amount` / `percentage` / `category` |
 | `sortable`     | No     | `true` por defecto; `false` para deshabilitar |
-| `filterable`   | No     | `true` por defecto; `false` para ocultar filtros |
+| `filterable`   | No     | `true` por defecto; `false` para deshabilitar el filtro AG Grid |
 | `minWidth`     | No     | Ancho mínimo CSS (ej. `'10rem'`) |
 | `align`        | No     | `'left'` / `'right'` / `'center'` (por defecto según `type`) |
 | `footer`       | No     | `'sum'` para total en footer; `'none'` para ocultar |
 | `formatter`    | No     | `(value: unknown, row: T) => string` — convierte valor a texto |
-| `filterOptions`| No     | `DataTableFilterOption[]` para `type: 'category'` |
 | `currency`     | No     | Divisa fija (ej. `'EUR'`) |
 | `currencyField`| No     | Campo del modelo que contiene la divisa |
 | `tone`         | No     | `'positive'`, `'negative'` o `'neutral'` para colorear importes |
@@ -62,7 +61,6 @@ const columns: DataTableColumn<Expense>[] = [
 | `showDelete`        | `boolean`                | `true`           | Botón eliminar |
 | `confirmDelete`     | `boolean`                | `true`           | Confirmación antes de eliminar |
 | `showSearch`        | `boolean`                | `true`           | Buscador global |
-| `showFilters`       | `boolean`                | `true`           | Panel de filtros |
 | `showExport`        | `boolean`                | `true`           | Botón CSV |
 | `showAdd`           | `boolean`                | `false`          | Botón añadir |
 | `addLabel`          | `string` (clave i18n)    | `'common.add'`   | Texto del botón añadir |
@@ -100,20 +98,13 @@ El contexto expone: `$implicit` (row), `row`, `value`, `column`.
 
 ## 5. Filtros
 
-Los filtros se activan con `showFilters=true` (por defecto). Aparecen en un
-panel colapsable. Por tipo de columna:
+Los filtros por columna y sus filtros flotantes los gestiona AG Grid. El tipo
+de filtro es texto para `text`/`category`, fecha para `date` y numérico para
+`amount`/`percentage`. `filterable: false` desactiva el filtro AG Grid de esa
+columna.
 
-| Tipo         | Filtro |
-|-------------|--------|
-| `text`      | Texto libre |
-| `date`      | Rango de fechas (`mat-date-range-input`) |
-| `amount`/`percentage` | Mín./Máx. numéricos |
-| `category`  | Multi-select si tiene `filterOptions`; texto libre si no |
-
-El buscador global (`showSearch=true`) busca en todas las columnas.
-
-Los filtros se combinan con el buscador (intersección). Cada columna
-se puede filtrar individualmente.
+El buscador global (`showSearch=true`) actualiza el Quick Filter de AG Grid.
+No hay una segunda capa de filtrado en el componente.
 
 ---
 
@@ -124,7 +115,7 @@ Se genera con:
 - Separador `;`
 - Comillas dobles en todos los campos
 - `es-ES` para fechas (`dd/MM/yyyy`) y números (coma decimal)
-- Orden y filtros activos respetados
+- Orden y filtros AG Grid activos respetados
 - Traducción de valores (categorías, booleanos)
 
 ---
@@ -215,9 +206,6 @@ Añade al menos estas claves en `es.json` / `en.json`:
     "no_results": "Ningún registro coincide con los filtros.",
     "caption": "Tabla de datos",
     "region_label": "Tabla de datos desplazable",
-    "filters": "Filtros",
-    "filters_hint": "Los filtros se combinan con el buscador.",
-    "clear_filters": "Limpiar filtros",
     "clear_search": "Limpiar búsqueda",
     "export_csv": "Exportar CSV",
     "export_default": "datos",
@@ -226,11 +214,7 @@ Añade al menos estas claves en `es.json` / `en.json`:
     "total": "Total",
     "mixed_currency": "No se pueden sumar importes en distintas divisas.",
     "confirm_delete_title": "Eliminar registro",
-    "confirm_delete_message": "¿Seguro que quieres eliminar este registro? Esta acción no se puede deshacer.",
-    "from": "Desde",
-    "to": "Hasta",
-    "min": "Mín.",
-    "max": "Máx."
+    "confirm_delete_message": "¿Seguro que quieres eliminar este registro? Esta acción no se puede deshacer."
   }
 }
 ```
@@ -259,5 +243,5 @@ CHROME_BIN=/usr/bin/google-chrome-stable npx ng test \
 - El sticky de columnas usa `position: sticky` nativo de CDK.
 - El scroll vive en `.table-scroll`, **no** en la tabla (el tema global pone
   `overflow: hidden` en `.mat-mdc-table`).
-- `filterPredicate` personalizado para búsqueda global + filtros por columna.
+- Los filtros se aplican exclusivamente mediante AG Grid.
 - El CSV se descarga sin librerías externas (`Blob` + `URL.createObjectURL`).

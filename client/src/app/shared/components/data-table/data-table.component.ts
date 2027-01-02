@@ -13,18 +13,14 @@ import {
   signal,
 } from '@angular/core';
 import type { Type } from '@angular/core';
-import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
-import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { MatSelectModule } from '@angular/material/select';
-import { MatTableDataSource } from '@angular/material/table';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import {
@@ -37,7 +33,6 @@ import type { GetRowHeight, IsFullWidthRow } from 'ag-grid-community';
 
 import { ConfirmDialogComponent, ConfirmDialogData } from '../confirm-dialog/confirm-dialog.component';
 import { DataGridComponent, DataGridSumColumn } from '../data-grid/data-grid.component';
-import { SearchableSelectComponent } from '../searchable-select/searchable-select.component';
 import { DataTableCellDirective } from './data-table-cell.directive';
 import {
   DataTableActionsRendererComponent,
@@ -49,42 +44,31 @@ import { compararEs } from '@app/utils/ordenar-es';
 import {
   DataTableColumn,
   DataTableCellContext,
-  DataTableFilterPrimitive,
-  DataTableFilterValue,
   DataTableFooterTotal,
   DataTableSort,
 } from './data-table.types';
-
-interface DateRangeControls {
-  start: FormControl<Date | null>;
-  end: FormControl<Date | null>;
-}
 
 /**
  * Tabla CRUD reutilizable sobre AG Grid Community.
  *
  * Incluye orden, paginación, estados de carga/vacío, columnas fijas, filtros
- * por columna, buscador global, totales sobre los datos filtrados y exportación
- * CSV. Las columnas y sus valores están tipados con `DataTableColumn<T>`.
+ * por columna AG Grid, búsqueda rápida, totales sobre los datos filtrados y
+ * exportación CSV. Las columnas y sus valores están tipados con `DataTableColumn<T>`.
  */
 @Component({
   selector: 'app-data-table',
   standalone: true,
   imports: [
-    ReactiveFormsModule,
     TranslateModule,
     MatButtonModule,
     MatCardModule,
-    MatDatepickerModule,
     MatDialogModule,
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
     MatProgressSpinnerModule,
-    MatSelectModule,
     MatTooltipModule,
     DataGridComponent,
-    SearchableSelectComponent,
   ],
   templateUrl: './data-table.component.html',
   styleUrl: './data-table.component.css',
@@ -126,7 +110,6 @@ export class DataTableComponent<T> {
   readonly isFullWidthRow = input<IsFullWidthRow<T>>();
   readonly showEdit = input(true);
   readonly showSearch = input(true);
-  readonly showFilters = input(true);
   readonly showExport = input(true);
   readonly showAdd = input(false);
   readonly addLabel = input('common.add');
@@ -138,8 +121,6 @@ export class DataTableComponent<T> {
   readonly confirmDelete = input(true);
   /** Clase CSS extra para la tarjeta (equivalente a `tableClass` de generic-table). */
   readonly tableClass = input('');
-  /** Predicado personalizado que se ejecuta además de los filtros internos. */
-  readonly customFilter = input<(row: T) => boolean>((_: T) => true);
   /** Nombre base del CSV; si está vacío se usa el título traducido. */
   readonly exportFilename = input('');
 
@@ -156,25 +137,18 @@ export class DataTableComponent<T> {
   /** Se emite al pulsar «Añadir» si `showAdd` es `true`. */
   readonly add = output<void>();
 
-  readonly dataSource = new MatTableDataSource<T>([]);
   readonly searchTerm = signal('');
-  readonly filtersOpen = signal(false);
-  readonly filterState = signal<Record<string, DataTableFilterValue>>({});
   readonly filteredCount = signal(0);
 
   private readonly filteredRows = signal<readonly T[]>([]);
-  private readonly filterVersion = signal(0);
   private readonly cellDirectives = contentChildren(DataTableCellDirective, { descendants: true });
-  private readonly dateRangeGroups = new Map<string, FormGroup<DateRangeControls>>();
   private readonly exportNumberFormat = new Intl.NumberFormat('es-ES', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 8,
     useGrouping: false,
   });
-  readonly gridFilteredRows = computed(() => {
-    const matches = this.data().filter(row =>
-      this.customFilter()(row) && this.matchesColumnFilters(row),
-    );
+  readonly gridRows = computed(() => {
+    const matches = [...this.data()];
     const detailRow = this.detailRow();
     return detailRow
       ? matches.flatMap(row => {
@@ -194,18 +168,6 @@ export class DataTableComponent<T> {
   });
 
   readonly hasActions = computed(() => this.showEdit() || this.showDelete() || this.showDuplicate());
-
-  readonly filterableColumns = computed(() =>
-    this.columns().filter((column) => column.filterable !== false),
-  );
-
-  readonly activeFilterCount = computed(
-    () => Object.values(this.filterState()).filter((filter) => this.hasFilterValue(filter)).length,
-  );
-
-  readonly hasActiveFilters = computed(
-    () => this.searchTerm().trim() !== '' || this.activeFilterCount() > 0,
-  );
 
   readonly hasFooter = computed(() => this.columns().some((column) => this.isSumColumn(column)));
 
@@ -247,6 +209,11 @@ export class DataTableComponent<T> {
       colId: column.field,
       valueGetter: (params: ValueGetterParams<T>) =>
         params.data ? params.data[column.field] : null,
+      filterValueGetter: column.type === 'category'
+        ? params => params.data
+          ? this.translate.instant(this.textValue(params.data, column))
+          : null
+        : undefined,
       headerName: this.translate.instant(column.header),
       sortable: column.sortable !== false,
       filter: this.gridFilter(column),
@@ -326,13 +293,6 @@ export class DataTableComponent<T> {
       })),
   );
 
-  private readonly columnMap = computed(
-    () =>
-      new Map<string, DataTableColumn<T>>(
-        this.columns().map((column) => [column.field, column] as const),
-      ),
-  );
-
   private readonly cellTemplates = computed(() => {
     const templates = new Map<string, TemplateRef<DataTableCellContext<T>>>();
     for (const directive of this.cellDirectives()) {
@@ -345,13 +305,10 @@ export class DataTableComponent<T> {
   });
 
   constructor() {
-    this.dataSource.filterPredicate = (row) => {
-      return this.customFilter()(row) && this.matchesFilters(row);
-    };
-
     effect(() => {
-      this.dataSource.data = [...this.data()];
-      this.syncFiltered();
+      const rows = this.data();
+      this.filteredRows.set(rows);
+      this.filteredCount.set(rows.length);
     });
 
   }
@@ -443,84 +400,23 @@ export class DataTableComponent<T> {
     return this.footerTotals().get(column.field)?.currency ?? column.currency ?? 'EUR';
   }
 
-  filterTextValue(field: string): string {
-    return this.filterState()[field]?.text ?? '';
-  }
-
-  filterNumberValue(field: string, bound: 'min' | 'max'): string {
-    return this.filterState()[field]?.[bound] ?? '';
-  }
-
-  filterSelectedValues(field: string): readonly DataTableFilterPrimitive[] {
-    return this.filterState()[field]?.selected ?? [];
-  }
-
-  dateRangeGroup(field: string): FormGroup<DateRangeControls> {
-    let group = this.dateRangeGroups.get(field);
-    if (!group) {
-      group = new FormGroup<DateRangeControls>({
-        start: new FormControl<Date | null>(null),
-        end: new FormControl<Date | null>(null),
-      });
-      this.dateRangeGroups.set(field, group);
-    }
-    return group;
-  }
-
   onSearchInput(event: Event): void {
     const target = event.target;
     if (!(target instanceof HTMLInputElement)) {
       return;
     }
     this.searchTerm.set(target.value);
-    this.applyFilters();
   }
 
   clearSearch(): void {
     this.searchTerm.set('');
-    this.applyFilters();
   }
 
-  toggleFilters(): void {
-    this.filtersOpen.update((open) => !open);
-  }
-
-  onTextFilterInput(field: string, event: Event): void {
-    const target = event.target;
-    if (!(target instanceof HTMLInputElement)) {
-      return;
-    }
-    this.updateFilter(field, { text: target.value });
-  }
-
-  onNumberFilterInput(field: string, bound: 'min' | 'max', event: Event): void {
-    const target = event.target;
-    if (!(target instanceof HTMLInputElement)) {
-      return;
-    }
-    this.updateFilter(field, { [bound]: target.value });
-  }
-
-  onDateFilterChange(field: string, bound: 'from' | 'to', value: Date | null): void {
-    this.updateFilter(field, { [bound]: value });
-  }
-
-  onCategoryFilterChange(field: string, values: unknown): void {
-    const selected = Array.isArray(values)
-      ? values.filter((value): value is DataTableFilterPrimitive =>
-          this.isFilterPrimitive(value),
-        )
-      : [];
-    this.updateFilter(field, { selected });
-  }
-
-  clearFilters(): void {
-    for (const group of this.dateRangeGroups.values()) {
-      group.reset({ start: null, end: null }, { emitEvent: false });
-    }
-    this.filterState.set({});
-    this.searchTerm.set('');
-    this.applyFilters();
+  onFilteredRowsChange(rows: readonly T[]): void {
+    const sourceRows = new Set(this.data());
+    const filteredRows = rows.filter((row) => sourceRows.has(row));
+    this.filteredRows.set(filteredRows);
+    this.filteredCount.set(filteredRows.length);
   }
 
   onEdit(row: T): void {
@@ -596,7 +492,7 @@ export class DataTableComponent<T> {
     const header = columns.map((column) =>
       this.csvCell(this.translate.instant(column.header)),
     );
-    const rows = this.sortedFilteredRows().map((row) =>
+    const rows = this.filteredRows().map((row) =>
       columns.map((column) => this.csvCell(this.exportValue(row, column))),
     );
     return `\uFEFF${[header, ...rows].map((cells) => cells.join(';')).join('\r\n')}`;
@@ -616,163 +512,6 @@ export class DataTableComponent<T> {
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
-  }
-
-  private applyFilters(): void {
-    if (this.hasActiveFilters()) {
-      this.filterVersion.update((version) => version + 1);
-      this.dataSource.filter = `filter-${this.filterVersion()}`;
-    } else {
-      this.dataSource.filter = '';
-    }
-    this.syncFiltered();
-  }
-
-  private syncFiltered(): void {
-    const rows = this.dataSource.filteredData;
-    this.filteredRows.set(rows);
-    this.filteredCount.set(rows.length);
-  }
-
-  private updateFilter(field: string, patch: Partial<DataTableFilterValue>): void {
-    this.filterState.update((state) => {
-      const next = { ...state };
-      const value: DataTableFilterValue = { ...next[field], ...patch };
-      if (this.isFilterEmpty(value)) {
-        delete next[field];
-      } else {
-        next[field] = value;
-      }
-      return next;
-    });
-    this.applyFilters();
-  }
-
-  private isFilterEmpty(filter: DataTableFilterValue): boolean {
-    return !this.hasFilterValue(filter);
-  }
-
-  private hasFilterValue(filter: DataTableFilterValue): boolean {
-    return (
-      (filter.text?.trim() ?? '') !== '' ||
-      (filter.min?.trim() ?? '') !== '' ||
-      (filter.max?.trim() ?? '') !== '' ||
-      (filter.from !== null && filter.from !== undefined) ||
-      (filter.to !== null && filter.to !== undefined) ||
-      (filter.selected?.length ?? 0) > 0
-    );
-  }
-
-  private matchesFilters(row: T): boolean {
-    const query = this.normalize(this.searchTerm().trim());
-    if (query !== '') {
-      const matches = this.columns().some((column) => {
-        const value = this.value(row, column);
-        if (value === null || value === undefined || value === '') {
-          return false;
-        }
-        const text = this.textValue(row, column);
-        const translated = this.translate.instant(text);
-        return this.normalize(`${text} ${translated}`).includes(query);
-      });
-      if (!matches) {
-        return false;
-      }
-    }
-
-    return this.matchesColumnFilters(row);
-  }
-
-  private matchesColumnFilters(row: T): boolean {
-    for (const [field, filter] of Object.entries(this.filterState())) {
-      const column = this.columnMap().get(field);
-      if (column && !this.matchesColumn(row, column, filter)) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  private matchesColumn(
-    row: T,
-    column: DataTableColumn<T>,
-    filter: DataTableFilterValue,
-  ): boolean {
-    const text = filter.text?.trim() ?? '';
-    if (text !== '') {
-      const displayed = this.translate.instant(this.textValue(row, column));
-      if (!this.normalize(displayed).includes(this.normalize(text))) {
-        return false;
-      }
-    }
-
-    if ((filter.selected?.length ?? 0) > 0) {
-      const value = this.value(row, column);
-      const selected = filter.selected ?? [];
-      if (!selected.some((candidate) => this.filterValueEquals(candidate, value))) {
-        return false;
-      }
-    }
-
-    if (column.type === 'date') {
-      const time = this.dateValue(row, column)?.getTime();
-      if (time === undefined) {
-        return false;
-      }
-      if (filter.from) {
-        const from = new Date(filter.from);
-        from.setHours(0, 0, 0, 0);
-        if (time < from.getTime()) {
-          return false;
-        }
-      }
-      if (filter.to) {
-        const to = new Date(filter.to);
-        to.setHours(23, 59, 59, 999);
-        if (time > to.getTime()) {
-          return false;
-        }
-      }
-    }
-
-    if (column.type === 'amount' || column.type === 'percentage') {
-      const value = this.numberValue(row, column);
-      const min = this.parseFilterNumber(filter.min);
-      const max = this.parseFilterNumber(filter.max);
-      if (min !== null && (value === null || value < min)) {
-        return false;
-      }
-      if (max !== null && (value === null || value > max)) {
-        return false;
-      }
-    }
-
-    return true;
-  }
-
-  private filterValueEquals(selected: DataTableFilterPrimitive, value: unknown): boolean {
-    if (selected === value) {
-      return true;
-    }
-    if (value === null || value === undefined) {
-      return false;
-    }
-    return String(selected) === String(value);
-  }
-
-  private isFilterPrimitive(value: unknown): value is DataTableFilterPrimitive {
-    return (
-      typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
-    );
-  }
-
-  private parseFilterNumber(value: string | undefined): number | null {
-    const raw = value?.trim() ?? '';
-    if (raw === '') {
-      return null;
-    }
-    const parsed = Number(raw);
-    return Number.isFinite(parsed) ? parsed : null;
   }
 
   private gridFilter(column: DataTableColumn<T>): string | false {
@@ -820,28 +559,6 @@ export class DataTableComponent<T> {
       return undefined;
     }
     return minWidth.endsWith('rem') ? value * 16 : value;
-  }
-
-  private sortedFilteredRows(): T[] {
-    const rows = [...this.dataSource.filteredData];
-    const sort = this.defaultSort() ?? (() => {
-      const dateColumn = this.columns().find(column => column.type === 'date');
-      return dateColumn ? { active: dateColumn.field, direction: 'desc' as const } : null;
-    })();
-    const column = sort ? this.columnMap().get(sort.active) : undefined;
-    if (!sort || !column || column.sortable === false) {
-      return rows;
-    }
-    const direction = sort.direction === 'asc' ? 1 : -1;
-    return rows.sort((first, second) =>
-      direction * this.compareColumnValues(
-        column,
-        this.value(first, column),
-        this.value(second, column),
-        first,
-        second,
-      ),
-    );
   }
 
   private exportValue(row: T, column: DataTableColumn<T>): string {
@@ -897,13 +614,6 @@ export class DataTableComponent<T> {
 
   private pad(value: number): string {
     return String(value).padStart(2, '0');
-  }
-
-  private normalize(value: string): string {
-    return value
-      .toLocaleLowerCase('es')
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '');
   }
 
   private toDate(value: unknown): Date | null {

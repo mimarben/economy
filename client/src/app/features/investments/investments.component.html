@@ -1,42 +1,121 @@
 <app-data-table
   class="fit-viewport"
-  [data]="rootInvestments()"
+  [data]="treeRows()"
   [columns]="columns()"
   [loading]="isLoading()"
   [errorMessage]="errorMessage()"
-  [detailRow]="detailRow"
-  [fullWidthCellRenderer]="fullWidthCellRenderer"
-  [fullWidthCellRendererParams]="fullWidthCellRendererParams"
-  [getRowHeight]="getRowHeight"
-  [isFullWidthRow]="isFullWidthRow"
   [showAdd]="true"
-  [showEdit]="true"
-  [showDelete]="true"
-  [showDuplicate]="true"
+  [showEdit]="false"
+  [showDelete]="false"
+  [showDuplicate]="false"
   [showRefresh]="true"
   [maxHeight]="'100%'"
-  (edit)="editInvestment($event)"
   (add)="addInvestment()"
-  (delete)="deleteInvestment($event)"
-  (duplicate)="duplicateInvestment($event)"
 >
   <ng-template appDataTableCell="description" let-row="row" let-value="value">
-    <span class="inline-flex items-center gap-1">
-      <button
-        mat-icon-button
-        type="button"
-        class="expand-details-button"
-        [attr.aria-expanded]="expanded() === row.id"
-        [attr.aria-label]="(expanded() === row.id
-          ? 'investments_instrument.collapse'
-          : 'investments_instrument.expand') | translate"
-        (click)="$event.stopPropagation(); toggleDetails(row)"
-      >
-        <mat-icon aria-hidden="true" fontSet="material-symbols-outlined" class="chevron-icon">
-        {{ expanded() === row.id ? 'expand_more' : 'chevron_right' }}
-        </mat-icon>
-      </button>
-      {{ value }}
-    </span>
+    <div
+      class="tree-description"
+      [class.tree-investment-description]="row._treeKind === 'investment'"
+      [style.padding-left.rem]="row._treeDepth * 1.25"
+    >
+      @if (row._treeKind === 'investment') {
+        @if (row._treeCanExpand) {
+          <button
+            mat-icon-button
+            type="button"
+            class="expand-details-button"
+            [attr.aria-expanded]="isExpanded(row)"
+            [attr.aria-label]="(isExpanded(row)
+              ? 'common.collapse'
+              : 'common.expand') | translate"
+            (click)="$event.stopPropagation(); toggleDetails(row._treeParent)"
+          >
+            <mat-icon aria-hidden="true" class="chevron-icon">
+              {{ isExpanded(row) ? 'expand_more' : 'chevron_right' }}
+            </mat-icon>
+          </button>
+        }
+        <span class="tree-item-name" [matTooltip]="row.description">{{ value }}</span>
+      } @else if (row._treeKind === 'instrument-group') {
+        <span class="tree-group-name">{{ 'investments_instrument.title' | translate }}</span>
+        <span class="tree-secondary">{{ 'investments_instrument.log_note' | translate }}</span>
+        <span class="tree-secondary">{{ 'investments_instrument.market_note' | translate }}</span>
+      } @else if (row._treeKind === 'empty') {
+        <span class="tree-secondary">{{ row._treeEmptyMessage | translate }}</span>
+      } @else {
+        <span class="tree-item-name" [matTooltip]="row.description">{{ value }}</span>
+        @if (row._treeInstrument; as instrument) {
+          @if (getInstrumentDetails(instrument); as details) {
+            <span class="tree-secondary">{{ details }}</span>
+          }
+        }
+      }
+    </div>
+  </ng-template>
+
+  <ng-template appDataTableCell="_treeActions" let-row="row">
+    <div class="tree-actions">
+      @if (row._treeKind === 'investment') {
+        <button
+          mat-icon-button
+          type="button"
+          [matTooltip]="'common.edit' | translate"
+          [attr.aria-label]="'common.edit' | translate"
+          (click)="$event.stopPropagation(); editInvestment(row._treeParent)"
+        >
+          <mat-icon aria-hidden="true">edit</mat-icon>
+        </button>
+        <button
+          mat-icon-button
+          type="button"
+          [matTooltip]="'common.duplicate' | translate"
+          [attr.aria-label]="'common.duplicate' | translate"
+          (click)="$event.stopPropagation(); duplicateInvestment(row._treeParent)"
+        >
+          <mat-icon aria-hidden="true">content_copy</mat-icon>
+        </button>
+        <button
+          mat-icon-button
+          type="button"
+          class="delete-button"
+          [matTooltip]="'common.delete' | translate"
+          [attr.aria-label]="'common.delete' | translate"
+          (click)="$event.stopPropagation(); deleteInvestment(row._treeParent)"
+        >
+          <mat-icon aria-hidden="true">delete_outline</mat-icon>
+        </button>
+      } @else if (row._treeKind === 'instrument-group') {
+        <button
+          mat-stroked-button
+          type="button"
+          [disabled]="row._treeParent.id == null
+            || availableInstrumentOptions(row._treeParent.id).length === 0"
+          (click)="$event.stopPropagation(); addInstrument(row._treeParent)"
+        >
+          <mat-icon aria-hidden="true">add</mat-icon>
+          {{ 'investments_instrument.add' | translate }}
+        </button>
+      } @else if (row._treeKind === 'instrument' && row._treeInstrument?.id != null) {
+        <button
+          mat-icon-button
+          type="button"
+          [matTooltip]="'common.edit' | translate"
+          [attr.aria-label]="'common.edit' | translate"
+          (click)="$event.stopPropagation(); editInstrument(row._treeParent, row._treeInstrument!)"
+        >
+          <mat-icon aria-hidden="true">edit</mat-icon>
+        </button>
+        <button
+          mat-icon-button
+          type="button"
+          class="delete-button"
+          [matTooltip]="'common.delete' | translate"
+          [attr.aria-label]="'common.delete' | translate"
+          (click)="$event.stopPropagation(); deleteInstrument(row._treeParent.id!, row._treeInstrument!.id!)"
+        >
+          <mat-icon aria-hidden="true">delete_outline</mat-icon>
+        </button>
+      }
+    </div>
   </ng-template>
 </app-data-table>

@@ -22,15 +22,7 @@ const ROWS: TestRow[] = [
 
 const COLUMNS: DataTableColumn<TestRow>[] = [
   { field: 'name', header: 'fields.name', type: 'text' },
-  {
-    field: 'category',
-    header: 'fields.category',
-    type: 'category',
-    filterOptions: [
-      { value: 1, label: 'Food' },
-      { value: 2, label: 'Books' },
-    ],
-  },
+  { field: 'category', header: 'fields.category', type: 'category' },
   {
     field: 'amount',
     header: 'fields.amount',
@@ -40,12 +32,6 @@ const COLUMNS: DataTableColumn<TestRow>[] = [
   },
   { field: 'date', header: 'fields.date', type: 'date' },
 ];
-
-function inputEvent(value: string): Event {
-  const input = document.createElement('input');
-  input.value = value;
-  return { target: input } as unknown as Event;
-}
 
 describe(DataTableComponent.name, () => {
   let fixture: ComponentFixture<DataTableComponent<TestRow>>;
@@ -108,21 +94,14 @@ describe(DataTableComponent.name, () => {
     expect(component.gridDefaultSort()).toEqual({ field: 'date', direction: 'desc' });
   });
 
-  it('combines accent-insensitive search with the column filters', () => {
-    component.onSearchInput(inputEvent('cafe'));
+  it('leaves filtering to AG Grid and tracks the grid rows for exports', () => {
+    expect(component.gridRows()).toEqual(ROWS);
+
+    component.onFilteredRowsChange([ROWS[1]]);
+
     expect(component.filteredCount()).toBe(1);
-
-    component.clearSearch();
-    component.onCategoryFilterChange('category', [1]);
-    expect(component.filteredCount()).toBe(2);
-
-    component.onNumberFilterInput('amount', 'min', inputEvent('6'));
-    expect(component.filteredCount()).toBe(1);
-
-    component.clearFilters();
-    expect(component.filteredCount()).toBe(3);
-    expect(component.filterState()).toEqual({});
-    expect(component.searchTerm()).toBe('');
+    expect(component.buildCsv()).toContain('"Libro"');
+    expect(component.buildCsv()).not.toContain('"Café"');
   });
 
   it('inserts an expanded detail row directly after its matching parent row', () => {
@@ -131,19 +110,20 @@ describe(DataTableComponent.name, () => {
       row.id === 1 ? detail : null,
     );
 
-    expect(component.gridFilteredRows().map(row => row.name)).toEqual([
+    expect(component.gridRows().map(row => row.name)).toEqual([
       'Café',
       'Instrument details',
       'Libro',
       'Taxi',
     ]);
 
-    component.onCategoryFilterChange('category', [2]);
-    expect(component.gridFilteredRows().map(row => row.name)).toEqual(['Libro']);
+    component.onFilteredRowsChange([ROWS[0], detail, ROWS[1]]);
+    expect(component.filteredCount()).toBe(2);
+    expect(component.buildCsv()).not.toContain('"Instrument details"');
   });
 
-  it('exports filtered rows with Spanish number and date formatting', () => {
-    component.onCategoryFilterChange('category', [1]);
+  it('exports AG Grid rows in grid order with Spanish number and date formatting', () => {
+    component.onFilteredRowsChange([ROWS[2], ROWS[0]]);
     const csv = component.buildCsv();
     const lines = csv.slice(1).split('\r\n');
 
@@ -153,6 +133,7 @@ describe(DataTableComponent.name, () => {
     expect(lines[1]).toContain('"5,00"');
     expect(lines[1]).toContain('"05/03/2026"');
     expect(lines[2]).toContain('"Café"');
+    expect(lines[2]).toContain('"10,50"');
     expect(lines.length).toBe(3);
   });
 });

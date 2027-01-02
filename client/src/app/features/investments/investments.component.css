@@ -1,19 +1,90 @@
+.tree-description {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.125rem;
+}
+
+.tree-investment-description {
+  flex-direction: row;
+  align-items: center;
+}
+
 .expand-details-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2rem;
-  height: 2rem;
+  width: 1.75rem;
+  height: 1.75rem;
   padding: 0;
   flex: 0 0 auto;
   line-height: 1;
 }
 
-.chevron-icon {
+.tree-item-name,
+.tree-group-name,
+.tree-secondary {
   display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tree-item-name {
+  white-space: nowrap;
+}
+
+.tree-group-name {
+  font-weight: 600;
+}
+
+.tree-secondary {
+  color: var(--text-secondary, #687087);
+  font-size: 0.75rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.tree-actions {
+  display: flex;
+  min-width: max-content;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+}
+
+.tree-actions .mat-mdc-icon-button {
+  width: 2rem;
+  height: 2rem;
+  padding: 0.25rem;
+}
+
+.tree-actions .mat-icon {
   width: 1.125rem;
   height: 1.125rem;
   font-size: 1.125rem;
-  line-height: 1.125rem;
+}
+
+.tree-actions .delete-button {
+  color: var(--color-danger, #c62828);
+}
+
+.chevron-icon {
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  font-size: 1rem;
+  line-height: 1rem;
   opacity: 0.7;
+}
+
+@media (max-width: 40rem) {
+  .tree-description {
+    max-width: 14rem;
+  }
+
+  .tree-investment-description {
+    max-width: 100%;
+  }
 }

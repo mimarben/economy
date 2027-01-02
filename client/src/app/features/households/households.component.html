@@ -1,9 +1,6 @@
-<app-data-table
+<app-manual-tree-table
   [data]="houseHolds()"
-  [columns]="columns()"
-  [loading]="isLoading()"
-  [errorMessage]="errorMessage()"
-  [showAdd]="true"
-  (edit)="editHouseHold($event)"
-  (add)="addHouseHold()"
-></app-data-table>
+  [columnDefs]="gridColumnDefs()"
+  [treeConfig]="treeConfig"
+  (rowClicked)="editHouseHold($event)"
+></app-manual-tree-table>

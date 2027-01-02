@@ -57,6 +57,7 @@ export class DataGridComponent<T> {
   readonly columnDefs = input<ColDef<T>[]>([]);
   readonly quickFilterText = model('');
   readonly rowClicked = output<T>();
+  readonly filteredRowsChange = output<readonly T[]>();
   readonly sumColumns = input<readonly DataGridSumColumn<T>[]>([]);
   readonly totalLabelColumn = input('');
   readonly totalLabel = input('Total');
@@ -91,6 +92,7 @@ export class DataGridComponent<T> {
       if (api) {
         api.setGridOption('quickFilterText', filterText);
         this.recalculateTotals();
+        this.emitFilteredRows();
       }
     });
 
@@ -117,6 +119,7 @@ export class DataGridComponent<T> {
   onGridReady(event: GridReadyEvent<T>): void {
     this.api.set(event.api);
     this.recalculateTotals();
+    this.emitFilteredRows();
   }
 
   refreshRows(rows: readonly T[]): void {
@@ -137,6 +140,11 @@ export class DataGridComponent<T> {
 
   onFilterChanged(_event: FilterChangedEvent<T>): void {
     this.recalculateTotals();
+    this.emitFilteredRows();
+  }
+
+  onModelUpdated(): void {
+    this.emitFilteredRows();
   }
 
   onRowClicked(event: RowClickedEvent<T>): void {
@@ -154,6 +162,16 @@ export class DataGridComponent<T> {
     if (target instanceof HTMLInputElement) {
       this.quickFilterText.set(target.value);
     }
+  }
+
+  private emitFilteredRows(): void {
+    const rows: T[] = [];
+    this.api()?.forEachNodeAfterFilterAndSort(node => {
+      if (node.data) {
+        rows.push(node.data);
+      }
+    });
+    this.filteredRowsChange.emit(rows);
   }
 
   private recalculateTotals(): void {

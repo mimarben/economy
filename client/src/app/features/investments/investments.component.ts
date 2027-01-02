@@ -1,8 +1,8 @@
-import { inject, Component, ChangeDetectionStrategy, OnInit, signal } from '@angular/core';
-import type { GetRowHeight, IsFullWidthRow } from 'ag-grid-community';
+import { computed, inject, Component, ChangeDetectionStrategy, OnInit, signal } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { forkJoin } from 'rxjs';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
@@ -28,19 +28,30 @@ import { PositionService } from '@investments_services/position.service';
 import { Instrument, InstrumentOption, toInstrumentOption } from '@investments_models/Instrument';
 import { InvestmentInstrument } from '@investments_models/InvestmentInstrument';
 import { InvestmentInstrumentDialogComponent } from './investment-instrument-dialog.component';
-import {
-  InvestmentInstrumentDetailRow,
-  InvestmentInstrumentDetailRendererComponent,
-} from './investment-instrument-detail-renderer.component';
 
-function isInstrumentDetailRow(row: Investment | undefined): row is InvestmentInstrumentDetailRow {
-  return row !== undefined && '_investmentDetail' in row && row._investmentDetail === true;
+type InvestmentTreeRowKind = 'investment' | 'instrument-group' | 'instrument' | 'empty';
+
+interface InvestmentTreeRow extends Investment {
+  _treeKind: InvestmentTreeRowKind;
+  _treeDepth: number;
+  _treeCanExpand: boolean;
+  _treeParent: Investment;
+  _treeInstrument?: InvestmentInstrument;
+  _treeEmptyMessage?: string;
+  _treeActions: string;
 }
 
 @Component({
   selector: 'app-investments',
   standalone: true,
-  imports: [DataTableComponent, DataTableCellDirective, MatButtonModule, MatIconModule, TranslateModule],
+  imports: [
+    DataTableComponent,
+    DataTableCellDirective,
+    MatButtonModule,
+    MatIconModule,
+    MatTooltipModule,
+    TranslateModule,
+  ],
   templateUrl: './investments.component.html',
   styleUrl: './investments.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -54,47 +65,16 @@ export class InvestmentsComponent implements OnInit {
   readonly errorMessage = signal('');
   formFields: FormFieldConfig[] = [];
 
-  readonly expanded = signal<number | null>(null);
+  readonly expandedInvestments = signal<ReadonlySet<number>>(new Set());
   readonly instrumentsByInvestment = signal<Record<number, InvestmentInstrument[]>>({});
-  readonly detailRow = (investment: Investment): InvestmentInstrumentDetailRow | null => {
-    const id = investment.id;
-    if (id == null || this.expanded() !== id) {
-      return null;
+  readonly treeRows = computed(() => {
+    const rows: InvestmentTreeRow[] = [];
+    for (const investment of this.rootInvestments()) {
+      this.appendTreeRows(investment, 0, rows);
     }
-    return {
-      ...investment,
-      _investmentDetail: true,
-      _parentInvestment: investment,
-      _instruments: this.getInstruments(id),
-    };
-  };
-  readonly fullWidthCellRenderer = InvestmentInstrumentDetailRendererComponent;
-  readonly fullWidthCellRendererParams = {
-    addInstrument: (investment: Investment) => this.addInstrument(investment),
-    editInstrument: (investment: Investment, instrument: InvestmentInstrument) =>
-      this.editInstrument(investment, instrument),
-    deleteInstrument: (investmentId: number, instrumentId: number) =>
-      this.deleteInstrument(investmentId, instrumentId),
-    availableInstrumentCount: (investmentId: number) =>
-      this.availableInstrumentOptions(investmentId).length,
-    getInstrumentName: (instrument: InvestmentInstrument) => this.getInstrumentName(instrument),
-    getInstrumentIdentifiers: (instrument: InvestmentInstrument) =>
-      this.getInstrumentIdentifiers(instrument),
-    formatCurrency: (value: number | null | undefined, currency?: string) =>
-      this.formatCurrency(value, currency),
-  };
-  readonly isFullWidthRow: IsFullWidthRow<Investment> = params =>
-    isInstrumentDetailRow(params.rowNode.data);
-  readonly getRowHeight: GetRowHeight<Investment> = params => {
-    const row = params.data;
-    return isInstrumentDetailRow(row)
-      ? 196 + row._instruments.length * 48
-      : undefined;
-  };
-
-  readonly columns = signal<DataTableColumn<Investment>[]>([]);
-  /** Instrument name displayed next to description for expandable rows */
-  readonly expandFormatter = (value: unknown) => `▶ ${value}`;
+    return rows;
+  });
+  readonly columns = signal<DataTableColumn<InvestmentTreeRow>[]>([]);
   accountMap: Record<number, string> = {};
   categoryMap: Record<number, string> = {};
   instrumentMap: Record<number, Instrument> = {};
@@ -150,33 +130,70 @@ export class InvestmentsComponent implements OnInit {
 
         this.formFields = this.formFactory.enrichMetadataFields(meta.fields, relationOptions);
         const baseCols = this.buildColumns(this.formFields);
-        this.columns.set([...baseCols.map((col) => {
-          if (col.field === 'account_id') return { ...col, formatter: (value: unknown) => this.accountMap[value as number] ?? String(value) };
-          if (col.field === 'category_id') return { ...col, formatter: (value: unknown) => this.categoryMap[value as number] ?? String(value) };
-          if (col.field === 'description') return {
+        this.columns.set([...baseCols.map(col => {
+          if (col.field === 'account_id') {
+            return {
+              ...col,
+              formatter: (value: unknown, row: InvestmentTreeRow) =>
+                row._treeKind === 'investment'
+                  ? this.accountMap[value as number] ?? String(value ?? '')
+                  : '',
+            };
+          }
+          if (col.field === 'category_id') {
+            return {
+              ...col,
+              formatter: (value: unknown, row: InvestmentTreeRow) =>
+                row._treeKind === 'investment'
+                  ? this.categoryMap[value as number] ?? String(value ?? '')
+                  : '',
+            };
+          }
+          if (col.field === 'date') {
+            return {
+              ...col,
+              type: 'text' as const,
+              sortable: false,
+              formatter: (value: unknown, row: InvestmentTreeRow) =>
+                row._treeKind === 'investment' && value
+                  ? this.utilsService.formatDateLong(value as string)
+                  : '',
+            };
+          }
+          if (col.field === 'description') {
+            return { ...col, autoHeight: true, wrapText: true };
+          }
+          return {
             ...col,
-            formatter: (value: unknown) => `▶ ${value}`,
+            formatter: (value: unknown, row: InvestmentTreeRow) =>
+              row._treeKind === 'investment' ? String(value ?? '') : '',
           };
-          if (col.field === 'date') return { ...col, formatter: (value: unknown) => this.utilsService.formatDateLong(value as string) };
-          return col;
         }), {
           field: 'net_contributed',
           header: 'investments_dashboard.col.contributed',
-          type: 'amount',
+          type: 'amount' as const,
           currencyField: 'currency',
           footer: 'none',
         }, {
           field: 'current_value',
           header: 'investments_dashboard.col.current_value',
-          type: 'amount',
+          type: 'amount' as const,
           currencyField: 'currency',
           footer: 'none',
         }, {
           field: 'total_pl',
           header: 'investments_dashboard.col.profit_loss',
-          type: 'amount',
+          type: 'amount' as const,
           currencyField: 'currency',
           tone: 'auto',
+          footer: 'none',
+        }, {
+          field: '_treeActions',
+          header: 'common.actions',
+          type: 'text' as const,
+          sortable: false,
+          filterable: false,
+          minWidth: '10rem',
           footer: 'none',
         }]);
 
@@ -219,6 +236,87 @@ export class InvestmentsComponent implements OnInit {
     this.loadAllInstruments(sorted.filter(i => i.parent_investment_id == null).map(i => i.id as number));
   }
 
+  private appendTreeRows(
+    investment: Investment,
+    depth: number,
+    rows: InvestmentTreeRow[],
+  ): void {
+    const id = investment.id;
+    const children = this.childrenOf(investment);
+    const isRoot = investment.parent_investment_id == null;
+    const isExpanded = id != null && this.expandedInvestments().has(id);
+    rows.push({
+      ...investment,
+      _treeKind: 'investment',
+      _treeDepth: depth,
+      _treeCanExpand: id != null && (isRoot || children.length > 0),
+      _treeParent: investment,
+      _treeActions: '',
+    });
+
+    if (!isExpanded) {
+      return;
+    }
+
+    for (const child of children) {
+      this.appendTreeRows(child, depth + 1, rows);
+    }
+
+    if (!isRoot || id == null) {
+      return;
+    }
+
+    rows.push({
+      ...investment,
+      description: '',
+      current_value: undefined,
+      net_contributed: undefined,
+      total_pl: undefined,
+      _treeKind: 'instrument-group',
+      _treeDepth: depth + 1,
+      _treeCanExpand: false,
+      _treeParent: investment,
+      _treeActions: '',
+    });
+
+    const instruments = this.getInstruments(id);
+    if (instruments.length === 0) {
+      rows.push({
+        ...investment,
+        description: '',
+        current_value: undefined,
+        net_contributed: undefined,
+        total_pl: undefined,
+        _treeKind: 'empty',
+        _treeDepth: depth + 2,
+        _treeCanExpand: false,
+        _treeParent: investment,
+        _treeEmptyMessage: this.availableInstrumentOptions(id).length === 0
+          ? 'investments_instrument.no_available_instruments'
+          : 'investments_instrument.none',
+        _treeActions: '',
+      });
+      return;
+    }
+
+    for (const instrument of instruments) {
+      rows.push({
+        ...investment,
+        description: this.getInstrumentName(instrument),
+        current_value: instrument.market_total ?? instrument.total ?? null,
+        net_contributed: undefined,
+        total_pl: undefined,
+        isin: instrument.isin ?? investment.isin,
+        _treeKind: 'instrument',
+        _treeDepth: depth + 2,
+        _treeCanExpand: false,
+        _treeParent: investment,
+        _treeInstrument: instrument,
+        _treeActions: '',
+      });
+    }
+  }
+
   private loadAllInstruments(ids: number[]): void {
     if (!ids.length) return;
     const result: Record<number, InvestmentInstrument[]> = {};
@@ -239,8 +337,22 @@ export class InvestmentsComponent implements OnInit {
   }
 
   toggleDetails(investment: Investment): void {
-    const id = investment.id as number;
-    this.expanded.set(this.expanded() === id ? null : id);
+    const id = investment.id;
+    if (id == null) {
+      return;
+    }
+    const expanded = new Set(this.expandedInvestments());
+    if (expanded.has(id)) {
+      expanded.delete(id);
+    } else {
+      expanded.add(id);
+    }
+    this.expandedInvestments.set(expanded);
+  }
+
+  isExpanded(row: InvestmentTreeRow): boolean {
+    const id = row._treeParent.id;
+    return id != null && this.expandedInvestments().has(id);
   }
 
   getInstruments(investmentId: number): InvestmentInstrument[] {
@@ -282,11 +394,26 @@ export class InvestmentsComponent implements OnInit {
   getInstrumentIdentifiers(investmentInstrument: InvestmentInstrument): string {
     const catalog = this.getCatalogInstrument(investmentInstrument);
     const legacy = investmentInstrument.instrument_id == null;
-    return [
+    const identifiers = [
       catalog?.isin ?? (legacy ? investmentInstrument.isin : null),
       catalog?.ticker ?? (legacy ? investmentInstrument.ticker : null),
       catalog?.exchange ?? (legacy ? investmentInstrument.market : null),
-    ].filter((part): part is string => !!part).join(' · ');
+    ].filter((part): part is string => !!part);
+    return [...new Set(identifiers)].join(' · ');
+  }
+
+  getInstrumentDetails(investmentInstrument: InvestmentInstrument): string {
+    const price = investmentInstrument.market_price ?? investmentInstrument.price_per_unit;
+    const percentage = investmentInstrument.market_percentage ?? investmentInstrument.percentage;
+    const details = [
+      this.getInstrumentIdentifiers(investmentInstrument),
+      `${this.formatNumber(investmentInstrument.units, 2, 6)} ${this.translate.instant('investments_instrument.units')}`,
+      price == null
+        ? null
+        : `${this.formatNumber(price, 2, 4)} ${this.translate.instant('investments_instrument.price')}`,
+      percentage == null ? null : `${this.formatNumber(percentage, 2, 2)}%`,
+    ];
+    return details.filter((part): part is string => part !== null && part !== '').join(' · ');
   }
 
   addInstrument(investment: Investment): void {
@@ -403,24 +530,30 @@ export class InvestmentsComponent implements OnInit {
     });
   }
 
-  formatCurrency(value: number | null | undefined, currency: string = 'EUR'): string {
-    if (value == null) return '—';
-    if (['BTC', 'ETH', 'USDC', 'DOGE', 'LTC', 'XRP', 'XLM', 'ADA', 'DOT', 'SOL', 'SHIB', 'TRX'].includes(currency)) {
-      return `${value.toFixed(8).replace(/0+$/, '').replace(/\.$/, '')} ${currency}`;
+  private formatNumber(
+    value: unknown,
+    minimumFractionDigits: number,
+    maximumFractionDigits: number,
+  ): string {
+    if (value == null || value === '') {
+      return '';
     }
-    return `${value.toFixed(2)} €`;
+    return new Intl.NumberFormat(this.translate.currentLang === 'es' ? 'es-ES' : 'en-US', {
+      minimumFractionDigits,
+      maximumFractionDigits,
+    }).format(Number(value));
   }
 
-  private buildColumns(fields: FormFieldConfig[]): DataTableColumn<Investment>[] {
+  private buildColumns(fields: FormFieldConfig[]): DataTableColumn<InvestmentTreeRow>[] {
     return fields.map(field => ({
       field: field.key,
       header: field.label,
       type: this.columnType(field),
       sortable: true,
-    })) as DataTableColumn<Investment>[];
+    })) as DataTableColumn<InvestmentTreeRow>[];
   }
 
-  private columnType(field: FormFieldConfig): DataTableColumn<Investment>['type'] {
+  private columnType(field: FormFieldConfig): DataTableColumn<InvestmentTreeRow>['type'] {
     if (field.type === 'date') return 'date';
     if (field.type === 'checkbox') return 'category';
     if (field.type === 'number') return 'text';

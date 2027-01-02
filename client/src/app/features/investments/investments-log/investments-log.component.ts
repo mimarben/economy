@@ -199,7 +199,7 @@ export class InvestmentsLogComponent implements OnInit {
     this.formFields = this.formFactory
       .enrichMetadataFields(metadataFields, relationOptions)
       // El origen (manual/proveedor) lo decide el backend; no es un dato útil aquí.
-      .filter(field => field.key !== 'origin')
+      .filter(field => field.key !== 'origin' && field.key !== 'external_ref')
       .map(field => field.key === 'action' ? {
         ...field,
         options: field.options?.map(option => option.value === 'deposit'
@@ -215,7 +215,7 @@ export class InvestmentsLogComponent implements OnInit {
       instrumentField.requiredWhen = form => {
         const investmentId = Number(form.get('investment_id')?.value);
         const action = form.get('action')?.value;
-        return ['buy', 'sell', 'transfer'].includes(action)
+        return ['buy', 'sell', 'transfer', 'dividend', 'interest'].includes(action)
           && this.instrumentLegsFor(investmentId).length > 0;
       };
     }
@@ -267,7 +267,7 @@ export class InvestmentsLogComponent implements OnInit {
       ...field,
       options: field.options?.filter(option =>
         field.key !== 'action'
-        || ['buy', 'sell', 'deposit', 'withdraw', 'hold'].includes(option.value)
+        || ['buy', 'sell', 'deposit', 'withdraw', 'hold', 'dividend', 'interest'].includes(option.value)
         || option.value === data?.action,
       ),
     }));
@@ -291,6 +291,8 @@ export class InvestmentsLogComponent implements OnInit {
     }
     if (amountField) {
       amountField.visibleWhen = form => form.get('action')?.value !== 'hold';
+      amountField.requiredWhen = form =>
+        ['dividend', 'interest'].includes(form.get('action')?.value);
     }
     if (actionField) {
       const onActionChange = actionField.onChange;
@@ -385,8 +387,10 @@ export class InvestmentsLogComponent implements OnInit {
       };
     }
     const dialogRef = this.dialog.open(GenericDialogComponent, {
-      width: 'min(960px, calc(100vw - 32px))',
-      maxWidth: '960px',
+      width: 'min(820px, calc(100vw - 32px))',
+      maxWidth: 'calc(100vw - 32px)',
+      maxHeight: 'calc(100dvh - 32px)',
+      panelClass: 'investment-log-dialog',
       data: {
         title: data?.id ? 'dialogs.edit_investment_log' : 'dialogs.new_investment_log',
         description: 'investments_log.trade_calculation_hint',
@@ -521,7 +525,7 @@ export class InvestmentsLogComponent implements OnInit {
       this.toastService.error('investments_log.transfer_edit_unsupported');
       return;
     }
-    const { id: _id, ...copy } = investmentlog as any;
+    const { id: _id, external_ref: _externalRef, ...copy } = investmentlog;
     this.openDialog(copy);
   }
 
@@ -550,8 +554,10 @@ export class InvestmentsLogComponent implements OnInit {
       { key: 'note', label: 'fields.note', type: 'text' },
     ];
     this.dialog.open(GenericDialogComponent, {
-      width: 'min(960px, calc(100vw - 32px))',
-      maxWidth: '960px',
+      width: 'min(820px, calc(100vw - 32px))',
+      maxWidth: 'calc(100vw - 32px)',
+      maxHeight: 'calc(100dvh - 32px)',
+      panelClass: 'investment-log-dialog',
       data: {
         title: 'investments_log.transfer_title',
         description: 'investments_log.transfer_hint',
@@ -603,29 +609,6 @@ export class InvestmentsLogComponent implements OnInit {
       },
     });
   }
-
-  /** Predicate de filtro que busca en TODOS los campos,
-   * incluyendo el nombre resuelto del investment. */
-  logFilterPredicate = (log: InvestmentLog, filter: string): boolean => {
-    const fields = [
-      log.id?.toString(),
-      log.investment_id?.toString(),
-      this.investmentMap[log.investment_id!],
-      log.investment_instrument_id?.toString(),
-      this.instrumentLegMap[log.investment_instrument_id!],
-      log.date,
-      log.action,
-      log.quantity?.toString(),
-      log.price_per_unit?.toString(),
-      log.current_value?.toString(),
-      log.invested_amount?.toString(),
-      log.origin,
-      log.currency,
-      log.note,
-    ];
-    const lower = filter.toLowerCase();
-    return fields.some(f => f && f.toLowerCase().includes(lower));
-  };
 
   private buildColumns(fields: FormFieldConfig[]): DataTableColumn<InvestmentLog>[] {
     return fields.map(field => ({

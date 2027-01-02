@@ -1,0 +1,120 @@
+.manual-tree-table-container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.manual-tree-table-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 16px 0;
+}
+
+.manual-tree-table-toolbar .search-field {
+  flex: 1;
+  max-width: 240px;
+}
+
+.manual-tree-table-toolbar .results-counter {
+  font-size: 0.875rem;
+  color: var(--mat-form-field-placeholder-color, #666);
+}
+
+.manual-tree-table-grid {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+.manual-tree-table-grid-inner {
+  height: 100%;
+}
+
+.manual-tree-table-grid .tree-indent {
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+.manual-tree-table-grid .tree-expand-icon {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  transition: transform 0.2s ease;
+}
+
+.manual-tree-table-grid .tree-expand-icon:hover {
+  background-color: rgba(0, 0, 0, 0.05);
+  border-radius: 4px;
+}
+
+.manual-tree-table-grid .tree-indent-parent {
+  cursor: pointer;
+}
+
+.manual-tree-table-grid .tree-indent-parent:hover {
+  background-color: rgba(0, 0, 0, 0.05);
+}
+
+.manual-tree-table-grid .ag-row-group {
+  padding-left: 0 !important;
+}
+
+.manual-tree-table-grid .ag-row-group .ag-cell-wrapper {
+  display: flex;
+  align-items: center;
+}
+
+.manual-tree-table-grid .ag-cell-wrapper .ag-group-label {
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+}
+
+.manual-tree-table-grid .ag-cell-wrapper .ag-group-label::before {
+  content: '';
+  display: inline-block;
+  width: 24px;
+  height: 24px;
+  margin-right: 4px;
+  background: currentColor;
+  mask: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z"/></svg>') no-repeat center/contain;
+  -webkit-mask: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z"/></svg>') no-repeat center/contain;
+}
+
+.manual-tree-table-grid .ag-cell-wrapper .ag-group-expanded::before {
+  transform: rotate(180deg);
+}
+
+.no-data {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 48px;
+  color: var(--mat-form-field-placeholder-color, #666);
+  background: rgba(255, 255, 255, 0.8);
+  z-index: 1;
+}
+
+.no-data mat-icon {
+  font-size: 48px;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 16px;
+}
+
+.no-data p {
+  margin: 0;
+  font-size: 0.9rem;
+}

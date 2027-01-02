@@ -14,12 +14,6 @@
       <div class="toolbar">
         <ng-content select="[table-toolbar-start]"></ng-content>
 
-        <mat-form-field appearance="outline" class="search-field">
-          <mat-label>{{ 'common.search' | translate }}</mat-label>
-          <input matInput [placeholder]="'common.search' | translate" [value]="filter" (keyup)="applyFilter($event)" />
-          <mat-icon matSuffix>search</mat-icon>
-        </mat-form-field>
-
         <button mat-raised-button color="primary" (click)="onAdd()">
           <mat-icon>add</mat-icon>
           {{ (addButtonLabel || 'common.add') | translate }}

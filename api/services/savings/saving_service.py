@@ -42,7 +42,6 @@ class SavingService(BaseService[Saving, SavingRead, SavingCreate, SavingUpdate])
                         data.amount,
                         data.annual_interest_rate,
                         data.tax_rate,
-                        term_months=data.term_months,
                     )
                 )
                 saving = self.repository.create(Saving(**values))
@@ -61,7 +60,15 @@ class SavingService(BaseService[Saving, SavingRead, SavingCreate, SavingUpdate])
             if saving is None:
                 saving = self.repository.create(Saving(**values))
             self.db.flush()
-            self.balance_service.recalculate(data.account_id)
+            balance_adjusted = (
+                data.is_term_deposit
+                and self._adjust_unreconciled_account_balance(
+                    account,
+                    -Decimal(str(data.amount)),
+                )
+            )
+            if not balance_adjusted:
+                self.balance_service.recalculate(data.account_id)
             self.db.refresh(saving)
             return self.read_schema.model_validate(saving)
 
@@ -112,7 +119,6 @@ class SavingService(BaseService[Saving, SavingRead, SavingCreate, SavingUpdate])
                     Decimal(str(saving.amount)),
                     Decimal(str(saving.annual_interest_rate)),
                     Decimal(str(saving.tax_rate)),
-                    term_months=saving.term_months,
                 )
                 for key, value in values.items():
                     setattr(saving, key, value)
@@ -136,9 +142,21 @@ class SavingService(BaseService[Saving, SavingRead, SavingCreate, SavingUpdate])
             if saving is None:
                 return False
             account_id = saving.account_id if saving.is_term_deposit and saving.status == "active" else None
+            account = (
+                self.account_repository.lock_by_ids({account_id}).get(account_id)
+                if account_id is not None
+                else None
+            )
+            if account_id is not None and account is None:
+                raise ValueError("ACCOUNT_NOT_FOUND")
             result = self.repository.delete(id)
-            if account_id is not None:
-                self.balance_service.recalculate(account_id)
+            if result and account_id is not None and account is not None:
+                balance_adjusted = self._adjust_unreconciled_account_balance(
+                    account,
+                    Decimal(str(saving.amount)),
+                )
+                if not balance_adjusted:
+                    self.balance_service.recalculate(account_id)
             return result
 
     def get_all(self, page: int = 1, per_page: int = 50) -> list[SavingRead]:
@@ -178,7 +196,11 @@ class SavingService(BaseService[Saving, SavingRead, SavingCreate, SavingUpdate])
                 saving.status = "matured"
                 saving.settled_at = datetime.now(UTC).replace(tzinfo=None)
                 settled_ids.append(saving.id)
-                account_ids_to_recalc.add(saving.account_id)
+                if not self._adjust_unreconciled_account_balance(
+                    account,
+                    values["maturity_amount"],
+                ):
+                    account_ids_to_recalc.add(saving.account_id)
             self.db.flush()
             for aid in account_ids_to_recalc:
                 self.balance_service.recalculate(aid)
@@ -200,6 +222,18 @@ class SavingService(BaseService[Saving, SavingRead, SavingCreate, SavingUpdate])
             raise ValueError("INSUFFICIENT_ACCOUNT_BALANCE")
 
     @staticmethod
+    def _adjust_unreconciled_account_balance(
+        account: Account,
+        amount: Decimal,
+    ) -> bool:
+        if account.balance_reconciled:
+            return False
+        if account.balance is None:
+            raise ValueError("ACCOUNT_BALANCE_REQUIRED")
+        account.balance = Decimal(str(account.balance)) + amount
+        return True
+
+    @staticmethod
     def _deposit_values(
         opening_date: date,
         maturity_date: date | None,
@@ -208,13 +242,14 @@ class SavingService(BaseService[Saving, SavingRead, SavingCreate, SavingUpdate])
         tax_rate: Decimal,
         term_months: int | None = None,
     ) -> dict[str, Decimal]:
-        if maturity_date is None and term_months is None:
-            raise ValueError("MATURITY_DATE_REQUIRED")
+        if maturity_date is None:
+            if term_months is None:
+                raise ValueError("MATURITY_DATE_REQUIRED")
+            maturity_date = add_months(opening_date, term_months)
         return calculate_deposit(
             principal=Decimal(str(principal)),
             opening_date=opening_date,
             maturity_date=maturity_date,
             annual_interest_rate=Decimal(str(annual_interest_rate)),
             tax_rate=Decimal(str(tax_rate)),
-            term_months=term_months,
         )

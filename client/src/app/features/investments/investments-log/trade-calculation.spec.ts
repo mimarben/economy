@@ -160,6 +160,7 @@ describe('Investment log calculation', () => {
           : []),
         { key: 'action', type: 'select', required: true, options: [
           { value: 'buy' }, { value: 'deposit' }, { value: 'hold' },
+          { value: 'dividend' }, { value: 'interest' },
         ] },
         ...['quantity', 'price_per_unit', 'fees', 'invested_amount', 'current_value'].map(key => ({ key, type: 'number' })),
         ...extraFields,
@@ -212,6 +213,7 @@ describe('Investment log calculation', () => {
   it('opens a new movement ready to record a buy and without the origin field', async () => {
     const { fixture } = createLogFixture([], [], {}, [], [
       { key: 'origin', type: 'select', options: [{ value: 'manual' }, { value: 'provider' }] },
+      { key: 'external_ref', type: 'text' },
     ]);
     fixture.componentInstance.add();
     const dialog = await TestbedHarnessEnvironment.documentRootLoader(fixture).getHarness(MatDialogHarness);
@@ -219,6 +221,29 @@ describe('Investment log calculation', () => {
     expect(await (await dialog.getHarness(MatSelectHarness.with({ selector: '#action' }))).getValueText())
       .toBe('enum.action.buy');
     expect(document.querySelector('#origin')).toBeNull();
+    expect(document.querySelector('#external_ref')).toBeNull();
+  });
+
+  it('offers dividend and interest movements for new investment log entries', async () => {
+    const { root, http } = openLogDialog();
+    const dialog = await root.getHarness(MatDialogHarness);
+    const action = await dialog.getHarness(MatSelectHarness.with({ selector: '#action' }));
+
+    await action.open();
+    const options = await action.getOptions();
+    expect(await Promise.all(options.map(option => option.getText())))
+      .toContain('enum.action.dividend');
+    expect(await Promise.all(options.map(option => option.getText())))
+      .toContain('enum.action.interest');
+    await action.clickOptions({ text: 'enum.action.dividend' });
+    expect(await action.getValueText()).toBe('enum.action.dividend');
+    expect(document.querySelector('#invested_amount')?.hasAttribute('required')).toBeTrue();
+    const save = await dialog.getHarness(MatButtonHarness.with({ text: 'common.save' }));
+    expect(await save.isDisabled()).toBeTrue();
+    await (await dialog.getHarness(MatInputHarness.with({ selector: '#invested_amount' }))).setValue('1328.27');
+    expect(await save.isDisabled()).toBeFalse();
+
+    http.verify();
   });
 
   it('only shows the current value field for a valuation movement', async () => {
