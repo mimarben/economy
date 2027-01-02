@@ -1,14 +1,11 @@
 import { inject, Component, ChangeDetectionStrategy, OnInit, signal } from '@angular/core';
 import type { GetRowHeight, IsFullWidthRow } from 'ag-grid-community';
 import { MatDialog } from '@angular/material/dialog';
-import { MatIconModule } from '@angular/material/icon';
-import { MatButtonModule } from '@angular/material/button';
-import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { forkJoin } from 'rxjs';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
 import { DataTableComponent } from '@shared/data-table/data-table.component';
 import { DataTableColumn, DataTableTreeConfig } from '@shared/data-table/data-table.types';
-import { DataTableCellDirective } from '@shared/data-table/data-table-cell.directive';
 import { ApiResponse } from '@app/models/core/APIResponse';
 import { FormFactoryService } from '@app/core/factories/form-factory.service';
 import { FormFieldConfig } from '@shared/generic-form/form-config';
@@ -40,7 +37,7 @@ function isInstrumentDetailRow(row: Investment | undefined): row is InvestmentIn
 @Component({
   selector: 'app-investments',
   standalone: true,
-  imports: [DataTableComponent, DataTableCellDirective, MatButtonModule, MatIconModule, TranslateModule],
+  imports: [DataTableComponent],
   templateUrl: './investments.component.html',
   styleUrl: './investments.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
