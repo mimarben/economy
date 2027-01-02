@@ -258,7 +258,6 @@ export class ExcelParserService {
         suggestedCategoryName: null,
         source_id: null,
         account_id: ctx.selectedAccount?.id ?? null,
-        suggestedSourceId: null,
         suggestedAccountId: ctx.selectedAccount?.id ?? null,
         card_id: ctx.selectedCard?.id ?? null,
         currency: rawCurrency || CurrencyEnum.EUR,

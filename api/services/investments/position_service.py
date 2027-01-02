@@ -297,6 +297,7 @@ class PositionService:
             cash_out=metrics.cash_out,
             net_contributed=metrics.net_contributed,
             dividends=metrics.dividends,
+            interest=metrics.interest,
             fees=metrics.fees,
             realized_pl=metrics.realized_pl,
             movement_count=metrics.movement_count,
@@ -399,6 +400,7 @@ def _aggregate_ledgers(logs: Sequence) -> tuple[PositionMetrics, List[MovementLi
         metrics.cash_in += ledger.cash_in
         metrics.cash_out += ledger.cash_out
         metrics.dividends += ledger.dividends
+        metrics.interest += ledger.interest
         metrics.fees += ledger.fees
         metrics.standalone_fees += ledger.standalone_fees
         metrics.realized_pl += ledger.realized_pl
@@ -520,7 +522,10 @@ def _summarize_group(parent: PositionDetailOut, members: list[PositionDetailOut]
     parent.has_members = True
     parent.has_composition = False
     parent.composition = []
-    for field in ("cash_in", "cash_out", "net_contributed", "dividends", "fees", "realized_pl"):
+    for field in (
+        "cash_in", "cash_out", "net_contributed", "dividends", "interest",
+        "fees", "realized_pl",
+    ):
         setattr(parent, field, getattr(parent, field) + sum((getattr(child, field) for child in members), ZERO))
     for field in ("value", "unrealized_pl", "total_pl"):
         values = [getattr(child, field) for child in members]
@@ -565,6 +570,7 @@ def _totals(positions: Sequence[PositionOut]) -> List[PositionTotals]:
             total.cash_in += position.cash_in
             total.cash_out += position.cash_out
             total.dividends += position.dividends
+            total.interest += position.interest
             total.fees += position.fees
             total.realized_pl += position.realized_pl
             if position.value is not None:

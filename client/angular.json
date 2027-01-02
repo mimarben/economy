@@ -129,6 +129,9 @@
     }
   },
   "cli": {
-    "analytics": false
+    "analytics": false,
+    "cache": {
+      "path": ".angular/cache-local"
+    }
   }
 }

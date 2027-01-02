@@ -108,10 +108,11 @@ class DashboardEntry(BaseModel):
     unrealized_pl_pct: Optional[Decimal] = None
     realized_pl: Decimal = Decimal("0")
     total_pl: Optional[Decimal] = Field(
-        None, description="realized + unrealized + dividends - buy and standalone fees"
+        None, description="realized + unrealized + dividends + interest - buy and standalone fees"
     )
     total_pl_pct: Optional[Decimal] = None
     dividends: Decimal = Decimal("0")
+    interest: Decimal = Decimal("0")
     fees: Decimal = Decimal("0")
     # Market data (best effort)
     instrument_id: Optional[int] = None
@@ -158,7 +159,7 @@ class DashboardResponse(BaseModel):
         None, description="Sum of current_value of entries that have one"
     )
     total_unrealized_pl: Optional[Decimal] = Field(
-        None, description="Total P/L (realized + unrealized + dividends - fees)"
+        None, description="Total P/L (realized + unrealized + dividends + interest - fees)"
     )
     total_reported_value: Optional[Decimal] = None
     total_reported_pl: Optional[Decimal] = None

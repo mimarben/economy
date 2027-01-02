@@ -33,6 +33,23 @@ class IncomeRepository(BaseRepository[Income]):
         stmt = select(IncomesCategory).where(IncomesCategory.id == category_id)
         return self.db.execute(stmt).scalar_one_or_none() is not None
 
+    def is_dividend_category(self, category_id: int | None) -> bool:
+        stmt = select(IncomesCategory.id).where(
+            IncomesCategory.id == category_id,
+            func.lower(func.trim(IncomesCategory.name)).in_(
+                (
+                    "dividendo",
+                    "dividendos",
+                    "dividend",
+                    "dividends",
+                    "dividendos (inversion)",
+                    "dividendos (inversión)",
+                    "dividends (investment)",
+                )
+            ),
+        )
+        return self.db.execute(stmt).scalar_one_or_none() is not None
+
     def account_exists(self, account_id: int) -> bool:
         stmt = select(Account).where(Account.id == account_id)
         return self.db.execute(stmt).scalar_one_or_none() is not None

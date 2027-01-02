@@ -174,7 +174,7 @@
       </div>
 
       <button mat-flat-button color="primary" type="button" class="file-button"
-              (click)="fileInput.click()" [disabled]="!selectedProfile">
+              (click)="fileInput.click()" [disabled]="!selectedProfile || isClassifying">
         <mat-icon aria-hidden="true">upload_file</mat-icon>
         {{ 'SELECT_EXCEL' | translate }}
       </button>
@@ -182,12 +182,14 @@
     </section>
   </mat-expansion-panel>
 
-  <!-- Loader para clasificación -->
+  <!-- AI requests return the full batch at once, so progress is intentionally indeterminate. -->
   <div class="classifying-state" role="status" aria-live="polite" aria-atomic="true"
        [class.classifying-active]="isClassifying">
     @if (isClassifying) {
-      <mat-spinner diameter="32"></mat-spinner>
       <span>{{ 'excel_import.classifying' | translate }}</span>
+      <mat-progress-bar mode="indeterminate"
+                        [attr.aria-label]="'excel_import.classifying' | translate">
+      </mat-progress-bar>
     }
   </div>
 
@@ -213,6 +215,7 @@
         [incomeCategories]="incomeCategories"
         [sources]="sources"
         [accounts]="accounts"
+        [investments]="investments"
         [users]="users"
         (importClick)="confirmImport()">
       </app-import-preview>

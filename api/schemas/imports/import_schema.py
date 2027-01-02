@@ -1,5 +1,5 @@
-from typing import List, Optional
-from pydantic import BaseModel, Field
+from typing import List, Literal, Optional
+from pydantic import AliasChoices, BaseModel, Field
 
 
 
@@ -17,7 +17,12 @@ class ExpenseImportCreate(BaseModel):
     account_id: Optional[int] = Field(None, gt=0)
     card_id: Optional[int] = Field(None, gt=0)
     ignore_in_analysis: Optional[bool] = False
-    transfer_counterparty_account_id: Optional[int] = Field(None, gt=0)  # Cuenta destino/origen del traspaso
+    transaction_type: Optional[Literal["expense", "income", "transfer"]] = None
+    transfer_counterparty_account_id: Optional[int] = Field(
+        None,
+        gt=0,
+        validation_alias=AliasChoices("transfer_counterparty_account_id", "transfer_account_id"),
+    )
 
 
 class IncomeImportCreate(BaseModel):
@@ -32,7 +37,15 @@ class IncomeImportCreate(BaseModel):
     category_id: Optional[int] = None  # Optional - will be auto-categorized
     account_id: Optional[int] = Field(None, gt=0)
     ignore_in_analysis: Optional[bool] = False
-    transfer_counterparty_account_id: Optional[int] = Field(None, gt=0)  # Cuenta destino/origen del traspaso
+    transaction_type: Optional[Literal["expense", "income", "transfer"]] = None
+    transfer_counterparty_account_id: Optional[int] = Field(
+        None,
+        gt=0,
+        validation_alias=AliasChoices("transfer_counterparty_account_id", "transfer_account_id"),
+    )
+    # When present, this income-shaped import row is stored as an investment
+    # interest movement instead of a second income transaction.
+    investment_id: Optional[int] = Field(None, gt=0)
 
 
 class BulkImportRequest(BaseModel):

@@ -43,13 +43,13 @@ from services.investments.position_calculator import (
 )
 _MERGE_FIELDS = (
     "date", "action", "investment_id", "source_account_id", "investment_instrument_id", "quantity", "price_per_unit",
-    "fees", "invested_amount", "current_value", "note", "origin",
+    "fees", "invested_amount", "current_value", "note", "origin", "external_ref",
 )
 _UNIT_STEP = Decimal("0.00000001")
 _UNIT_LIMIT = Decimal("10000000000")
 _TRANSFER_PREFIX = "instrument-transfer:"
 _CASH_OUT_ACTIONS = {BUY, DEPOSIT, FEE}
-_CASH_IN_ACTIONS = {SELL, DIVIDEND, WITHDRAW}
+_CASH_IN_ACTIONS = {SELL, DIVIDEND, ActionEnum.INTEREST.value, WITHDRAW}
 
 
 class InvestmentLogService(BaseService[InvestmentLog, InvestmentLogRead, InvestmentLogCreate, InvestmentLogUpdate]):
@@ -73,36 +73,42 @@ class InvestmentLogService(BaseService[InvestmentLog, InvestmentLogRead, Investm
 
     def create(self, data: InvestmentLogCreate) -> InvestmentLogRead:
         with atomic(self.db):
-            investment = self._investment(data.investment_id)
-            if data.investment_instrument_id is not None:
-                self.instrument_leg_repository.lock_by_ids([data.investment_instrument_id])
-            self._validate_instrument_leg(data.investment_id, data.investment_instrument_id)
-            if action_key(data.action) in (BUY, SELL, TRANSFER):
-                self._ensure_no_later_transfer(data.investment_id, data.investment_instrument_id, data.date)
+            return self.create_in_transaction(data)
+
+    def create_in_transaction(self, data: InvestmentLogCreate) -> InvestmentLogRead:
+        if not self.db.in_transaction():
+            raise RuntimeError("INVESTMENT_LOG_TRANSACTION_REQUIRED")
+
+        investment = self._investment(data.investment_id)
+        if data.investment_instrument_id is not None:
+            self.instrument_leg_repository.lock_by_ids([data.investment_instrument_id])
+        self._validate_instrument_leg(data.investment_id, data.investment_instrument_id)
+        if action_key(data.action) in (BUY, SELL, TRANSFER):
+            self._ensure_no_later_transfer(data.investment_id, data.investment_instrument_id, data.date)
+        previous_logs = [
+            log for log in self.repository.get_by_investment(data.investment_id)
+            if log.date <= data.date
+        ]
+        if data.investment_instrument_id is not None:
             previous_logs = [
-                log for log in self.repository.get_by_investment(data.investment_id)
-                if log.date <= data.date
+                log for log in previous_logs
+                if log.investment_instrument_id == data.investment_instrument_id
             ]
-            if data.investment_instrument_id is not None:
-                previous_logs = [
-                    log for log in previous_logs
-                    if log.investment_instrument_id == data.investment_instrument_id
-                ]
-            before, _ = calculate(previous_logs)
-            values = self._movement_values(
-                {field: getattr(data, field) for field in _MERGE_FIELDS},
-                investment,
-                before=before,
-            )
-            source_account_id = self._resolve_source_account(
-                investment, values.get("source_account_id")
-            )
-            values["source_account_id"] = source_account_id
-            self._validate_portfolio_movement(investment, values)
-            self._validate_available_balance(source_account_id, values)
-            obj = self.repository.create(InvestmentLog(**values))
-            AccountBalanceService(self.db).recalculate(source_account_id)
-            return self.read_schema.model_validate(obj)
+        before, _ = calculate(previous_logs)
+        values = self._movement_values(
+            {field: getattr(data, field) for field in _MERGE_FIELDS},
+            investment,
+            before=before,
+        )
+        source_account_id = self._resolve_source_account(
+            investment, values.get("source_account_id")
+        )
+        values["source_account_id"] = source_account_id
+        self._validate_portfolio_movement(investment, values)
+        self._validate_available_balance(source_account_id, values)
+        obj = self.repository.create(InvestmentLog(**values))
+        AccountBalanceService(self.db).recalculate(source_account_id)
+        return self.read_schema.model_validate(obj)
 
     def update(self, id: int, data: InvestmentLogUpdate) -> Optional[InvestmentLogRead]:
         with atomic(self.db):
@@ -461,7 +467,7 @@ class InvestmentLogService(BaseService[InvestmentLog, InvestmentLogRead, Investm
         amount = None
         if action in (BUY, SELL) and quantity is not None and price is not None:
             amount = trade_amount(action, quantity, price, fees, given_amount, MILLI)
-        elif action in (DEPOSIT, WITHDRAW, DIVIDEND, FEE):
+        elif action in (DEPOSIT, WITHDRAW, DIVIDEND, ActionEnum.INTEREST.value, FEE):
             amount = given_amount
         return {
             "date": payload.get("date"),
@@ -476,5 +482,6 @@ class InvestmentLogService(BaseService[InvestmentLog, InvestmentLogRead, Investm
             "current_value": current_value if action == HOLD else None,
             "note": payload.get("note"),
             "origin": payload.get("origin") or LogOriginEnum.MANUAL,
+            "external_ref": payload.get("external_ref"),
             "currency": _currency_code(investment.currency),
         }

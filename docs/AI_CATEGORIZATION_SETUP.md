@@ -58,6 +58,26 @@
 
 ## Uso
 
+### Aprendizaje por correcciones
+
+La aplicación no reentrena Qwen ni modifica sus pesos. Al corregir manualmente la
+categoría de un gasto o ingreso, el servicio puede guardar una regla regex en la
+tabla `category_rules` (categoría, tipo y prioridad baja). Es una regla de la
+aplicación que se vuelve a consultar en importaciones posteriores, no un cambio
+permanente del modelo.
+
+Hay una limitación importante: antes de crear la regla, el código actual consulta
+el clasificador completo, incluida la IA. Si la IA ya devuelve cualquier categoría
+para esa descripción, la corrección no crea una regla nueva. Además, la caché de
+predicciones de `FastCategorizationService` solo vive en memoria mientras existe
+esa instancia; no es el almacenamiento de lo aprendido.
+
+Para obtener resultados más fiables hoy, conviene crear reglas explícitas desde
+Categorías/Reglas para patrones estables del comercio o concepto, y corregir las
+transacciones ambiguas antes de importarlas. A futuro, lo más útil sería guardar
+las correcciones como reglas de alta confianza y permitir revisar/actualizar una
+regla existente, en vez de entrenar un modelo nuevo con cada corrección.
+
 ### Desde el código
 
 ```python

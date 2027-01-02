@@ -6,7 +6,7 @@
  */
 
 /** hold is a bank valuation snapshot; deposit is a cash contribution. */
-export type MovementAction = 'buy' | 'sell' | 'deposit' | 'transfer' | 'dividend' | 'fee' | 'hold';
+export type MovementAction = 'buy' | 'sell' | 'deposit' | 'transfer' | 'dividend' | 'interest' | 'fee' | 'hold';
 
 /** market = units x quote, bank = latest valuation recorded from the bank, none */
 export type ValuationSource = 'market' | 'bank' | 'cost' | 'none';
@@ -82,6 +82,7 @@ export interface Position {
   cash_out: number;
   net_contributed: number;
   dividends: number;
+  interest: number;
   fees: number;
   realized_pl: number;
   movement_count: number;
@@ -195,6 +196,7 @@ export interface PositionTotals {
   bank_value?: number | null;
   cost_value?: number | null;
   dividends: number;
+  interest: number;
   fees: number;
   realized_pl: number;
   unrealized_pl?: number | null;

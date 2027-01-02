@@ -1,15 +1,16 @@
-from datetime import date
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
 
-from models import Account, AccountBalanceLog, Bank
+from models import Account, AccountBalanceLog, Bank, Investment
 from schemas.investments.investment_log_schema import (
     InvestmentLogCreate,
     InvestmentLogUpdate,
 )
 from services.finance.account_balance_service import AccountBalanceService
 from services.investments.investment_log_service import InvestmentLogService
+from repositories.investments.investment_log_repository import InvestmentLogRepository
 from position_helpers import make_position, seed_book
 
 
@@ -100,6 +101,58 @@ def test_contribution_rejects_account_from_another_bank(db_session):
             quantity="1",
             price_per_unit="10",
         ))
+
+
+def test_interest_is_counted_in_account_balance_and_position_earnings(db_session):
+    bank, position_account, category = seed_book(db_session)
+    funding_account = Account(
+        name="Interest destination",
+        iban="ES1100000000000000000024",
+        currency="EUR",
+        balance=Decimal("300"),
+        balance_reconciled=True,
+        active=True,
+        bank_id=bank.id,
+    )
+    db_session.add(funding_account)
+    db_session.flush()
+    db_session.add(AccountBalanceLog(
+        date=date.today() - timedelta(days=1),
+        balance_before=None,
+        amount=Decimal("300"),
+        balance_after=Decimal("300"),
+        source="statement_balance",
+        account_id=funding_account.id,
+    ))
+    db_session.commit()
+    position = Investment(
+        description="Interest position",
+        date=date(2026, 1, 1),
+        currency="EUR",
+        dedup_hash="interest-position",
+        account_id=position_account.id,
+        category_id=category.id,
+    )
+    db_session.add(position)
+    db_session.commit()
+
+    log = InvestmentLogService(db_session).create(InvestmentLogCreate(
+        date=date.today(),
+        action="interest",
+        investment_id=position.id,
+        source_account_id=funding_account.id,
+        invested_amount="5.25",
+    ))
+
+    assert log.invested_amount == Decimal("5.25")
+    assert log.quantity is None
+    assert AccountBalanceService(db_session).recalculate(funding_account.id) == Decimal("305.2500000000")
+    effects = InvestmentLogRepository(db_session).cash_effects_after_checkpoint(
+        funding_account.id,
+        date.min,
+        datetime.min,
+    )
+    assert effects == Decimal("5.25")
 
 
 def test_contribution_rejects_account_in_another_currency(db_session):

@@ -9,7 +9,12 @@ from models import InvestmentLog, ActionEnum
 from repositories.core.base_repository import BaseRepository
 
 CASH_OUT_ACTIONS = {ActionEnum.BUY, ActionEnum.DEPOSIT, ActionEnum.FEE}
-CASH_IN_ACTIONS = {ActionEnum.SELL, ActionEnum.DIVIDEND, ActionEnum.WITHDRAW}
+CASH_IN_ACTIONS = {
+    ActionEnum.SELL,
+    ActionEnum.DIVIDEND,
+    ActionEnum.INTEREST,
+    ActionEnum.WITHDRAW,
+}
 
 
 class InvestmentLogRepository(BaseRepository[InvestmentLog]):
@@ -60,7 +65,8 @@ class InvestmentLogRepository(BaseRepository[InvestmentLog]):
     ) -> Decimal:
         """Net cash that left the account through investment logs after the checkpoint.
 
-        Only actions that move money (BUY, SELL, DEPOSIT, WITHDRAW, DIVIDEND, FEE)
+        Only actions that move money (BUY, SELL, DEPOSIT, WITHDRAW, DIVIDEND,
+        INTEREST, FEE)
         are counted. Pure valuations (HOLD) and internal transfers are ignored.
         Filters by log date >= checkpoint_date so past movements don't double-count.
 

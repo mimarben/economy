@@ -32,7 +32,8 @@
 			"commandCenter.foreground": "#15202b",
 			"statusBar.debuggingBackground": "#9afdb6",
 			"statusBar.debuggingForeground": "#15202b",
-			"statusBar.inactiveBackground": "#9afdb6"
+			"statusBar.inactiveBackground": "#9afdb6",
+			"modernActivityBarItem.activeForeground": "#15202b"
 		},
 		"peacock.color": "#9afdb6",
 		"sqltools.connections": [

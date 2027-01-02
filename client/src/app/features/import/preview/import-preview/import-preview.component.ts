@@ -24,6 +24,8 @@ import { ExpenseCategoryBase } from '@expenses_models/ExpenseCategoryBase';
 import { IncomeCategoryBase } from '@incomes_models/IncomeCategoryBase';
 import { AccountBase as Account } from '@finance_models/AccountBase';
 import { SourceBase as Source } from '@finance_models/SourceBase';
+import { InvestmentBase as Investment } from '@investments_models/InvestmentBase';
+import { isDividendCategoryName } from '../../import-category.utils';
 import { ExcelParserService } from '@import_services/excel-parser.service';
 import { UtilsService } from '@utils/utils.service';
 import { MATERIAL_IMPORTS } from '@utils/material.imports';
@@ -34,9 +36,6 @@ import { SearchableSelectCellEditorComponent, SearchableSelectEditorParams } fro
 import { compararEs } from '@app/utils/ordenar-es';
 import { ImportPreviewCheckboxRendererComponent } from './import-preview-checkbox-renderer.component';
 
-// ID de la categoría "Traspasos" (creada para categorizar movimientos entre cuentas)
-const TRASPASOS_CATEGORY_ID = 33;
-
 interface ReversalPair {
   charge: ImportTransaction;
   reversal: ImportTransaction;
@@ -46,6 +45,8 @@ interface TransferPair {
   outflow: ImportTransaction;
   inflow: ImportTransaction;
 }
+
+type ImportTransactionType = 'expense' | 'income' | 'transfer';
 
 /**
  * Review table for the Excel import flow (exception-first workflow).
@@ -79,6 +80,7 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
   @Input() incomeCategories: IncomeCategoryBase[] = [];
   @Input() sources: Source[] = [];
   @Input() accounts: Account[] = [];
+  @Input() investments: Investment[] = [];
   @Input() users: any[] = [];
 
   /** Fired when the user presses the import button. */
@@ -171,22 +173,49 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
         comparator: (first: unknown, second: unknown) => compararEs(first, second),
         flex: 1,
         minWidth: 120,
-        maxWidth: 200,
+        resizable: true,
       },
       // Columna tipo (Gasto, Ingreso o Traspaso)
       {
         colId: 'type',
         headerName: this.translate.instant('labels.type'),
         valueGetter: params => {
-          if (!params.data) return '';
-          if (params.data.transfer_direction != null) {
-            return this.translate.instant('labels.transfer');
-          }
-          return this.translate.instant(
-            params.data.amount < 0 ? 'enum.type.expense' : 'enum.type.income',
-          );
+          return params.data ? this.transactionType(params.data) : '';
         },
-        comparator: (first: unknown, second: unknown) => compararEs(first, second),
+        valueFormatter: params => this.translate.instant(`enum.type.${params.value}`),
+        comparator: (first: unknown, second: unknown) => compararEs(
+          this.translate.instant(`enum.type.${first}`),
+          this.translate.instant(`enum.type.${second}`),
+        ),
+        editable: true,
+        cellClass: 'editable-select-cell',
+        cellEditor: SearchableSelectCellEditorComponent,
+        cellEditorPopup: true,
+        cellEditorParams: (params: ICellEditorParams<ImportTransaction>) => ({
+          ...params,
+          options: [
+            { id: 'expense', name: this.translate.instant('enum.type.expense') },
+            { id: 'income', name: this.translate.instant('enum.type.income') },
+            { id: 'transfer', name: this.translate.instant('enum.type.transfer') },
+          ],
+          bindLabel: 'name',
+          bindValue: 'id',
+        }),
+        filterValueGetter: params => this.translate.instant(
+          `enum.type.${params.data ? this.transactionType(params.data) : ''}`,
+        ),
+        valueSetter: params => {
+          if (
+            !params.data ||
+            (params.newValue !== 'expense' &&
+              params.newValue !== 'income' &&
+              params.newValue !== 'transfer')
+          ) {
+            return false;
+          }
+          this.setTransactionType(params.data, params.newValue);
+          return true;
+        },
         width: 100,
         minWidth: 100,
       },
@@ -235,6 +264,8 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
           const categoryId = this.numberOrNull(value);
           if (categoryId === null) {
             row.suggestedCategoryId = null;
+            row.suggestedCategoryName = null;
+            row.investment_id = null;
           } else {
             this.onCategoryChange(row, categoryId);
           }
@@ -251,15 +282,29 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
         }),
       // Columna source (Fuente)
       this.selectColumn('source', 'labels.source',
-        params => params.data?.suggestedSourceId ?? null,
+        params => params.data?.source_id ?? null,
         row => this.sources,
         value => this.numberOrNull(value),
         (row, value) => {
-          row.suggestedSourceId = this.numberOrNull(value);
+          row.source_id = this.numberOrNull(value);
           this.updateDataSource();
         },
         (value, row) => this.sourceName(value),
         'name'),
+      this.selectColumn(
+        'interestInvestment',
+        'excel_import.dividend_product',
+        params => params.data?.investment_id ?? null,
+        () => this.investmentOptions(),
+        value => this.numberOrNull(value),
+        (row, value) => {
+          row.investment_id = this.numberOrNull(value);
+          this.updateDataSource();
+        },
+        value => this.investmentName(this.numberOrNull(value)),
+        'name',
+        row => this.isDividendRow(row),
+      ),
       // Columna account (Cuenta de la transacción - desplegable con cuentas existentes)
       this.selectColumn('account', 'labels.account',
         params => params.data?.account_id ?? params.data?.suggestedAccountId ?? null,
@@ -272,6 +317,18 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
           this.updateDataSource();
         },
         value => this.accountName(this.numberOrNull(value))),
+      this.selectColumn(
+        'transfer',
+        'excel_import.transfer_destination',
+        params => params.data?.transfer_counterparty_account_id ?? null,
+        () => this.accounts,
+        value => this.numberOrNull(value),
+        (row, value) => this.setTransferForTransaction(row, this.numberOrNull(value)),
+        value => {
+          const accountId = this.numberOrNull(value);
+          return accountId === null ? '—' : this.accountName(accountId);
+        },
+      ),
       // Columna user (Titular de la cuenta - para cuentas compartidas)
       this.selectColumn('user', 'labels.user',
         params => params.data?.user_id ?? null,
@@ -318,11 +375,12 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
     setValue: (row: ImportTransaction, value: unknown) => void,
     label: (value: unknown, row?: ImportTransaction) => string,
     bindLabel = 'name',
+    canEdit?: (row: ImportTransaction) => boolean,
   ): ColDef<ImportTransaction> {
     return {
       colId,
       headerName: this.translate.instant(headerKey),
-      editable: true,
+      editable: canEdit ? params => params.data ? canEdit(params.data) : false : true,
       cellClass: 'editable-select-cell',
       valueGetter,
       valueFormatter: params => label(params.value, params.data),
@@ -543,6 +601,41 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
     this.updateDataSource();
   }
 
+  private transactionType(transaction: ImportTransaction): ImportTransactionType {
+    if (transaction.transfer_direction != null) {
+      return 'transfer';
+    }
+    return transaction.amount < 0 ? 'expense' : 'income';
+  }
+
+  private setTransactionType(
+    transaction: ImportTransaction,
+    type: ImportTransactionType,
+  ): void {
+    if (this.transactionType(transaction) === type) {
+      return;
+    }
+
+    transaction.transfer_counterparty_account_id = null;
+    transaction.suggestedCategoryId = null;
+    transaction.suggestedCategoryName = null;
+    transaction.investment_id = null;
+
+    if (type === 'transfer') {
+      transaction.transfer_direction = transaction.amount < 0 ? 'out' : 'in';
+      transaction.ignore_in_analysis = false;
+      transaction.selected = false;
+    } else {
+      transaction.transfer_direction = null;
+      transaction.amount = type === 'expense'
+        ? -Math.abs(transaction.amount)
+        : Math.abs(transaction.amount);
+      transaction.selected = transaction.ignore_in_analysis !== true;
+    }
+
+    this.updateDataSource();
+  }
+
   setTransferForTransaction(transaction: ImportTransaction, counterpartyId: number | null): void {
     transaction.transfer_counterparty_account_id = counterpartyId;
     transaction.transfer_direction = transaction.amount < 0 ? 'out' : 'in';
@@ -752,8 +845,7 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
         (this.bulkType === 'expense' ? t.amount < 0 : t.amount >= 0)
     );
     for (const t of targets) {
-      t.suggestedCategoryId = this.bulkCategoryId;
-      this.suggestSourceForTransaction(t, this.bulkCategoryId);
+      this.onCategoryChange(t, this.bulkCategoryId);
     }
     this.updateDataSource();
   }
@@ -769,7 +861,47 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
 
   onCategoryChange(transaction: ImportTransaction, categoryId: number) {
     transaction.suggestedCategoryId = categoryId;
+    const category = this.getCategories(transaction).find(item => item.id === categoryId);
+    transaction.suggestedCategoryName = category?.name ?? null;
+    if (transaction.amount < 0 || !isDividendCategoryName(category?.name)) {
+      transaction.investment_id = null;
+    }
     this.suggestSourceForTransaction(transaction, categoryId);
+  }
+
+  private isDividendRow(transaction: ImportTransaction): boolean {
+    if (transaction.amount < 0) {
+      return false;
+    }
+    const category = this.incomeCategories.find(
+      item => item.id === transaction.suggestedCategoryId,
+    );
+    return isDividendCategoryName(transaction.suggestedCategoryName ?? category?.name);
+  }
+
+  private investmentOptions(): Array<{ id: number; name: string }> {
+    return this.investments.flatMap(investment => {
+      if (investment.id == null) {
+        return [];
+      }
+      const accountName = this.accountName(investment.account_id);
+      return [{
+        id: investment.id,
+        name: accountName === '—'
+          ? investment.description
+          : `${investment.description} · ${accountName}`,
+      }];
+    });
+  }
+
+  private investmentName(value: number | null): string {
+    if (value === null) return '—';
+    const investment = this.investments.find(item => item.id === value);
+    if (!investment) return '—';
+    const accountName = this.accountName(investment.account_id);
+    return accountName === '—'
+      ? investment.description
+      : `${investment.description} · ${accountName}`;
   }
 
   onAnalyzableChange(transaction: ImportTransaction, isAnalyzable: boolean): void {
@@ -796,7 +928,7 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
         t.selected = false;
       }
     });
-    this.dataSource.data = this.filteredTransactions();
+    this.dataSource.data = [...this.filteredTransactions()];
   }
 
   toggleAll(checked: boolean) {
@@ -825,7 +957,6 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
 
   private suggestSourceForTransaction(transaction: ImportTransaction, categoryId: number) {
     if (!categoryId) {
-      transaction.suggestedSourceId = null;
       return;
     }
     if (transaction.source_id != null) {
@@ -833,7 +964,6 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
     }
     const sourceByDescription = this.findSourceByDescription(transaction);
     if (sourceByDescription?.id) {
-      transaction.suggestedSourceId = sourceByDescription.id;
       transaction.source_id = sourceByDescription.id;
       this.updateDataSource();
       return;

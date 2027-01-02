@@ -49,6 +49,7 @@ class InvestmentLogBase(BaseModel):
         LogOriginEnum.MANUAL, description="manual | provider"
     )
     currency: Optional[str] = Field(None, min_length=3, max_length=8)
+    external_ref: Optional[str] = Field(None, max_length=255)
 
 
 class InvestmentLogRead(InvestmentLogBase, AuditFields):
@@ -56,7 +57,6 @@ class InvestmentLogRead(InvestmentLogBase, AuditFields):
 
     id: int
     source_account_id: int
-    external_ref: Optional[str] = None
 
     class Config:
         from_attributes = True

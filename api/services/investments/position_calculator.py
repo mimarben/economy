@@ -11,7 +11,7 @@ Per action, a movement means:
 - ``deposit``  capital contributed to a managed portfolio (no units)
 - ``transfer`` units in/out with no cash (signed quantity); with a price it
                enters the average like a buy
-- ``dividend`` cash in (no units)
+- ``dividend`` / ``interest`` cash in (no units)
 - ``fee``      cash out (no units)
 - ``hold``     nothing moves: the bank's valuation snapshot (value, units, price)
 
@@ -23,7 +23,7 @@ that are still held.
 The total P/L is counted as cash, so it holds even when the units of some
 movement are unknown::
 
-    total = value + sells + dividends - buys - deposits - standalone fees
+    total = value + sells + dividends + interest - buys - deposits - standalone fees
     unrealized = total - realized
 
 which, when every purchase is priced, is the same as valuing the units
@@ -49,9 +49,12 @@ DEPOSIT = ActionEnum.DEPOSIT.value
 WITHDRAW = ActionEnum.WITHDRAW.value
 TRANSFER = ActionEnum.TRANSFER.value
 DIVIDEND = ActionEnum.DIVIDEND.value
+INTEREST = ActionEnum.INTEREST.value
 FEE = ActionEnum.FEE.value
 HOLD = ActionEnum.HOLD.value
-SUPPORTED_ACTIONS = {BUY, SELL, DEPOSIT, WITHDRAW, TRANSFER, DIVIDEND, FEE, HOLD}
+SUPPORTED_ACTIONS = {
+    BUY, SELL, DEPOSIT, WITHDRAW, TRANSFER, DIVIDEND, INTEREST, FEE, HOLD
+}
 CONTRIBUTION_ACTIONS = (BUY, DEPOSIT)
 
 
@@ -131,6 +134,7 @@ class PositionMetrics:
     cash_in: Decimal = ZERO  # purchases (fees included) and deposits
     cash_out: Decimal = ZERO  # sales and withdrawals
     dividends: Decimal = ZERO
+    interest: Decimal = ZERO
     fees: Decimal = ZERO  # every commission: buy, sell, retention, standalone
     standalone_fees: Decimal = ZERO  # fees that moved cash on their own (not inside a buy/sell)
     realized_pl: Decimal = ZERO
@@ -158,13 +162,17 @@ class PositionMetrics:
         """Everything the position has earned or lost so far.
 
         Counted as cash, so it holds whether or not the units are known:
-        what it is worth plus sale amounts and dividends, minus purchase
-        amounts, deposits and standalone fees. A calculated sale amount adds
-        its commission, and therefore may differ from actual net proceeds.
+        what it is worth plus sale amounts, dividends and interest, minus
+        purchase amounts, deposits and standalone fees. A calculated sale
+        amount adds its commission, and therefore may differ from actual net
+        proceeds.
         """
         if value is None or self.movement_count == 0:
             return None
-        return value + self.cash_out + self.dividends - self.cash_in - self.standalone_fees
+        return (
+            value + self.cash_out + self.dividends + self.interest
+            - self.cash_in - self.standalone_fees
+        )
 
     def pl_pct(self, value: Optional[Decimal]) -> Optional[Decimal]:
         """Total P/L relative to the money put in."""
@@ -229,7 +237,7 @@ def validate_movement(movement: Movement, before: PositionMetrics) -> None:
             raise ValueError("AMOUNT_REQUIRED")
         if quantity is not None or movement.price_per_unit is not None or movement.fees or movement.current_value is not None:
             raise ValueError("DEPOSIT_AMOUNT_ONLY")
-    elif action in (DIVIDEND, FEE):
+    elif action in (DIVIDEND, INTEREST, FEE):
         if movement_amount(action, quantity, movement.price_per_unit, movement.fees, movement.amount) is None:
             raise ValueError("AMOUNT_REQUIRED")
     elif action == HOLD:
@@ -356,6 +364,12 @@ def calculate(logs: Sequence) -> Tuple[PositionMetrics, List[MovementLine]]:
                 metrics.dividends += amount
                 other_fees += fees
 
+        elif action == INTEREST:
+            if amount is None:
+                complete = False
+            else:
+                metrics.interest += amount
+
         elif action == FEE:
             if amount is None:
                 complete = False
@@ -392,6 +406,7 @@ def calculate(logs: Sequence) -> Tuple[PositionMetrics, List[MovementLine]]:
     metrics.cash_in = money(metrics.cash_in)
     metrics.cash_out = money(metrics.cash_out)
     metrics.dividends = money(metrics.dividends)
+    metrics.interest = money(metrics.interest)
     metrics.fees = money(buy_fees + sell_fees + other_fees)
     metrics.standalone_fees = money(other_fees)
     metrics.realized_pl = money(metrics.realized_pl)

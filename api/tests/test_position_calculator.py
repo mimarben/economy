@@ -42,6 +42,23 @@ def test_hold_nav_derives_known_units_and_manual_value():
     assert values["current_value"] == Decimal("5135.87")
 
 
+def test_interest_is_counted_separately_and_in_position_profit():
+    metrics, lines = calculate([
+        _log(1, D1, "interest", amount="12.34"),
+    ])
+
+    assert metrics.interest == Decimal("12.34")
+    assert metrics.dividends == Decimal("0.00")
+    assert metrics.units is None
+    assert metrics.total_pl(Decimal("0")) == Decimal("12.34")
+    assert lines[0].movement.action == "interest"
+
+    validate_movement(
+        Movement(date=D1, action="interest", amount=Decimal("12.34")),
+        PositionMetrics(),
+    )
+
+
 def _log(
     id,
     when,

@@ -2,6 +2,7 @@ import { Component, OnInit, DestroyRef, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { firstValueFrom } from 'rxjs';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
 import * as XLSX from 'xlsx';
 
 import { ExpenseCategoryBase } from '@expenses_models/ExpenseCategoryBase';
@@ -13,6 +14,9 @@ import { SourceService } from '@finance_services/source.service';
 import { ExpenseCategoryService } from '@app/services/expenses/expense-category.service';
 import { IncomeCategoryBase } from '@incomes_models/IncomeCategoryBase';
 import { IncomeCategoryService } from '@incomes_services/income-category.service';
+import { InvestmentBase as Investment } from '@investments_models/InvestmentBase';
+import { InvestmentService } from '@app/services/investments/investment.service';
+import { isDividendCategoryName, isTransferCategoryName } from '../import-category.utils';
 import { UtilsService } from '@utils/utils.service';
 import { RuleCategorizerService } from '@import_services/rule-categorizer.service';
 import { ExcelParserService } from '@import_services/excel-parser.service';
@@ -45,7 +49,7 @@ import { SearchableSelectComponent } from '@shared/searchable-select/searchable-
 @Component({
   selector: 'app-excel-import',
   standalone: true,
-  imports: [CommonModule, TranslateModule, ...MATERIAL_IMPORTS, FormsModule, ImportPreviewComponent, SearchableSelectComponent],
+  imports: [CommonModule, TranslateModule, ...MATERIAL_IMPORTS, MatProgressBarModule, FormsModule, ImportPreviewComponent, SearchableSelectComponent],
   templateUrl: './excel-import.component.html',
   styleUrl: './excel-import.component.scss',
 })
@@ -55,6 +59,7 @@ export class ExcelImportComponent implements OnInit {
   filteredAccounts: Account[] = [];
   sources: Source[] = [];
   cards: Card[] = [];
+  investments: Investment[] = [];
   selectedCard: Card | null = null;
   importOrigins: ImportOrigin[] = [];
   importProfiles: ImportProfile[] = [];
@@ -110,6 +115,7 @@ export class ExcelImportComponent implements OnInit {
     private authService: AuthService,
     private userService: UserService,
     private categoryRuleService: CategoryRuleService,
+    private investmentService: InvestmentService,
   ) { }
   ngOnInit(): void {
     this.bankService.getBanks().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
@@ -170,6 +176,14 @@ export class ExcelImportComponent implements OnInit {
       },
       error: (error) => {
         this.toastService.showError(error, 'ERROR_LOAD_CARDS');
+      },
+    });
+    this.investmentService.getAll().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (res) => {
+        this.investments = res.response ?? [];
+      },
+      error: (error) => {
+        this.toastService.showError(error, 'excel_import.load_investments_error');
       },
     });
     this.importOriginsService.getOrigins().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
@@ -439,34 +453,35 @@ export class ExcelImportComponent implements OnInit {
         }
       }
 
-      // Categorize with the SAME backend engine the import uses
-      // (category rules + source rules + ignore flag in one pass), so the
-      // preview shows exactly what will be stored. Local rules remain as
-      // fallback if the endpoint is unavailable.
-      const categorized = await this.categorizeTransactions(tempTransactions);
+      // Categorize with the same backend engine the import uses. The linear
+      // indicator stays indeterminate because the batch API returns only when
+      // every transaction has finished; showing a percentage would be misleading.
+      const hasTransactionsToCategorize = tempTransactions.some(
+        transaction => !this.isTransferDescription(transaction.description),
+      );
+      const classificationIndicatorTimer = hasTransactionsToCategorize
+        ? setTimeout(() => this.isClassifying = true, 300)
+        : null;
+      let categorized: ImportTransaction[];
+      try {
+        categorized = await this.categorizeTransactions(tempTransactions);
+      } catch (error) {
+        console.error('Could not categorize imported transactions', error);
+        this.toastService.showError(error, 'excel_import.categorization_failed');
+        return;
+      } finally {
+        if (classificationIndicatorTimer) {
+          clearTimeout(classificationIndicatorTimer);
+        }
+        this.isClassifying = false;
+      }
 
       // ── Detect transfers by description ──
-      // Known patterns: "Traspaso Interno", "Transferencia", "Traspaso entre cuentas",
-      // "Traspaso interno recibido/emitido", etc.  When a description matches, the
-      // transaction is NOT an expense/income: it is a movement between own accounts.
-      // Clear the category. The movement stays visible in the "transfer" column so
-      // the user can pick the counterparty account (or the auto-pair detection in
-      // transferPairs sets it). Without a counterparty it is ignored from analysis
-      // (ignore_in_analysis=true) so it does not block the import.
+      // A transfer is a distinct movement type, not an income or expense.
       for (const t of categorized) {
-        const desc = this.utilsService.normalize(String(t.description ?? ''));
-        const isTransfer =
-          desc.includes('traspaso') ||
-          desc.includes('transferencia') ||
-          /^traspaso\s+intern/.test(desc) ||
-          /^traspaso\s+(entre\s+)?cuentas/.test(desc) ||
-          /^traspaso\s+interno\s+(recibido|emitido)/.test(desc) ||
-          /traspaso\s+emitido/.test(desc) ||
-          /traspaso\s+recibido/.test(desc);
-        
-        // Detectar categoría "Traspasos" (ID 33) y convertir en traspaso
-        const isTraspasosCategory = t.suggestedCategoryId === 33;
-        
+        const isTransfer = this.isTransferDescription(t.description);
+        const isTraspasosCategory = isTransferCategoryName(t.suggestedCategoryName);
+
         if (isTransfer || isTraspasosCategory) {
           t.suggestedCategoryId = null;
           t.suggestedCategoryName = null;
@@ -477,7 +492,9 @@ export class ExcelImportComponent implements OnInit {
         }
       }
 
-      const uncategorized = categorized.filter(t => !t.suggestedCategoryId && !t.transfer_counterparty_account_id);
+      const uncategorized = categorized.filter(
+        t => !t.suggestedCategoryId && t.transfer_direction == null && !t.transfer_counterparty_account_id,
+      );
       if (uncategorized.length > 0) {
         this.toastService.warning('excel_import.uncategorized_rows', { count: uncategorized.length });
       }
@@ -514,13 +531,17 @@ export class ExcelImportComponent implements OnInit {
    * Falls back to the local rule cache when the endpoint fails.
    */
   private async categorizeTransactions(temp: ImportTransaction[]): Promise<ImportTransaction[]> {
-    const items = temp.map((t) => ({
+    const itemsToCategorize = temp.filter(t => !this.isTransferDescription(t.description));
+    const items = itemsToCategorize.map((t) => ({
       description: String(t.description ?? ''),
       type: t.amount < 0 ? ('expense' as const) : ('income' as const),
     }));
+    if (items.length === 0) {
+      return temp;
+    }
     try {
       const results = await firstValueFrom(this.categoryRuleService.categorizeBatch(items));
-      temp.forEach((t, i) => {
+      itemsToCategorize.forEach((t, i) => {
         const r = results[i];
         if (!r) return;
         t.suggestedCategoryId = r.category_id ?? null;
@@ -528,7 +549,6 @@ export class ExcelImportComponent implements OnInit {
           .find((c) => c.id === r.category_id);
         t.suggestedCategoryName = match?.name ?? null;
         if (r.source_id) {
-          t.suggestedSourceId = r.source_id;
           t.source_id = r.source_id;
         }
         t.ignore_in_analysis = Boolean(t.ignore_in_analysis) || !!r.ignore_in_analysis;
@@ -540,23 +560,72 @@ export class ExcelImportComponent implements OnInit {
     } catch (err) {
       console.warn('Backend categorization unavailable, using local rules', err);
       await this.ruleCategorizerService.refreshRules();
-      return this.ruleCategorizerService.categorize(
-        temp,
+      this.ruleCategorizerService.categorize(
+        itemsToCategorize,
         this.incomeCategories,
         this.expenseCategories,
       );
+      return temp;
     }
+  }
+
+  private isTransferDescription(description: string | null | undefined): boolean {
+    const normalized = this.utilsService.normalize(String(description ?? ''));
+    return /\b(traspasos?|transferencias?)\b/.test(normalized);
   }
 
 
   // ── Import ──
 
   confirmImport() {
+    const transferTransactions = this.transactions.filter(
+      transaction => transaction.transfer_direction != null,
+    );
+    const missingTransferAccounts = transferTransactions.filter(
+      transaction => !(transaction.account_id ?? transaction.suggestedAccountId ?? this.selectedAccount?.id),
+    );
+    if (missingTransferAccounts.length > 0) {
+      this.toastService.warning('excel_import.transfer_account_required', {
+        count: missingTransferAccounts.length,
+      });
+      return;
+    }
+
+    const missingTransferCounterparties = transferTransactions.filter(
+      transaction => transaction.transfer_counterparty_account_id == null,
+    );
+    if (missingTransferCounterparties.length > 0) {
+      this.toastService.warning('excel_import.transfer_counterparty_required', {
+        count: missingTransferCounterparties.length,
+      });
+      return;
+    }
+
     // Only process transactions marked as importable (selected: true)
-    const importable = this.transactions.filter((t) => t.selected);
-    const transferRows = this.transactions.filter((t) => t.transfer_counterparty_account_id != null);
+    const importable = this.transactions.filter((t) => t.selected && t.transfer_direction == null);
+    const transferRows = transferTransactions;
     if (!importable.length && !transferRows.length) {
       this.toastService.warning('excel_import.nothing_selected');
+      return;
+    }
+
+    const dividendsMissingProduct = importable.filter(
+      transaction => this.isDividendIncome(transaction) && transaction.investment_id == null,
+    );
+    if (dividendsMissingProduct.length > 0) {
+      this.toastService.warning('excel_import.dividend_product_required', {
+        count: dividendsMissingProduct.length,
+      });
+      return;
+    }
+
+    const invalidDividendAmounts = importable.filter(
+      transaction => this.isDividendIncome(transaction) && transaction.amount <= 0,
+    );
+    if (invalidDividendAmounts.length > 0) {
+      this.toastService.warning('excel_import.dividend_amount_positive', {
+        count: invalidDividendAmounts.length,
+      });
       return;
     }
 
@@ -566,25 +635,6 @@ export class ExcelImportComponent implements OnInit {
     if (!validTransactions.length && !transferRows.length) {
       this.toastService.warning('excel_import.no_categories');
       return;
-    }
-
-    // Mark detected transfers that still lack a counterparty as ignored
-    // so they don't block the import (the user chose not to assign one).
-    for (const t of this.transactions) {
-      if (
-        t.transfer_direction != null &&
-        t.transfer_counterparty_account_id == null &&
-        !t.ignore_in_analysis
-      ) {
-        const desc = this.utilsService.normalize(String(t.description ?? ''));
-        const isTransfer =
-          desc.includes('traspaso') || desc.includes('transferencia') ||
-          /traspaso/.test(desc);
-        if (isTransfer) {
-          t.ignore_in_analysis = true;
-          t.selected = false;
-        }
-      }
     }
 
     const expenses = [
@@ -602,10 +652,13 @@ export class ExcelImportComponent implements OnInit {
       amount: Math.abs(Number(t.amount)),
       date: t.date,
       category_id: t.suggestedCategoryId,
-      source_id: t.source_id ?? t.suggestedSourceId,
+      source_id: t.source_id,
       account_id: t.account_id ?? this.selectedAccount?.id,
       card_id: t.card_id ?? this.selectedCard?.id ?? null,
       ignore_in_analysis: t.ignore_in_analysis ?? false,
+      transaction_type: t.transfer_direction != null
+        ? 'transfer'
+        : t.amount < 0 ? 'expense' : 'income',
       transfer_counterparty_account_id: t.transfer_counterparty_account_id ?? null,
       currency: t.currency ?? CurrencyEnum.EUR,
       user_id: t.user_id ?? this.selectedUserId,
@@ -617,12 +670,18 @@ export class ExcelImportComponent implements OnInit {
       amount: Number(t.amount),
       date: t.date,
       category_id: t.suggestedCategoryId,
-      source_id: t.source_id ?? t.suggestedSourceId,
+      source_id: t.source_id,
       account_id: t.account_id ?? this.selectedAccount?.id,
       ignore_in_analysis: t.ignore_in_analysis ?? false,
+      transaction_type: t.transfer_direction != null
+        ? 'transfer'
+        : t.amount < 0 ? 'expense' : 'income',
       transfer_counterparty_account_id: t.transfer_counterparty_account_id ?? null,
       currency: t.currency ?? CurrencyEnum.EUR,
       user_id: t.user_id ?? this.selectedUserId,
+      investment_id: this.isDividendIncome(t)
+        ? t.investment_id ?? null
+        : null,
     }));
 
     const payload = {
@@ -641,6 +700,7 @@ export class ExcelImportComponent implements OnInit {
         } else {
           this.toastService.success('excel_import.completed', { inserted, duplicates });
         }
+
         this.transactions = [];
         this.excelRows = [];
         this.refreshDestinationBalance();
@@ -650,6 +710,16 @@ export class ExcelImportComponent implements OnInit {
         this.toastService.showError(err, 'excel_import.failed');
       }
     });
+  }
+
+  private isDividendIncome(transaction: ImportTransaction): boolean {
+    if (transaction.amount < 0) {
+      return false;
+    }
+    const category = this.incomeCategories.find(
+      (item) => item.id === transaction.suggestedCategoryId,
+    );
+    return isDividendCategoryName(transaction.suggestedCategoryName ?? category?.name);
   }
 
   // ── Destination balance snapshot ──

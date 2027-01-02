@@ -49,6 +49,31 @@ describe(SearchableSelectComponent.name, () => {
     expect(component.valor()).toEqual([]);
   });
 
+  it('replaces an existing single selection with one choice', () => {
+    component.valor.set(1);
+
+    component.choose(component.options()[1]);
+
+    expect(component.valor()).toBe(2);
+    expect(component.query()).toBe('');
+    expect(component.optionLabel(component.selectedOptions()[0])).toBe('Cuenta 2');
+  });
+
+  it('commits a search result and displays later parent value changes without clearing first', () => {
+    component.valor.set(1);
+    component.onInput('nandu');
+    component.choose(component.filteredOptions()[0]);
+
+    expect(component.valor()).toBe(3);
+    expect(component.query()).toBe('');
+
+    component.valor.set(2);
+    fixture.detectChanges();
+
+    const input = fixture.nativeElement.querySelector('input') as HTMLInputElement;
+    expect(input.value).toBe('Cuenta 2');
+  });
+
   it('selects the current value when the panel opens so typing can replace it', () => {
     fixture.componentRef.setInput('options', [{ id: 7, name: 'MyInvestor' }]);
     component.valor.set(7);

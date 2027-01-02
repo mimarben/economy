@@ -10,8 +10,8 @@ export interface ImportTransaction {
   source_id?: number | null;
   account_id?: number | null;
   card_id?: number | null;
-  suggestedSourceId?: number | null;
   suggestedAccountId?: number | null;
+  investment_id?: number | null;
   transfer_counterparty_account_id?: number | null;  // Cuenta de destino/origen del traspaso
   transfer_direction?: 'out' | 'in' | null;
   ignore_in_analysis?: boolean;

@@ -124,7 +124,7 @@ class AccountBalanceService:
                 checkpoint.created_at,
             )
             # Investment cash effects: buys/deposits/fees → cash out,
-            # sells/dividends/withdrawals → cash in
+            # sells/dividends/interest/withdrawals → cash in.
             investment_effects = (
                 self.investment_log_repository.cash_effects_after_checkpoint(
                     account_id,

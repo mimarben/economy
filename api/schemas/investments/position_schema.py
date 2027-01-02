@@ -12,7 +12,9 @@ class MovementOut(BaseModel):
 
     id: int
     date: DateType
-    action: str = Field(..., description="buy | sell | deposit | transfer | dividend | fee | hold")
+    action: str = Field(
+        ..., description="buy | sell | deposit | transfer | dividend | interest | fee | hold"
+    )
     quantity: Optional[Decimal] = None
     price_per_unit: Optional[Decimal] = None
     fees: Optional[Decimal] = None
@@ -78,6 +80,7 @@ class PositionOut(BaseModel):
     cash_out: Decimal = Decimal("0")
     net_contributed: Decimal = Decimal("0")
     dividends: Decimal = Decimal("0")
+    interest: Decimal = Decimal("0")
     fees: Decimal = Decimal("0")
     realized_pl: Decimal = Decimal("0")
     movement_count: int = 0
@@ -143,6 +146,7 @@ class PositionTotals(BaseModel):
     bank_value: Optional[Decimal] = None
     cost_value: Optional[Decimal] = None
     dividends: Decimal = Decimal("0")
+    interest: Decimal = Decimal("0")
     fees: Decimal = Decimal("0")
     realized_pl: Decimal = Decimal("0")
     unrealized_pl: Optional[Decimal] = None

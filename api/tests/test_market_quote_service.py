@@ -16,7 +16,8 @@ from models import Instrument, Investment, InvestmentLog, MarketQuote
 from position_helpers import make_instrument
 from services.investments.eulerpool_market_provider import EulerpoolMarketProvider
 from services.investments.market_provider import HistoryPoint, MarketDataProvider, ProviderQuote
-from services.investments.market_quote_service import MarketQuoteService
+from services.investments.market_quote_service import MarketQuoteService, _build_value_series
+from services.investments.position_calculator import Movement, MovementLine
 from services.investments.yahoo_market_provider import YahooMarketProvider
 
 ISIN_A = "IE00B83YJG36"   # iShares Developed Real Estate
@@ -28,6 +29,19 @@ def test_normalizes_mutual_fund_quote_with_decimal_scale_error():
     assert MarketQuoteService._normalize_quote_price(
         Decimal("115.655"), Decimal("11.19")
     ) == Decimal("11.5655")
+
+
+def test_interest_is_subtracted_from_net_contributions_in_history():
+    day = date(2026, 3, 10)
+    investment = type("InvestmentRef", (), {"date": day})()
+    lines = [
+        MovementLine(Movement(date=day, action="buy"), amount=Decimal("100")),
+        MovementLine(Movement(date=day, action="interest"), amount=Decimal("5")),
+    ]
+
+    points = _build_value_series(investment, lines, [], day, day)
+
+    assert points[-1].contributed == Decimal("95")
 
 
 class FakeProvider(MarketDataProvider):

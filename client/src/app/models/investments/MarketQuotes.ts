@@ -97,6 +97,7 @@ export interface DashboardEntry extends Omit<MarketQuote, 'status'> {
   /** market_value - total_contributed. */
   unrealized_pl?: number | null;
   unrealized_pl_pct?: number | null;
+  interest?: number;
   quote_status: QuoteStatus;
   position_status?: PositionStatus;
   last_log_date?: string | null;

@@ -1,6 +1,6 @@
 import enum
 
-from sqlalchemy import Column, Integer, String, Numeric, Date, ForeignKey, Enum as SQLEnum
+from sqlalchemy import Column, Integer, String, Numeric, Date, ForeignKey, Enum as SQLEnum, Index, text
 from sqlalchemy.orm import relationship
 
 from ..core.base import Base, TimestampMixin
@@ -21,7 +21,7 @@ class InvestmentLog(TimestampMixin, Base):
       When the bank charges a different total, set invested_amount directly.
     - transfer: quantity (positive = in, negative = out), optional price_per_unit
     - deposit: invested_amount (contribution to a managed portfolio, no units)
-    - dividend / fee: invested_amount (no units)
+    - dividend / interest / fee: invested_amount (no units)
     - hold: current_value (bank valuation snapshot), optional quantity and price_per_unit
 
     ``invested_amount`` is what the bank charged (buy) or paid (sell). When
@@ -30,6 +30,30 @@ class InvestmentLog(TimestampMixin, Base):
     """
 
     __tablename__ = "investments_logs"
+    __table_args__ = (
+        Index(
+            "uq_investment_logs_import_interest_ref",
+            "external_ref",
+            unique=True,
+            postgresql_where=text(
+                "external_ref LIKE 'import-interest:%' AND deleted_at IS NULL"
+            ),
+            sqlite_where=text(
+                "external_ref LIKE 'import-interest:%' AND deleted_at IS NULL"
+            ),
+        ),
+        Index(
+            "uq_investment_logs_import_dividend_ref",
+            "external_ref",
+            unique=True,
+            postgresql_where=text(
+                "external_ref LIKE 'import-dividend:%' AND deleted_at IS NULL"
+            ),
+            sqlite_where=text(
+                "external_ref LIKE 'import-dividend:%' AND deleted_at IS NULL"
+            ),
+        ),
+    )
     id = Column(Integer, primary_key=True, nullable=False, autoincrement=True)
     date = Column(Date, nullable=False)
     action = Column(SQLEnum(ActionEnum), nullable=False)

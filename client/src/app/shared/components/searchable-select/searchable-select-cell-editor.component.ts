@@ -48,7 +48,7 @@ export class SearchableSelectCellEditorComponent<T>
 
   agInit(params: ICellEditorParams<T>): void {
     this.editorParams = params as SearchableSelectEditorParams<T>;
-    this.value = params.value ?? null;
+    this.value = this.boundValue(params.value ?? null);
   }
 
   getValue(): unknown | readonly unknown[] | null {
@@ -64,13 +64,23 @@ export class SearchableSelectCellEditorComponent<T>
   }
 
   onValueChange(value: unknown | readonly unknown[] | null): void {
-    this.value = value;
+    this.value = this.boundValue(value);
     if (!this.editorParams.multiple) {
-      this.editorParams.stopEditing();
+      queueMicrotask(() => this.editorParams.stopEditing());
     }
   }
 
   afterGuiAttached(): void {
     this.searchableSelect()?.focus();
+  }
+
+  private boundValue(value: unknown): unknown {
+    if (Array.isArray(value)) {
+      return value.map(item => this.boundValue(item));
+    }
+    if (typeof value !== 'object' || value === null) {
+      return value;
+    }
+    return Reflect.get(value, this.editorParams.bindValue) ?? null;
   }
 }

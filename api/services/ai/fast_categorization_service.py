@@ -41,8 +41,8 @@ PREDEFINED_PATTERNS = {
     "income": [
         (r"salario|nomina|sueldo|pago|salario migu|salario silvia|salary|wage", "Salario Miguel"),
         (r"bonus|bono|comisión|extra|bonus", "Bonus"),
-        (r"dividendo|rendimiento|dividendo|dividendos", "Dividendos"),
-        (r"interes|intereses|interés| interés", "Intereses"),
+        (r"dividendos?|dividends?", "Dividendos (inversión)"),
+        (r"rendimientos?|interes(?:es)?|interest(?:s)?", "Intereses (cuenta)"),
         (r"venta de activ|venta de acti|venta activ|vta activ", "Venta de activos"),
         (r"reembolso|reembolso|reimburs", "Reembolsos"),
         (r"coche|coche", "Coche"),

@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
+import { type ICellEditorParams, type ValueSetterParams } from 'ag-grid-community';
 import { provideTranslateService } from '@ngx-translate/core';
+import { CurrencyEnum } from '@app/core/const/Currency.enum';
 import { SourceEnum } from '@app/core/const/Source.enum';
 import { ImportTransaction } from '@import_models/import-transaction.model';
 import { ImportPreviewComponent } from './import-preview.component';
@@ -19,13 +21,12 @@ describe('ImportPreviewComponent source selection', () => {
   it('preserves the assigned source when the category changes', () => {
     const transaction: ImportTransaction = {
       date: '2026-01-01', description: 'AQUAVALL', amount: -10, selected: true,
-      source_id: 2, suggestedSourceId: 2,
+      source_id: 2,
     };
 
     component.onCategoryChange(transaction, 5);
 
     expect(transaction.source_id).toBe(2);
-    expect(transaction.suggestedSourceId).toBe(2);
   });
 
   it('suggests a source by name when none has been assigned', () => {
@@ -37,7 +38,25 @@ describe('ImportPreviewComponent source selection', () => {
     component.onCategoryChange(transaction, 5);
 
     expect(transaction.source_id).toBe(1);
-    expect(transaction.suggestedSourceId).toBe(1);
+  });
+
+  it('uses a manual source change as the canonical source value', () => {
+    const transaction: ImportTransaction = {
+      date: '2026-01-01', description: 'AQUAVALL', amount: -10, selected: true,
+      source_id: 2,
+    };
+    const sourceColumn = component.columnDefs.find(def => def.colId === 'source');
+    const setter = sourceColumn?.valueSetter;
+
+    expect(typeof setter).toBe('function');
+    if (typeof setter !== 'function') return;
+
+    setter({
+      data: transaction,
+      newValue: 1,
+    } as ValueSetterParams<ImportTransaction>);
+
+    expect(transaction.source_id).toBe(1);
   });
 });
 
@@ -53,7 +72,7 @@ describe('ImportPreviewComponent grid editors', () => {
   });
 
   it('enables one-click editing for searchable select columns', () => {
-    const editableColumns = ['source', 'user', 'account', 'transfer', 'category'];
+    const editableColumns = ['type', 'source', 'user', 'account', 'transfer', 'category'];
 
     for (const colId of editableColumns) {
       const column = component.columnDefs.find(def => def.colId === colId);
@@ -61,6 +80,143 @@ describe('ImportPreviewComponent grid editors', () => {
       expect(column?.cellEditor).toBeDefined();
       expect(column?.cellClass).toBe('editable-select-cell');
     }
+  });
+
+  it('places source immediately after category', () => {
+    const columnOrder = component.columnDefs.map(def => def.colId);
+
+    expect(columnOrder.indexOf('source')).toBe(columnOrder.indexOf('category') + 1);
+  });
+
+  it('allows changing a transaction type and updates the amount sign', () => {
+    const transaction: ImportTransaction = {
+      date: '2026-01-01',
+      description: 'Card purchase',
+      amount: -10,
+      selected: true,
+      suggestedCategoryId: 3,
+      suggestedCategoryName: 'Compras',
+    };
+    const typeColumn = component.columnDefs.find(def => def.colId === 'type');
+
+    expect(typeColumn?.editable).toBeTrue();
+    const setter = typeColumn?.valueSetter;
+    expect(typeof setter).toBe('function');
+    if (typeof setter !== 'function') return;
+
+    setter({
+      data: transaction,
+      newValue: 'income',
+    } as ValueSetterParams<ImportTransaction>);
+
+    expect(transaction.amount).toBe(10);
+    expect(transaction.suggestedCategoryId).toBeNull();
+    expect(transaction.suggestedCategoryName).toBeNull();
+  });
+
+  it('marks a manually selected transfer and requires its destination separately', () => {
+    const transaction: ImportTransaction = {
+      date: '2026-01-01',
+      description: 'Card purchase',
+      amount: -10,
+      selected: true,
+      suggestedCategoryId: 3,
+      transfer_counterparty_account_id: 8,
+    };
+    const setter = component.columnDefs.find(def => def.colId === 'type')?.valueSetter;
+
+    expect(typeof setter).toBe('function');
+    if (typeof setter !== 'function') return;
+
+    setter({
+      data: transaction,
+      newValue: 'transfer',
+    } as ValueSetterParams<ImportTransaction>);
+
+    expect(transaction.transfer_direction).toBe('out');
+    expect(transaction.transfer_counterparty_account_id).toBeNull();
+    expect(transaction.selected).toBeFalse();
+    expect(transaction.suggestedCategoryId).toBeNull();
+  });
+
+  it('shows an investment product selector for dividends regardless of account match', () => {
+    const dividendRow: ImportTransaction = {
+      date: '2026-01-01',
+      description: 'Dividend payout',
+      amount: 1.25,
+      selected: true,
+      suggestedCategoryId: 7,
+    };
+    component.incomeCategories = [{ id: 7, name: 'Dividendos (inversión)' }];
+    component.investments = [{
+      id: 9,
+      description: 'Fondo monetario',
+      account_id: 99,
+      category_id: 1,
+      currency: CurrencyEnum.EUR,
+    }];
+    component.transactions = [dividendRow];
+
+    expect(component.columnDefs.find(def => def.colId === 'interestTarget')).toBeUndefined();
+
+    const productColumn = component.columnDefs.find(def => def.colId === 'interestInvestment');
+    expect(productColumn?.editable)
+      .toEqual(jasmine.any(Function));
+
+    const makeEditorParams = productColumn?.cellEditorParams;
+    expect(typeof makeEditorParams).toBe('function');
+    if (typeof makeEditorParams !== 'function') return;
+    const editorParams = makeEditorParams({
+      data: dividendRow,
+    } as ICellEditorParams<ImportTransaction>);
+    expect(editorParams.options).toEqual([
+      { id: 9, name: 'Fondo monetario' },
+    ]);
+
+    component.onCategoryChange(dividendRow, 7);
+    expect(dividendRow.investment_id).toBeUndefined();
+  });
+
+  it('does not require an investment product for account interest', () => {
+    const accountInterestRow: ImportTransaction = {
+      date: '2026-01-01',
+      description: 'Interest payout',
+      amount: 1.25,
+      selected: true,
+      suggestedCategoryId: 7,
+      suggestedCategoryName: 'Dividendos (inversión)',
+      investment_id: 9,
+    };
+    component.incomeCategories = [
+      { id: 7, name: 'Dividendos (inversión)' },
+      { id: 8, name: 'Intereses (cuenta)' },
+    ];
+
+    component.onCategoryChange(accountInterestRow, 8);
+
+    const productColumn = component.columnDefs.find(def => def.colId === 'interestInvestment');
+    expect(productColumn?.editable).toEqual(jasmine.any(Function));
+    if (typeof productColumn?.editable === 'function') {
+      expect(productColumn.editable({
+        data: accountInterestRow,
+      } as ICellEditorParams<ImportTransaction>)).toBeFalse();
+    }
+    expect(accountInterestRow.investment_id).toBeNull();
+  });
+
+  it('publishes a new rowData array after mutating a row without active filters', () => {
+    const transaction: ImportTransaction = {
+      date: '2026-01-01', description: 'AQUAVALL', amount: -10, selected: true,
+    };
+    component.transactions = [transaction];
+    component.updateDataSource();
+    const previousRows = component.dataSource.data;
+
+    transaction.suggestedCategoryId = 5;
+    component.updateDataSource();
+
+    expect(component.dataSource.data).not.toBe(previousRows);
+    expect(component.dataSource.data[0]).toBe(transaction);
   });
 });
 
@@ -210,8 +366,8 @@ describe('ImportPreviewComponent transfers', () => {
     const pair = component.transferPairs[0];
     component.setTransferConfirmed(pair, true);
 
-    expect(outflow.transfer_account_id).toBe(2);
-    expect(inflow.transfer_account_id).toBe(1);
+    expect(outflow.transfer_counterparty_account_id).toBe(2);
+    expect(inflow.transfer_counterparty_account_id).toBe(1);
     expect(outflow.selected || inflow.selected).toBeFalse();
     expect(outflow.ignore_in_analysis || inflow.ignore_in_analysis).toBeFalse();
   });

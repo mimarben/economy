@@ -59,6 +59,7 @@ htmlcov/
 .coverage
 .coverage.*
 .cache
+client/.angular/cache-local
 nosetests.xml
 coverage.xml
 *.cover

@@ -170,7 +170,7 @@ export class SearchableSelectComponent implements ControlValueAccessor {
 
     const chosen = this.optionValue(option);
     this.setValue(chosen);
-    this.query.set(this.optionLabel(option));
+    this.query.set('');
   }
 
   remove(option: unknown): void {
@@ -214,6 +214,7 @@ export class SearchableSelectComponent implements ControlValueAccessor {
 
   onPanelClosed(): void {
     this.panelOpen.set(false);
+    this.query.set('');
   }
 
   /**

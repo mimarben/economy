@@ -45,7 +45,8 @@ def import_transactions_bulk(
     Transferencias:
     - amount < 0: traspaso saliente DE la cuenta seleccionada
     - amount >= 0: traspaso entrante A la cuenta seleccionada
-    - La cuenta contraparte se especifica en transfer_account_id
+    - La cuenta contraparte se especifica en transfer_counterparty_account_id
+      (transfer_account_id is also accepted for older clients).
     """
     try:
         data = BulkImportRequest.model_validate(payload)

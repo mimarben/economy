@@ -49,6 +49,7 @@ from services.investments.position_calculator import (
     CONTRIBUTION_ACTIONS,
     DIVIDEND,
     FEE,
+    INTEREST,
     SELL,
     WITHDRAW,
     MovementLine,
@@ -698,6 +699,7 @@ def dashboard_entry_from_position(position: PositionOut) -> DashboardEntry:
         total_pl=position.total_pl,
         total_pl_pct=position.pl_pct,
         dividends=position.dividends,
+        interest=position.interest,
         fees=position.fees,
         cash_in=position.cash_in,
         cash_out=position.cash_out,
@@ -755,7 +757,7 @@ def _build_value_series(
     """Chronological series of a position: net money contributed and value.
 
     - ``contributed``: running cash in minus cash out (buys, sells,
-      dividends, fees).
+      dividends, interest, fees).
     - ``value``: the bank's valuation for a ``hold`` movement, otherwise the
       units held times the latest price known up to that date.
     - ``source``: ``bank`` | ``market`` | ``log`` (no price known).
@@ -798,7 +800,7 @@ def _build_value_series(
         if amount is not None:
             if action in (*CONTRIBUTION_ACTIONS, FEE):
                 contributed += amount
-            elif action in (SELL, WITHDRAW, DIVIDEND):
+            elif action in (SELL, WITHDRAW, DIVIDEND, INTEREST):
                 contributed -= amount
         units = line.units_after if line.units_after is not None else units
         if action == ActionEnum.HOLD.value and movement.current_value is not None:

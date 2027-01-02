@@ -1,6 +1,6 @@
 import pytest
 from datetime import date, datetime
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.dialects.postgresql import JSONB
@@ -12,9 +12,11 @@ def compile_jsonb_sqlite(type_, compiler, **kw):
 
 from models import (
     Base, User, Bank, Account, Source, IncomesCategory, ExpensesCategory,
-    Expense, Income, UserRoleEnum, CurrencyEnum, SourceTypeEnum
+    Expense, Income, TransferSide, Investment, InvestmentLog, InvestmentsCategory, ActionEnum,
+    UserRoleEnum, CurrencyEnum, SourceTypeEnum
 )
 from schemas.imports.import_schema import BulkImportRequest, ExpenseImportCreate, IncomeImportCreate
+from services.ai.fast_categorization_service import FastCategorizationService
 from services.imports.import_service import ImportService
 
 
@@ -163,12 +165,31 @@ def test_import_transactions_atomic_success(db_session, seed_data):
     assert expenses_in_db[0].amount == 25.50
     assert expenses_in_db[0].description == "Bought milk and bread"
     assert expenses_in_db[0].name == "Grocery shopping"
-    
+
     incomes_in_db = db_session.query(Income).all()
     assert len(incomes_in_db) == 1
     assert incomes_in_db[0].amount == 2500.00
     assert incomes_in_db[0].description == "Salary payment May 2026"
     assert incomes_in_db[0].ignore_in_analysis is False
+
+
+def test_interest_and_dividend_patterns_resolve_to_separate_categories(db_session):
+    interest_category = IncomesCategory(
+        name="Intereses (cuenta)",
+        description="Intereses generados por una cuenta",
+        active=True,
+    )
+    dividend_category = IncomesCategory(
+        name="Dividendos (inversión)",
+        description="Dividendos generados por un producto de inversión",
+        active=True,
+    )
+    db_session.add_all([interest_category, dividend_category])
+    db_session.commit()
+    categorizer = FastCategorizationService(db_session)
+
+    assert categorizer.categorize("DIVIDENDOS DEL FONDO", "income") == dividend_category.id
+    assert categorizer.categorize("Interés de la cuenta", "income") == interest_category.id
 
 
 def test_import_transactions_atomic_duplicate_handling(db_session, seed_data):
@@ -206,6 +227,224 @@ def test_import_transactions_atomic_duplicate_handling(db_session, seed_data):
     # Verify only 1 exists in DB
     expenses_in_db = db_session.query(Expense).all()
     assert len(expenses_in_db) == 1
+
+
+def test_account_interest_is_regular_income_and_dividends_require_investment(db_session, seed_data):
+    interest_category = IncomesCategory(
+        name="Intereses (cuenta)",
+        description="Intereses generados por una cuenta",
+        active=True,
+    )
+    dividend_category = IncomesCategory(
+        name="Dividendos (inversión)",
+        description="Dividendos generados por un producto de inversión",
+        active=True,
+    )
+    investment_category = InvestmentsCategory(
+        name="Portfolio",
+        description="Portfolio",
+        active=True,
+    )
+    db_session.add_all([interest_category, dividend_category, investment_category])
+    db_session.flush()
+    investment = Investment(
+        description="Index fund",
+        date=datetime(2026, 1, 1).date(),
+        currency=CurrencyEnum.EUR,
+        dedup_hash="investment-interest-import-test",
+        account_id=seed_data["account_id"],
+        category_id=investment_category.id,
+    )
+    db_session.add(investment)
+    db_session.commit()
+
+    account_interest_payload = BulkImportRequest(
+        incomes=[
+            IncomeImportCreate(
+                description="Interés de la cuenta",
+                amount=5.25,
+                date="2026-05-20",
+                currency="EUR",
+                source_id=seed_data["income_source_id"],
+                category_id=interest_category.id,
+                account_id=seed_data["account_id"],
+            )
+        ],
+        auto_categorize=False,
+    )
+
+    service = ImportService(db_session)
+    account_interest = service.import_transactions_atomic(
+        account_interest_payload,
+        user_id=seed_data["user_id"],
+    )
+    assert account_interest["inserted"] == 1
+    assert db_session.execute(select(Income)).scalar_one().category_id == interest_category.id
+    assert db_session.execute(select(InvestmentLog)).scalars().all() == []
+
+    interest_with_investment = account_interest_payload.model_copy(update={
+        "incomes": [
+            account_interest_payload.incomes[0].model_copy(update={
+                "investment_id": investment.id,
+            }),
+        ],
+    })
+    with pytest.raises(ValueError, match="INVESTMENT_DIVIDEND_CATEGORY_REQUIRED"):
+        service.import_transactions_atomic(
+            interest_with_investment,
+            user_id=seed_data["user_id"],
+        )
+
+    dividend_payload = BulkImportRequest(
+        incomes=[
+            IncomeImportCreate(
+                description="Distribution from fund",
+                amount=5.25,
+                date="2026-05-20",
+                currency="EUR",
+                category_id=dividend_category.id,
+                account_id=seed_data["account_id"],
+                investment_id=investment.id,
+            )
+        ],
+        auto_categorize=False,
+    )
+    first = service.import_transactions_atomic(dividend_payload, user_id=seed_data["user_id"])
+    second = service.import_transactions_atomic(dividend_payload, user_id=seed_data["user_id"])
+
+    logs = db_session.execute(
+        select(InvestmentLog).where(InvestmentLog.investment_id == investment.id)
+    ).scalars().all()
+    assert first["inserted"] == 1
+    assert first["duplicates"] == 0
+    assert second["inserted"] == 0
+    assert second["duplicates"] == 1
+    assert len(logs) == 1
+    assert logs[0].action == ActionEnum.DIVIDEND
+    assert logs[0].invested_amount == 5.25
+    assert len(db_session.execute(select(Income)).scalars().all()) == 1
+
+    mismatched_currency_payload = dividend_payload.model_copy(update={
+        "incomes": [dividend_payload.incomes[0].model_copy(update={"currency": "USD"})],
+    })
+    with pytest.raises(ValueError, match="INVESTMENT_DIVIDEND_CURRENCY_MISMATCH"):
+        service.import_transactions_atomic(
+            mismatched_currency_payload,
+            user_id=seed_data["user_id"],
+        )
+    assert db_session.execute(
+        select(InvestmentLog).where(InvestmentLog.investment_id == investment.id)
+    ).scalars().all() == logs
+
+    missing_product_payload = dividend_payload.model_copy(update={
+        "incomes": [
+            dividend_payload.incomes[0].model_copy(update={"investment_id": None}),
+        ],
+    })
+    with pytest.raises(ValueError, match="INVESTMENT_REQUIRED_FOR_DIVIDEND"):
+        service.import_transactions_atomic(
+            missing_product_payload,
+            user_id=seed_data["user_id"],
+        )
+
+
+def test_import_transfer_uses_payload_accounts_and_requires_both_accounts(db_session, seed_data):
+    account = db_session.get(Account, seed_data["account_id"])
+    target = Account(
+        name="Transfer target",
+        description="",
+        iban="ES12345678901234567891",
+        balance=0.0,
+        active=True,
+        bank_id=account.bank_id,
+        currency=CurrencyEnum.EUR,
+    )
+    db_session.add(target)
+    db_session.commit()
+
+    payload = BulkImportRequest(
+        auto_categorize=False,
+        expenses=[
+            ExpenseImportCreate(
+                name="Traspaso interno",
+                description="Traspaso interno",
+                amount=75,
+                date="2026-12-12",
+                currency="EUR",
+                user_id=seed_data["user_id"],
+                account_id=seed_data["account_id"],
+                transfer_counterparty_account_id=target.id,
+            )
+        ],
+    )
+    result = ImportService(db_session).import_transactions_atomic(payload)
+
+    side = db_session.execute(
+        select(TransferSide).where(TransferSide.direction == "out")
+    ).scalar_one()
+    assert result["inserted"] == 0
+    assert side.account_id == seed_data["account_id"]
+    assert side.counterpart_account_id == target.id
+
+    missing_counterparty = payload.model_copy(update={
+        "expenses": [
+            payload.expenses[0].model_copy(update={
+                "transfer_counterparty_account_id": None,
+            }),
+        ],
+    })
+    with pytest.raises(ValueError, match="TRANSFER_COUNTERPARTY_REQUIRED"):
+        ImportService(db_session).import_transactions_atomic(missing_counterparty)
+
+    missing_account = payload.model_copy(update={
+        "expenses": [
+            payload.expenses[0].model_copy(update={
+                "account_id": None,
+                "transfer_counterparty_account_id": target.id,
+            }),
+        ],
+    })
+    with pytest.raises(ValueError, match="TRANSFER_ACCOUNT_REQUIRED"):
+        ImportService(db_session).import_transactions_atomic(missing_account)
+
+
+def test_explicit_non_transfer_type_overrides_transfer_description(db_session, seed_data):
+    payload = BulkImportRequest(
+        auto_categorize=False,
+        expenses=[
+            ExpenseImportCreate(
+                name="Traspaso reversado",
+                description="Traspaso reversado",
+                amount=75,
+                date="2026-12-12",
+                currency="EUR",
+                user_id=seed_data["user_id"],
+                source_id=seed_data["expense_source_id"],
+                account_id=seed_data["account_id"],
+                category_id=seed_data["expense_category_id"],
+                transaction_type="expense",
+            )
+        ],
+        incomes=[
+            IncomeImportCreate(
+                description="Transferencia de salario",
+                amount=75,
+                date="2026-12-12",
+                currency="EUR",
+                source_id=seed_data["income_source_id"],
+                account_id=seed_data["account_id"],
+                category_id=seed_data["income_category_id"],
+                transaction_type="income",
+            )
+        ],
+    )
+
+    result = ImportService(db_session).import_transactions_atomic(payload)
+
+    assert result["inserted"] == 2
+    assert db_session.execute(select(Expense)).scalar_one().description == "Traspaso reversado"
+    assert db_session.execute(select(Income)).scalar_one().description == "Transferencia de salario"
+    assert db_session.execute(select(TransferSide)).scalars().all() == []
 
 
 def test_import_transactions_atomic_fk_error(db_session, seed_data):
