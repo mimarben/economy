@@ -16,7 +16,7 @@ import { forkJoin } from 'rxjs';
 import { ColDef } from 'ag-grid-community';
 
 // Tipo unificado para households y miembros
-type HouseHoldTreeRow = Household | HouseHoldMember & {
+type HouseHoldTreeRow = (Household | HouseHoldMember) & {
   _treeGroupId?: string;
   _treeGroupLabel?: string;
   _treeDepth?: number;
