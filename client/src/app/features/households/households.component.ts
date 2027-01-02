@@ -15,11 +15,11 @@ import { MetaService } from '@core_services/meta.service';
 import { forkJoin } from 'rxjs';
 import { ColDef } from 'ag-grid-community';
 
-type HouseHoldTreeRow = Household & {
+// Tipo unificado para households y miembros
+type HouseHoldTreeRow = Household | HouseHoldMember & {
   _treeGroupId?: string;
   _treeGroupLabel?: string;
   _treeDepth?: number;
-  _members?: HouseHoldMember[];
 };
 
 @Component({
@@ -159,17 +159,25 @@ export class HouseholdsComponent implements OnInit {
     });
   }
 
-  /** Configuración para el árbol manual: agrupar miembros por household_id */
+  /** Manejar clic en una fila - solo permitir editar households, no members */
+  onRowClicked(row: HouseHoldTreeRow): void {
+    // Solo permitir editar si es un household (tiene name)
+    if ('name' in row) {
+      this.editHouseHold(row);
+    }
+  }
+
+  /** Configuración para el árbol manual: usar households como root y members como hijos */
   readonly treeConfig: ManualTreeTableConfig<HouseHoldTreeRow> = {
     getId: (row: HouseHoldTreeRow) => row.id!,
-    groupBy: (row: HouseHoldTreeRow) => {
-      // Los households tienen id como clave de agrupación
-      return row.id!;
-    },
-    groupLabel: (key: string | number) => {
-      // Para groups, devolver el nombre del household
-      const household = this.houseHolds().find(h => h.id === key);
-      return household?.name || `Household ${key}`;
+    getChildren: (row: HouseHoldTreeRow) => {
+      // Si es un household (tiene name), devolver sus miembros
+      if ('name' in row) {
+        const members = this.membersByHousehold()[row.id!];
+        return (members as any) ?? [];
+      }
+      // Si es un member, no tiene hijos
+      return [];
     },
   };
 
