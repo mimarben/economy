@@ -457,7 +457,9 @@ export class ExcelImportComponent implements OnInit {
       // indicator stays indeterminate because the batch API returns only when
       // every transaction has finished; showing a percentage would be misleading.
       const hasTransactionsToCategorize = tempTransactions.some(
-        transaction => !this.isTransferDescription(transaction.description),
+        transaction =>
+          transaction.ignore_in_analysis !== true &&
+          !this.isTransferDescription(transaction.description),
       );
       const classificationIndicatorTimer = hasTransactionsToCategorize
         ? setTimeout(() => this.isClassifying = true, 300)
@@ -479,6 +481,9 @@ export class ExcelImportComponent implements OnInit {
       // ── Detect transfers by description ──
       // A transfer is a distinct movement type, not an income or expense.
       for (const t of categorized) {
+        if (t.ignore_in_analysis === true) {
+          continue;
+        }
         const isTransfer = this.isTransferDescription(t.description);
         const isTraspasosCategory = isTransferCategoryName(t.suggestedCategoryName);
 
@@ -493,7 +498,10 @@ export class ExcelImportComponent implements OnInit {
       }
 
       const uncategorized = categorized.filter(
-        t => !t.suggestedCategoryId && t.transfer_direction == null && !t.transfer_counterparty_account_id,
+        t => t.ignore_in_analysis !== true &&
+          !t.suggestedCategoryId &&
+          t.transfer_direction == null &&
+          !t.transfer_counterparty_account_id,
       );
       if (uncategorized.length > 0) {
         this.toastService.warning('excel_import.uncategorized_rows', { count: uncategorized.length });
@@ -531,7 +539,9 @@ export class ExcelImportComponent implements OnInit {
    * Falls back to the local rule cache when the endpoint fails.
    */
   private async categorizeTransactions(temp: ImportTransaction[]): Promise<ImportTransaction[]> {
-    const itemsToCategorize = temp.filter(t => !this.isTransferDescription(t.description));
+    const itemsToCategorize = temp.filter(
+      t => t.ignore_in_analysis !== true && !this.isTransferDescription(t.description),
+    );
     const items = itemsToCategorize.map((t) => ({
       description: String(t.description ?? ''),
       type: t.amount < 0 ? ('expense' as const) : ('income' as const),
@@ -543,7 +553,7 @@ export class ExcelImportComponent implements OnInit {
       const results = await firstValueFrom(this.categoryRuleService.categorizeBatch(items));
       itemsToCategorize.forEach((t, i) => {
         const r = results[i];
-        if (!r) return;
+        if (!r || t.ignore_in_analysis === true) return;
         t.suggestedCategoryId = r.category_id ?? null;
         const match = (t.amount < 0 ? this.expenseCategories : this.incomeCategories)
           .find((c) => c.id === r.category_id);
@@ -579,7 +589,9 @@ export class ExcelImportComponent implements OnInit {
 
   confirmImport() {
     const transferTransactions = this.transactions.filter(
-      transaction => transaction.transfer_direction != null,
+      transaction =>
+        transaction.ignore_in_analysis !== true &&
+        transaction.transfer_direction != null,
     );
     const missingTransferAccounts = transferTransactions.filter(
       transaction => !(transaction.account_id ?? transaction.suggestedAccountId ?? this.selectedAccount?.id),
@@ -602,7 +614,9 @@ export class ExcelImportComponent implements OnInit {
     }
 
     // Only process transactions marked as importable (selected: true)
-    const importable = this.transactions.filter((t) => t.selected && t.transfer_direction == null);
+    const importable = this.transactions.filter(
+      t => t.ignore_in_analysis !== true && t.selected && t.transfer_direction == null,
+    );
     const transferRows = transferTransactions;
     if (!importable.length && !transferRows.length) {
       this.toastService.warning('excel_import.nothing_selected');

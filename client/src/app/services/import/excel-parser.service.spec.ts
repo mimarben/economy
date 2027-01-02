@@ -88,6 +88,44 @@ describe('ExcelParserService', () => {
     expect(result?.transactions[0].selected).toBeFalse();
   });
 
+  it('automatically discards the exact Carrefour financing receipt, but not Carrefour purchases', () => {
+    const profile = {
+      id: 4,
+      origin_id: 4,
+      name: 'Bank statement',
+      header_row_guess: 1,
+      columns: {
+        date: ['fecha'],
+        description: ['concepto'],
+        amount: ['importe'],
+      },
+      created_at: '2026-01-01',
+      updated_at: '2026-01-01',
+    } satisfies ImportProfile;
+    const rows = [
+      ['Fecha', 'Concepto', 'Importe'],
+      ['02/01/2026', 'Recibo FINANCIERA CARREFOUR S.A. 1234', '-120,00'],
+      ['02/01/2026', 'Compra FINANCIERA CARREFOUR S.A.', '-40,00'],
+      ['02/01/2026', 'CARREFOUR MARKET', '-20,00'],
+      ['02/01/2026', 'Recibo FINANCIERA CARREFOUR S.A.', '120,00'],
+      ['02/01/2026', 'Recibo FINANCIERA CARREFOUR S.A. sin importe', ''],
+      ['02/01/2026', 'Recibo FINANCIERA CARREFOUR S.A.U.', '-30,00'],
+    ];
+
+    const result = service.parse(rows, profile);
+
+    expect(result?.transactions).toHaveSize(6);
+    expect(result?.transactions.map(transaction => transaction.ignore_in_analysis)).toEqual([
+      true,
+      false,
+      false,
+      true,
+      true,
+      false,
+    ]);
+    expect(result?.transactions[0].selected).toBeFalse();
+  });
+
   it('parses MyInvestor dates and amounts using the CSV profile', () => {
     const profile = {
       id: 3,
@@ -155,6 +193,21 @@ describe('ExcelParserService', () => {
 
     expect(service.validateBalanceChain(transactions)).toBe(1);
     expect(transactions[0].balanceMismatch).toBeTrue();
+  });
+
+  it('does not validate or retain balance mismatches for discarded rows', () => {
+    const discarded: ImportTransaction = {
+      date: 'invalid date',
+      description: 'Discarded',
+      amount: Number.NaN,
+      balance: 100,
+      selected: false,
+      ignore_in_analysis: true,
+      balanceMismatch: true,
+    };
+
+    expect(service.validateBalanceChain([discarded])).toBe(0);
+    expect(discarded.balanceMismatch).toBeFalse();
   });
 
   it('disables statement reconciliation for external wallet profiles', () => {

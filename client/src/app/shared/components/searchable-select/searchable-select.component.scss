@@ -5,6 +5,25 @@
 
 .searchable-select {
   width: 100%;
+  min-width: 0;
+}
+
+.searchable-select input.mat-mdc-input-element {
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.searchable-select-suffix {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.searchable-select-clear {
+  width: 32px;
+  height: 32px;
+  padding: 4px;
 }
 
 .searchable-select-viewport {

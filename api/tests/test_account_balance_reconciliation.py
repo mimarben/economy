@@ -18,6 +18,7 @@ from models import (
 from models.core.enums import CurrencyEnum, SourceTypeEnum, UserRoleEnum
 from schemas.expenses.expense_schema import ExpenseCreate, ExpenseUpdate
 from schemas.finance.account_schema import AccountReconcile
+from schemas.finance.transfer_schema import TransferCreate
 from schemas.imports.import_schema import (
     BulkImportRequest,
     ExpenseImportCreate,
@@ -28,6 +29,7 @@ from schemas.savings.saving_schema import SavingCreate
 from services.expenses.expense_service import ExpenseService
 from services.finance.account_balance_service import AccountBalanceService
 from services.finance.account_service import AccountService
+from services.finance.transfer_service import TransferService
 from services.imports.import_service import ImportService
 from services.incomes.income_service import IncomeService
 from services.savings.saving_service import SavingService
@@ -388,6 +390,110 @@ def test_imported_internal_transfer_updates_both_accounts_once(db_session):
         )
     )
     assert count == 1
+
+
+def test_manual_transfer_updates_both_reconciled_account_balances(db_session):
+    account, *_tail, user = _seed_context(db_session)
+    target = Account(
+        name="Destination account",
+        iban="ES12345678901234567895",
+        currency=CurrencyEnum.EUR,
+        balance=Decimal("100.00"),
+        balance_reconciled=True,
+        active=True,
+        bank=account.bank,
+        users=[user],
+    )
+    db_session.add(target)
+    db_session.commit()
+    AccountService(db_session).reconcile(
+        target.id,
+        AccountReconcile(
+            balance=Decimal("100.00"),
+            balance_date=date(2026, 12, 1),
+            balance_note="Saldo destino",
+        ),
+    )
+
+    TransferService(db_session).create(TransferCreate(
+        date=date(2026, 12, 23),
+        amount=Decimal("50.00"),
+        from_account_id=account.id,
+        to_account_id=target.id,
+    ))
+
+    db_session.refresh(account)
+    db_session.refresh(target)
+    assert account.balance == Decimal("950.00")
+    assert target.balance == Decimal("150.00")
+
+
+def test_manual_transfer_rejects_unreconciled_account_without_partial_balance_change(db_session):
+    account, *_tail, user = _seed_context(db_session)
+    target = Account(
+        name="Unreconciled destination",
+        iban="ES12345678901234567896",
+        currency=CurrencyEnum.EUR,
+        balance=Decimal("100.00"),
+        balance_reconciled=False,
+        active=True,
+        bank=account.bank,
+        users=[user],
+    )
+    db_session.add(target)
+    db_session.commit()
+
+    with pytest.raises(ValueError, match="TRANSFER_ACCOUNTS_NOT_RECONCILED"):
+        TransferService(db_session).create(TransferCreate(
+            date=date(2026, 12, 23),
+            amount=Decimal("50.00"),
+            from_account_id=account.id,
+            to_account_id=target.id,
+        ))
+
+    db_session.refresh(account)
+    db_session.refresh(target)
+    assert account.balance == Decimal("1000.00")
+    assert target.balance == Decimal("100.00")
+    assert db_session.scalar(select(func.count()).select_from(Transfer)) == 0
+
+
+def test_manual_transfer_rejects_date_before_destination_checkpoint(db_session):
+    account, *_tail, user = _seed_context(db_session)
+    target = Account(
+        name="Later reconciled destination",
+        iban="ES12345678901234567897",
+        currency=CurrencyEnum.EUR,
+        balance=Decimal("100.00"),
+        balance_reconciled=True,
+        active=True,
+        bank=account.bank,
+        users=[user],
+    )
+    db_session.add(target)
+    db_session.commit()
+    AccountService(db_session).reconcile(
+        target.id,
+        AccountReconcile(
+            balance=Decimal("100.00"),
+            balance_date=date(2026, 12, 30),
+            balance_note="Saldo destino posterior",
+        ),
+    )
+
+    with pytest.raises(ValueError, match="TRANSFER_DATE_BEFORE_CHECKPOINT"):
+        TransferService(db_session).create(TransferCreate(
+            date=date(2026, 12, 23),
+            amount=Decimal("50.00"),
+            from_account_id=account.id,
+            to_account_id=target.id,
+        ))
+
+    db_session.refresh(account)
+    db_session.refresh(target)
+    assert account.balance == Decimal("1000.00")
+    assert target.balance == Decimal("100.00")
+    assert db_session.scalar(select(func.count()).select_from(Transfer)) == 0
 
 
 def test_imported_transfer_side_updates_both_balances_before_opposite_side_is_imported(db_session):

@@ -180,7 +180,8 @@
     "create": "New transfer",
     "from": "From account",
     "to": "To account",
-    "same_account": "Origin and destination accounts must be different"
+    "same_account": "Origin and destination accounts must be different",
+    "reconciled_accounts_required": "Transfers can only be recorded between accounts with reconciled balances. Reconcile both accounts first."
   },
   "wealth": {
     "title": "Account balances",

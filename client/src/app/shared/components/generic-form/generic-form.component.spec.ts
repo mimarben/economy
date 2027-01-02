@@ -8,7 +8,7 @@ import { FormFieldConfig } from './form-config';
 describe(GenericFormComponent.name, () => {
   function createForm(
     fields: FormFieldConfig[],
-    initialData: Record<string, any> = {},
+    initialData?: Record<string, any>,
   ): ComponentFixture<GenericFormComponent> {
     TestBed.configureTestingModule({
       imports: [GenericFormComponent],
@@ -23,6 +23,15 @@ describe(GenericFormComponent.name, () => {
     fixture.detectChanges();
     return fixture;
   }
+
+  it('uses field defaults when initial data is omitted', () => {
+    const defaultDate = new Date(2026, 11, 23);
+    const component = createForm([
+      { key: 'date', label: 'labels.date', type: 'date', required: true, defaultValue: defaultDate },
+    ]).componentInstance;
+
+    expect(component.form.get('date')?.value).toBe(defaultDate);
+  });
 
   it('refreshes conditional validators without re-entering the field onChange', () => {
     const onChange = jasmine.createSpy('onChange');

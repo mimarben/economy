@@ -18,10 +18,12 @@ import { AgGridAngular } from 'ag-grid-angular';
 import {
   ColDef,
   FilterChangedEvent,
+  GetRowIdFunc,
   GridApi,
   GridReadyEvent,
   RowClickedEvent,
   RowClassRules,
+  IRowNode,
   themeQuartz,
 } from 'ag-grid-community';
 import type { GetRowHeight, IsFullWidthRow } from 'ag-grid-community';
@@ -51,6 +53,7 @@ export interface DataGridSumColumn<T> {
 })
 export class DataGridComponent<T> {
   readonly rowData = input<T[]>([]);
+  readonly getRowId = input<GetRowIdFunc<T> | undefined>();
   readonly columnDefs = input<ColDef<T>[]>([]);
   readonly quickFilterText = model('');
   readonly rowClicked = output<T>();
@@ -114,6 +117,22 @@ export class DataGridComponent<T> {
   onGridReady(event: GridReadyEvent<T>): void {
     this.api.set(event.api);
     this.recalculateTotals();
+  }
+
+  refreshRows(rows: readonly T[]): void {
+    const api = this.api();
+    if (!api || rows.length === 0) {
+      return;
+    }
+
+    const changedRows = new Set(rows);
+    const rowNodes: IRowNode<T>[] = [];
+    api.forEachNode(node => {
+      if (node.data && changedRows.has(node.data)) {
+        rowNodes.push(node);
+      }
+    });
+    api.refreshCells({ rowNodes, force: true });
   }
 
   onFilterChanged(_event: FilterChangedEvent<T>): void {

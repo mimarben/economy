@@ -1,4 +1,8 @@
-<mat-form-field appearance="outline" class="searchable-select">
+<mat-form-field
+  appearance="outline"
+  subscriptSizing="dynamic"
+  class="searchable-select"
+>
   @if (label()) {
     <mat-label>{{ label() }}</mat-label>
   }
@@ -28,7 +32,7 @@
         [placeholder]="placeholder()"
         [disabled]="disabled() || formDisabled()"
         [required]="required()"
-        [value]="query()"
+        [value]="inputValue()"
         autocomplete="off"
         spellcheck="false"
         [attr.id]="inputId() || null"
@@ -47,7 +51,9 @@
       [placeholder]="placeholder()"
       [disabled]="disabled() || formDisabled()"
       [required]="required()"
-      [value]="query() || (selectedOptions()[0] ? optionLabel(selectedOptions()[0]) : '')"
+      [value]="panelOpen()
+        ? inputValue()
+        : (selectedOptions()[0] ? optionLabel(selectedOptions()[0]) : '')"
       autocomplete="off"
       spellcheck="false"
       [attr.id]="inputId() || null"
@@ -59,24 +65,26 @@
     />
   }
 
-  @if (clearable() && selectedOptions().length && !disabled() && !formDisabled()) {
-    <button
-      mat-icon-button
-      matSuffix
-      type="button"
-      [attr.aria-label]="'Limpiar ' + (label() || placeholder())"
-      (click)="clear()"
-    >
-      <mat-icon>close</mat-icon>
-    </button>
-  }
+  <span matSuffix class="searchable-select-suffix">
+    @if (clearable() && selectedOptions().length && !disabled() && !formDisabled()) {
+      <button
+        mat-icon-button
+        class="searchable-select-clear"
+        type="button"
+        [attr.aria-label]="'Limpiar ' + (label() || placeholder())"
+        (mousedown)="$event.preventDefault()"
+        (click)="clear()"
+      >
+        <mat-icon>close</mat-icon>
+      </button>
+    }
 
-  <mat-icon
-    matSuffix
-    aria-hidden="true"
-    class="searchable-select-chevron"
-    [class.searchable-select-chevron--open]="panelOpen()"
-  >expand_more</mat-icon>
+    <mat-icon
+      aria-hidden="true"
+      class="searchable-select-chevron"
+      [class.searchable-select-chevron--open]="panelOpen()"
+    >expand_more</mat-icon>
+  </span>
 
   <mat-autocomplete
     #optionsPanel="matAutocomplete"
@@ -101,16 +109,31 @@
           *cdkVirtualFor="let option of filteredOptions(); let index = index"
           [value]="option"
           [class.searchable-select-option--selected]="isSelected(option)"
+          (mousedown)="$event.preventDefault()"
         >
           @let parts = highlightParts(optionLabel(option));
-          {{ parts[0] }}<mark>{{ parts[1] }}</mark>{{ parts[2] }}
+          <span class="searchable-select-option-label">
+            {{ parts[0] }}<mark>{{ parts[1] }}</mark>{{ parts[2] }}
+          </span>
+          @if (isSelected(option)) {
+            <mat-icon class="searchable-select-option-check" aria-hidden="true">check</mat-icon>
+          }
         </mat-option>
       </cdk-virtual-scroll-viewport>
     } @else {
       @for (option of filteredOptions(); track $index) {
-        <mat-option [value]="option" [class.searchable-select-option--selected]="isSelected(option)">
+        <mat-option
+          [value]="option"
+          [class.searchable-select-option--selected]="isSelected(option)"
+          (mousedown)="$event.preventDefault()"
+        >
           @let parts = highlightParts(optionLabel(option));
-          {{ parts[0] }}<mark>{{ parts[1] }}</mark>{{ parts[2] }}
+          <span class="searchable-select-option-label">
+            {{ parts[0] }}<mark>{{ parts[1] }}</mark>{{ parts[2] }}
+          </span>
+          @if (isSelected(option)) {
+            <mat-icon class="searchable-select-option-check" aria-hidden="true">check</mat-icon>
+          }
         </mat-option>
       }
     }

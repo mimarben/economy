@@ -515,6 +515,12 @@ msgstr "Transfer not found."
 msgid "TRANSFER_SAME_ACCOUNT"
 msgstr "Origin and destination must be different accounts."
 
+msgid "TRANSFER_ACCOUNTS_NOT_RECONCILED"
+msgstr "Reconcile both account balances before recording the transfer."
+
+msgid "TRANSFER_DATE_BEFORE_CHECKPOINT"
+msgstr "The transfer date is earlier than the latest reconciled balance for an account. Use a date on or after both accounts' latest reconciliations to update both balances."
+
 msgid "INSTRUMENT_HAS_MOVEMENTS"
 msgstr "This instrument has linked movements and cannot be changed or removed."
 

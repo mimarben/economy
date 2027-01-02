@@ -20,7 +20,7 @@ export interface ExcelParseResult {
   headers: string[];
   /** Data rows (everything after the header row). */
   dataRows: any[];
-  /** Mapped transactions (rows with a non-zero amount only). */
+  /** Mapped transactions with an amount, plus rows explicitly marked discarded. */
   transactions: ImportTransaction[];
   /** Account/card holder name found in the metadata rows, when present. */
   titularName: string | null;
@@ -39,7 +39,7 @@ export interface ExcelParseResult {
  * Responsibilities (UI-agnostic, no I/O):
  *  - detect header/data rows from a profile's `header_row_guess`
  *  - detect date/description/amount/balance columns from a profile's keyword map
- *  - drop rows without a usable amount
+ *  - drop active rows without a usable amount while retaining discarded rows
  *  - map each valid row to an ImportTransaction (date/amount/currency/flags)
  *
  * Categorization and source suggestion stay in the component / other services.
@@ -74,6 +74,10 @@ export class ExcelParserService {
     const chronological = transactions
       .map((transaction, fileIndex) => ({ transaction, fileIndex }))
       .filter(({ transaction }) => {
+        if (transaction.ignore_in_analysis === true) {
+          transaction.balanceMismatch = false;
+          return false;
+        }
         const balance = transaction.balance;
         return balance !== null &&
           balance !== undefined &&
@@ -193,28 +197,7 @@ export class ExcelParserService {
       return null;
     }
 
-    const validRows = dataRows.filter((row) => {
-      const amount = this.utilsService.parseAmount(row[amountIndex]);
-      // Drop rows without amount
-      if (amount === null || amount === undefined || isNaN(amount) || amount === 0) {
-        return false;
-      }
-      return true;
-    });
-
-    const transactions: ImportTransaction[] = validRows.map((row) => {
-      // Card statements hold the REAL purchases (analyzable, tied to the card).
-      // The duplicate side of this flow — the monthly card payment charge in the
-      // bank statement ("Recibo FINANCIERA CARREFOUR") — is already flagged
-      // ignore_in_analysis by its category rule, so no auto-discard here.
-      // parseAmount() returns 0 for missing cells; without a balance column
-      // (index -1) the value must stay null or the balance-chain check in the
-      // preview flags every row as a mismatch.
-      const rawBalance = balanceIndex >= 0 ? row[balanceIndex] : undefined;
-      const balance =
-        rawBalance === null || rawBalance === undefined || String(rawBalance).trim() === ''
-          ? undefined
-          : this.utilsService.parseAmount(rawBalance);
+    const parsedRows = dataRows.map(row => {
       const amount = this.utilsService.parseAmount(row[amountIndex]);
       const primaryDescription = String(row[descriptionIndex] ?? '').trim();
       const fallbackDescription =
@@ -222,13 +205,17 @@ export class ExcelParserService {
           ? String(row[fallbackDescriptionIndex] ?? '').trim()
           : '';
       const description = primaryDescription || fallbackDescription;
-      const normalizedDescription = this.utilsService.normalize(description);
+      const normalizedDescription = this.utilsService.normalize(description).replace(/\s+/g, ' ');
       const normalizedType = this.utilsService.normalize(
         transactionTypeIndex >= 0 ? String(row[transactionTypeIndex] ?? '') : '',
       );
       const normalizedStatus = this.utilsService.normalize(
         statusIndex >= 0 ? String(row[statusIndex] ?? '') : '',
       );
+      // Normalization turns "S.A." into "SA" but leaves a separated "S A".
+      const isCarrefourReceipt =
+        ctx.selectedCard == null &&
+        /^recibo financiera carrefour s ?a(?: |$)/.test(normalizedDescription);
       const discardNegativeDescriptions = (
         profile.columns['discard_negative_descriptions'] ?? []
       ).map(value => this.utilsService.normalize(value));
@@ -239,11 +226,28 @@ export class ExcelParserService {
         profile.columns['allowed_statuses'] ?? []
       ).map(value => this.utilsService.normalize(value));
       const discarded =
-        (amount < 0 && discardNegativeDescriptions.some(value =>
+        isCarrefourReceipt
+        || (amount < 0 && discardNegativeDescriptions.some(value =>
           normalizedDescription.includes(value)
         ))
         || discardTypes.some(value => normalizedType.includes(value))
         || (allowedStatuses.length > 0 && !allowedStatuses.includes(normalizedStatus));
+
+      return { row, amount, description, discarded };
+    });
+    const validRows = parsedRows.filter(({ amount, discarded }) =>
+      discarded || (Number.isFinite(amount) && amount !== 0),
+    );
+
+    const transactions: ImportTransaction[] = validRows.map(({ row, amount, description, discarded }) => {
+      // parseAmount() returns 0 for missing cells; without a balance column
+      // (index -1) the value must stay null or the balance-chain check in the
+      // preview flags every row as a mismatch.
+      const rawBalance = balanceIndex >= 0 ? row[balanceIndex] : undefined;
+      const balance =
+        rawBalance === null || rawBalance === undefined || String(rawBalance).trim() === ''
+          ? undefined
+          : this.utilsService.parseAmount(rawBalance);
       const rawCurrency =
         currencyIndex >= 0 ? String(row[currencyIndex] ?? '').trim().toUpperCase() : '';
       return {

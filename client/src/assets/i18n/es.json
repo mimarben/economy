@@ -180,7 +180,8 @@
     "create": "Nuevo traspaso",
     "from": "Cuenta origen",
     "to": "Cuenta destino",
-    "same_account": "La cuenta origen y destino deben ser distintas"
+    "same_account": "La cuenta origen y destino deben ser distintas",
+    "reconciled_accounts_required": "Solo se pueden registrar traspasos entre cuentas con saldo conciliado. Concilia ambas cuentas primero."
   },
   "wealth": {
     "title": "Saldos de cuentas",

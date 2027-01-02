@@ -23,7 +23,7 @@ export class GenericDialogComponent {
       title: string;
       description?: string;
       fields: FormFieldConfig[];
-      initialData: any;
+      initialData?: Record<string, any>;
       wide?: boolean;
     }
   ) {}
@@ -40,7 +40,7 @@ export class GenericDialogComponent {
   onSave() {
     if (this.genericFormComponent?.form?.valid) {
       const raw = this.genericFormComponent.serializeDates(this.genericFormComponent.form.getRawValue());
-      this.dialogRef.close({ ...this.data.initialData, ...raw });
+      this.dialogRef.close({ ...(this.data.initialData ?? {}), ...raw });
     } else {
       this.genericFormComponent?.form?.markAllAsTouched();
     }

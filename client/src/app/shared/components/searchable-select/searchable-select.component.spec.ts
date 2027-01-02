@@ -53,16 +53,29 @@ describe(SearchableSelectComponent.name, () => {
     component.valor.set(1);
 
     component.choose(component.options()[1]);
+    component.choose(component.options()[2]);
+
+    expect(component.valor()).toBe(3);
+    expect(component.query()).toBe('');
+    expect(component.optionLabel(component.selectedOptions()[0])).toBe('Ñandú');
+  });
+
+  it('allows selecting another option after clearing the current value', () => {
+    component.valor.set(1);
+
+    component.clear();
+    component.choose(component.options()[1]);
 
     expect(component.valor()).toBe(2);
     expect(component.query()).toBe('');
-    expect(component.optionLabel(component.selectedOptions()[0])).toBe('Cuenta 2');
   });
 
   it('commits a search result and displays later parent value changes without clearing first', () => {
     component.valor.set(1);
+    component.onPanelOpened();
     component.onInput('nandu');
     component.choose(component.filteredOptions()[0]);
+    component.onPanelClosed();
 
     expect(component.valor()).toBe(3);
     expect(component.query()).toBe('');
@@ -72,6 +85,33 @@ describe(SearchableSelectComponent.name, () => {
 
     const input = fixture.nativeElement.querySelector('input') as HTMLInputElement;
     expect(input.value).toBe('Cuenta 2');
+  });
+
+  it('keeps the search query when focus leaves the input before option selection', () => {
+    component.valor.set(1);
+    component.onPanelOpened();
+    component.onInput('nandu');
+
+    component.onBlur();
+
+    expect(component.query()).toBe('nandu');
+    expect(component.filteredOptions()).toEqual([
+      { id: 3, name: 'Ñandú', bank: { name: 'Caja Verde' } },
+    ]);
+  });
+
+  it('keeps an emptied search input blank and restores all options while the panel is open', () => {
+    component.valor.set(1);
+    component.onPanelOpened();
+    fixture.detectChanges();
+
+    component.onInput('nandu');
+    component.onInput('');
+    fixture.detectChanges();
+
+    const input = fixture.nativeElement.querySelector('input') as HTMLInputElement;
+    expect(input.value).toBe('');
+    expect(component.filteredOptions()).toHaveSize(3);
   });
 
   it('selects the current value when the panel opens so typing can replace it', () => {

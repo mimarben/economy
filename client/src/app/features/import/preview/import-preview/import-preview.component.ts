@@ -6,6 +6,7 @@ import {
   OnChanges,
   OnDestroy,
   SimpleChanges,
+  ViewChild,
 } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { MatTableDataSource } from '@angular/material/table';
@@ -13,6 +14,7 @@ import { FormsModule } from '@angular/forms';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import {
   ColDef,
+  GetRowIdParams,
   ICellRendererParams,
   ICellEditorParams,
   RowClassRules,
@@ -92,10 +94,24 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
   dataSource: MatTableDataSource<ImportTransaction> = new MatTableDataSource<ImportTransaction>([]);
   readonly columnDefs: ColDef<ImportTransaction>[];
   readonly rowClassRules: RowClassRules<ImportTransaction> = {
-    'row-nocat': params => !params.data?.suggestedCategoryId && !params.data?.transfer_direction,
-    'row-mismatch': params => Boolean(params.data?.balanceMismatch),
+    'row-nocat': params => params.data?.ignore_in_analysis !== true &&
+      !params.data?.suggestedCategoryId && !params.data?.transfer_direction,
+    'row-mismatch': params => params.data?.ignore_in_analysis !== true &&
+      Boolean(params.data?.balanceMismatch),
     'row-transfer': params => params.data?.transfer_direction != null,
+    'row-discarded': params => params.data?.ignore_in_analysis === true,
   };
+  private readonly rowIds = new WeakMap<ImportTransaction, string>();
+  private nextRowId = 0;
+  readonly getRowId = (params: GetRowIdParams<ImportTransaction>): string => {
+    let id = this.rowIds.get(params.data);
+    if (!id) {
+      id = `import-row-${++this.nextRowId}`;
+      this.rowIds.set(params.data, id);
+    }
+    return id;
+  };
+  @ViewChild(DataGridComponent) private grid?: DataGridComponent<ImportTransaction>;
   searchTerm = '';
   stateFilter: 'all' | 'nocat' | 'mismatch' | 'ignored' = 'all';
   bulkType: 'expense' | 'income' = 'expense';
@@ -135,10 +151,13 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
         cellRendererParams: (params: ICellRendererParams<ImportTransaction>) => ({
           ...params,
           checked: (row: ImportTransaction) => row.selected,
-          disabled: (row: ImportTransaction) => false,
+          disabled: (row: ImportTransaction) =>
+            row.ignore_in_analysis === true ||
+            row.transfer_direction != null ||
+            row.transfer_counterparty_account_id != null,
           onChange: (row: ImportTransaction, checked: boolean) => {
             row.selected = checked;
-            this.updateDataSource();
+            this.updateDataSource([row]);
           },
         }),
       },
@@ -269,7 +288,7 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
           } else {
             this.onCategoryChange(row, categoryId);
           }
-          this.updateDataSource();
+          this.updateDataSource([row]);
         },
         (value, row) => {
           if (!row) return '—';
@@ -279,18 +298,25 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
           }
           const category = this.getCategories(row).find(c => c.id === categoryId);
           return category?.name ?? '—';
-        }),
+        },
+        'name',
+        row => row.transfer_direction == null),
       // Columna source (Fuente)
       this.selectColumn('source', 'labels.source',
         params => params.data?.source_id ?? null,
-        row => this.sources,
+        row => row.transfer_direction == null
+          ? this.sources.filter(source => source.type === (
+            row.amount < 0 ? SourceEnum.EXPENSE : SourceEnum.INCOME
+          ))
+          : [],
         value => this.numberOrNull(value),
         (row, value) => {
           row.source_id = this.numberOrNull(value);
-          this.updateDataSource();
+          this.updateDataSource([row]);
         },
         (value, row) => this.sourceName(value),
-        'name'),
+        'name',
+        row => row.transfer_direction == null),
       this.selectColumn(
         'interestInvestment',
         'excel_import.dividend_product',
@@ -299,7 +325,7 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
         value => this.numberOrNull(value),
         (row, value) => {
           row.investment_id = this.numberOrNull(value);
-          this.updateDataSource();
+          this.updateDataSource([row]);
         },
         value => this.investmentName(this.numberOrNull(value)),
         'name',
@@ -314,7 +340,7 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
           const accountId = this.numberOrNull(value);
           row.account_id = accountId;
           row.suggestedAccountId = accountId;
-          this.updateDataSource();
+          this.updateDataSource([row]);
         },
         value => this.accountName(this.numberOrNull(value))),
       this.selectColumn(
@@ -355,7 +381,7 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
         value => this.numberOrNull(value),
         (row, value) => {
           row.user_id = this.numberOrNull(value);
-          this.updateDataSource();
+          this.updateDataSource([row]);
         },
         (value, row) => {
           const userId = this.numberOrNull(value);
@@ -513,11 +539,15 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
   // ── Exception counters ──
 
   get nocatCount(): number {
-    return this.transactions.filter((t) => !t.suggestedCategoryId).length;
+    return this.transactions.filter((t) =>
+      t.ignore_in_analysis !== true && !t.suggestedCategoryId,
+    ).length;
   }
 
   get mismatchCount(): number {
-    return this.transactions.filter((t) => t.balanceMismatch).length;
+    return this.transactions.filter((t) =>
+      t.ignore_in_analysis !== true && t.balanceMismatch,
+    ).length;
   }
 
   get ignoredCount(): number {
@@ -525,12 +555,21 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
   }
 
   get selectedCount(): number {
-    return this.transactions.filter((t) => t.selected).length;
+    return this.transactions.filter((t) =>
+      t.selected &&
+      t.ignore_in_analysis !== true &&
+      t.transfer_direction == null &&
+      t.transfer_counterparty_account_id == null,
+    ).length;
   }
 
   get reversalPairs(): ReversalPair[] {
     const groups = new Map<string, { charges: ImportTransaction[]; reversals: ImportTransaction[] }>();
     for (const transaction of this.transactions) {
+      if (
+        transaction.ignore_in_analysis === true ||
+        transaction.transfer_direction != null
+      ) continue;
       if (transaction.account_id == null || !/^\d{4}-\d{2}-\d{2}$/.test(transaction.date)) continue;
       const date = new Date(`${transaction.date}T00:00:00Z`);
       if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== transaction.date) continue;
@@ -556,11 +595,13 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
 
   get transferPairs(): TransferPair[] {
     const outflows = this.transactions.filter(t =>
+      t.ignore_in_analysis !== true && t.transfer_direction == null &&
       t.amount < 0 && t.account_id != null &&
       t.transfer_counterparty_account_id == null &&
       /^\d{4}-\d{2}-\d{2}$/.test(t.date),
     );
     const inflows = this.transactions.filter(t =>
+      t.ignore_in_analysis !== true && t.transfer_direction == null &&
       t.amount > 0 && t.account_id != null &&
       t.transfer_counterparty_account_id == null &&
       /^\d{4}-\d{2}-\d{2}$/.test(t.date),
@@ -598,7 +639,7 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
       pair.outflow.selected = true;
       pair.inflow.selected = true;
     }
-    this.updateDataSource();
+    this.updateDataSource([pair.outflow, pair.inflow]);
   }
 
   private transactionType(transaction: ImportTransaction): ImportTransactionType {
@@ -623,31 +664,38 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
 
     if (type === 'transfer') {
       transaction.transfer_direction = transaction.amount < 0 ? 'out' : 'in';
-      transaction.ignore_in_analysis = false;
+      transaction.source_id = null;
+      transaction.card_id = null;
       transaction.selected = false;
     } else {
       transaction.transfer_direction = null;
       transaction.amount = type === 'expense'
         ? -Math.abs(transaction.amount)
         : Math.abs(transaction.amount);
+      const expectedSourceType = type === 'expense' ? SourceEnum.EXPENSE : SourceEnum.INCOME;
+      const source = this.sources.find(item => item.id === transaction.source_id);
+      if (transaction.source_id != null && source?.type !== expectedSourceType) {
+        transaction.source_id = null;
+      }
+      if (type === 'income') {
+        transaction.card_id = null;
+      }
       transaction.selected = transaction.ignore_in_analysis !== true;
     }
 
-    this.updateDataSource();
+    this.updateDataSource([transaction]);
   }
 
   setTransferForTransaction(transaction: ImportTransaction, counterpartyId: number | null): void {
     transaction.transfer_counterparty_account_id = counterpartyId;
-    transaction.transfer_direction = transaction.amount < 0 ? 'out' : 'in';
     if (counterpartyId != null) {
-      transaction.ignore_in_analysis = false;
+      transaction.transfer_direction = transaction.amount < 0 ? 'out' : 'in';
       transaction.selected = false;
     } else {
       transaction.transfer_direction = null;
-      transaction.ignore_in_analysis = false;
-      transaction.selected = true;
+      transaction.selected = transaction.ignore_in_analysis !== true;
     }
-    this.updateDataSource();
+    this.updateDataSource([transaction]);
   }
 
   setPairExcluded(pair: ReversalPair, excluded: boolean): void {
@@ -655,7 +703,7 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
       transaction.ignore_in_analysis = excluded;
       transaction.selected = !excluded;
     }
-    this.updateDataSource();
+    this.updateDataSource([pair.charge, pair.reversal]);
   }
 
   accountName(accountId: number | null | undefined): string {
@@ -696,9 +744,13 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
   private filteredTransactions(): ImportTransaction[] {
     let rows = this.transactions;
     if (this.stateFilter === 'nocat') {
-      rows = rows.filter((t) => !t.suggestedCategoryId);
+      rows = rows.filter((t) =>
+        t.ignore_in_analysis !== true && !t.suggestedCategoryId,
+      );
     } else if (this.stateFilter === 'mismatch') {
-      rows = rows.filter((t) => t.balanceMismatch);
+      rows = rows.filter((t) =>
+        t.ignore_in_analysis !== true && t.balanceMismatch,
+      );
     } else if (this.stateFilter === 'ignored') {
       rows = rows.filter((t) => t.ignore_in_analysis);
     }
@@ -841,13 +893,14 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
     const targets = this.transactions.filter(
       (t) =>
         t.selected &&
-        !t.ignore_in_analysis &&
+        t.ignore_in_analysis !== true &&
+        t.transfer_direction == null &&
         (this.bulkType === 'expense' ? t.amount < 0 : t.amount >= 0)
     );
     for (const t of targets) {
       this.onCategoryChange(t, this.bulkCategoryId);
     }
-    this.updateDataSource();
+    this.updateDataSource(targets);
   }
 
   // ── Row edits ──
@@ -905,49 +958,68 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
   }
 
   onAnalyzableChange(transaction: ImportTransaction, isAnalyzable: boolean): void {
-    if (transaction.transfer_counterparty_account_id != null) {
-      transaction.ignore_in_analysis = false;
-      transaction.selected = false;
-      this.updateDataSource();
-      return;
-    }
     transaction.ignore_in_analysis = !isAnalyzable;
-    transaction.selected = isAnalyzable;
-    this.updateDataSource();
+    transaction.selected = isAnalyzable &&
+      transaction.transfer_direction == null &&
+      transaction.transfer_counterparty_account_id == null;
+    this.updateDataSource([transaction]);
   }
 
   // ── Selection ──
 
-  updateDataSource(): void {
-    // Transfers are processed independently from expense/income selection.
+  updateDataSource(changedRows: readonly ImportTransaction[] = []): void {
+    // Keep excluded and transfer rows out of the expense/income selection state.
+    const rowsToRefresh = new Set(changedRows);
     this.transactions.forEach((t) => {
-      if (t.transfer_counterparty_account_id != null) {
-        t.ignore_in_analysis = false;
+      if (
+        t.transfer_direction != null ||
+        t.transfer_counterparty_account_id != null
+      ) {
+        if (t.selected) {
+          rowsToRefresh.add(t);
+        }
         t.selected = false;
       } else if (t.ignore_in_analysis === true && t.selected === true) {
+        rowsToRefresh.add(t);
         t.selected = false;
       }
     });
-    this.dataSource.data = [...this.filteredTransactions()];
+    const nextRows = this.filteredTransactions();
+    const currentRows = this.dataSource.data;
+    if (
+      currentRows.length !== nextRows.length ||
+      currentRows.some((row, index) => row !== nextRows[index])
+    ) {
+      this.dataSource.data = nextRows;
+    }
+    this.grid?.refreshRows([...rowsToRefresh]);
   }
 
   toggleAll(checked: boolean) {
     this.transactions.forEach((t) => {
-      t.selected = t.ignore_in_analysis === true || t.transfer_counterparty_account_id != null ? false : checked;
+      t.selected = t.ignore_in_analysis === true ||
+        t.transfer_direction != null ||
+        t.transfer_counterparty_account_id != null
+        ? false
+        : checked;
     });
-    this.updateDataSource();
+    this.updateDataSource(this.transactions);
   }
 
   isAllSelected(): boolean {
     const selectable = this.transactions.filter(
-      (t) => t.ignore_in_analysis !== true && t.transfer_counterparty_account_id == null
+      (t) => t.ignore_in_analysis !== true &&
+        t.transfer_direction == null &&
+        t.transfer_counterparty_account_id == null
     );
     return selectable.length > 0 && selectable.every((t) => t.selected);
   }
 
   isSomeSelected(): boolean {
     const selectable = this.transactions.filter(
-      (t) => t.ignore_in_analysis !== true && t.transfer_counterparty_account_id == null
+      (t) => t.ignore_in_analysis !== true &&
+        t.transfer_direction == null &&
+        t.transfer_counterparty_account_id == null
     );
     const selectedCount = selectable.filter((t) => t.selected).length;
     return selectedCount > 0 && selectedCount < selectable.length;
@@ -965,7 +1037,6 @@ export class ImportPreviewComponent implements OnChanges, OnDestroy {
     const sourceByDescription = this.findSourceByDescription(transaction);
     if (sourceByDescription?.id) {
       transaction.source_id = sourceByDescription.id;
-      this.updateDataSource();
       return;
     }
     // Sin match por descripción: se deja null. El backend asigna el source

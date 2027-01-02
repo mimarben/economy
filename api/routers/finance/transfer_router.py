@@ -23,6 +23,16 @@ def _get_user_account_ids(db: Session, user_id: int | None = None) -> set[int]:
     return {a.id for a in AccountRepository(db).get_for_wealth(None)}
 
 
+def _transfer_value_error_response(error: ValueError):
+    key = str(error)
+    if key in {
+        "TRANSFER_ACCOUNTS_NOT_RECONCILED",
+        "TRANSFER_DATE_BEFORE_CHECKPOINT",
+    }:
+        return Response.error(_(key), key, 400, NAME)
+    return Response.error(_("INVALID_DATA"), key, 400, NAME)
+
+
 @router.get("/transfers")
 def list_transfers(
     db: Session = Depends(get_db),
@@ -69,7 +79,7 @@ def create(
         result = service.create(data)
         return Response.ok_data(result.model_dump(), _("TRANSFER_CREATED"), 201, NAME)
     except ValueError as e:
-        return Response.error(_("INVALID_DATA"), str(e), 400, NAME)
+        return _transfer_value_error_response(e)
     except Exception as e:
         return Response.error(_("DATABASE_ERROR"), str(e), 500, NAME)
 
@@ -100,7 +110,7 @@ def update(
             return Response.error(_("TRANSFER_NOT_FOUND"), _("NONE"), 404, NAME)
         return Response.ok_data(result.model_dump(), _("TRANSFER_UPDATED"), 200, NAME)
     except ValueError as e:
-        return Response.error(_("INVALID_DATA"), str(e), 400, NAME)
+        return _transfer_value_error_response(e)
     except Exception as e:
         return Response.error(_("DATABASE_ERROR"), str(e), 500, NAME)
 

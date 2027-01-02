@@ -188,6 +188,11 @@
   background-color: rgba(33, 150, 243, 0.15) !important;
 }
 
+.ag-theme-quartz .row-discarded {
+  background-color: #f8fafc;
+  color: #64748b;
+}
+
 /* ── AG Grid wrapper: scroll horizontal si no caben las columnas ── */
 :host ::ng-deep .data-grid {
   width: 100%;

@@ -120,6 +120,8 @@
   "INTERNAL_ERROR": "Se produjo un error interno. Inténtalo de nuevo más tarde.",
   "INVALID_CREDENTIALS": "El correo electrónico o la contraseña son incorrectos.",
   "INVALID_DATA": "Los datos enviados no son válidos.",
+  "TRANSFER_ACCOUNTS_NOT_RECONCILED": "Concilia los saldos de ambas cuentas antes de registrar el traspaso.",
+  "TRANSFER_DATE_BEFORE_CHECKPOINT": "La fecha del traspaso es anterior al último saldo conciliado de una cuenta. Usa una fecha igual o posterior a la última conciliación de ambas para actualizar los dos saldos.",
   "INVALID_PARAMETERS": "Uno o más parámetros no son válidos.",
   "INVALID_TRADE_AMOUNT": "No se puede calcular la operación con esos datos. Revisa las unidades, el precio, el importe y las comisiones.",
   "INVESTMENTS_DASHBOARD": "Panel de inversiones generado correctamente.",

@@ -69,6 +69,7 @@ export class SearchableSelectComponent implements ControlValueAccessor {
   readonly errorMessage = input('');
 
   readonly query = signal('');
+  readonly inputValue = signal('');
   readonly panelOpen = signal(false);
   readonly touched = signal(false);
   readonly formDisabled = signal(false);
@@ -108,6 +109,7 @@ export class SearchableSelectComponent implements ControlValueAccessor {
   writeValue(value: unknown | readonly unknown[] | null): void {
     this.valor.set(value);
     this.query.set('');
+    this.inputValue.set('');
   }
 
   registerOnChange(fn: (value: unknown | readonly unknown[] | null) => void): void {
@@ -161,6 +163,7 @@ export class SearchableSelectComponent implements ControlValueAccessor {
         : [...current, value];
       this.setValue(next);
       this.query.set('');
+      this.inputValue.set('');
       queueMicrotask(() => {
         this.inputElement()?.nativeElement.focus();
         this.autocompleteTrigger()?.openPanel();
@@ -171,6 +174,7 @@ export class SearchableSelectComponent implements ControlValueAccessor {
     const chosen = this.optionValue(option);
     this.setValue(chosen);
     this.query.set('');
+    this.inputValue.set('');
   }
 
   remove(option: unknown): void {
@@ -183,29 +187,29 @@ export class SearchableSelectComponent implements ControlValueAccessor {
   clear(): void {
     this.setValue(this.multiple() ? [] : null);
     this.query.set('');
+    this.inputValue.set('');
     this.inputElement()?.nativeElement.focus();
   }
 
   onInput(value: string): void {
+    this.inputValue.set(value);
     this.query.set(value);
   }
 
   onBlur(): void {
     this.touched.set(true);
     this.onTouched();
-    if (!this.multiple()) {
-      const selected = this.selectedOptions()[0];
-      this.query.set(selected === undefined ? '' : this.optionLabel(selected));
-    }
   }
 
   onPanelOpened(): void {
     this.panelOpen.set(true);
     // Reset any leftover search so the panel lists ALL options by default
-    // (after a previous choice the query still held the selected label and
-    // the dropdown showed only that one option). The input keeps showing
-    // the current value and selects its text, so typing replaces it.
+    // The selected label is displayed separately and selected so typing replaces it.
     this.query.set('');
+    const selected = this.selectedOptions()[0];
+    this.inputValue.set(
+      !this.multiple() && selected !== undefined ? this.optionLabel(selected) : '',
+    );
     const input = this.inputElement()?.nativeElement;
     input?.focus();
     input?.select();
@@ -215,6 +219,7 @@ export class SearchableSelectComponent implements ControlValueAccessor {
   onPanelClosed(): void {
     this.panelOpen.set(false);
     this.query.set('');
+    this.inputValue.set('');
   }
 
   /**

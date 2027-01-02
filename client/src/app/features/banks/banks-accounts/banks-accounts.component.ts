@@ -110,6 +110,9 @@ export class BanksAccountsComponent implements OnInit {
         .filter((field) => field.key !== 'user_id')
         .map((field) => {
           if (field.key !== 'user_ids') {
+            if (field.key === 'description') {
+              return { ...field, fullWidth: true };
+            }
             if (field.key === 'initial_balance') {
               return { ...field, label: 'fields.opening_balance' };
             }
@@ -125,6 +128,7 @@ export class BanksAccountsComponent implements OnInit {
             ...field,
             label: 'labels.account_users',
             multiple: true,
+            fullWidth: true,
           };
         });
         if (!this.formFields.some((field) => field.key === 'wealth_type')) {
@@ -247,6 +251,8 @@ export class BanksAccountsComponent implements OnInit {
         }
       : {};
     const dialogRef = this.dialog.open(GenericDialogComponent, {
+      width: 'min(960px, calc(100vw - 32px))',
+      maxWidth: '960px',
       data: {
         title: data ? 'dialogs.edit_account' : 'dialogs.new_account',
         description: data ? 'dialogs.edit_account_balance_help' : 'dialogs.new_account_balance_help',
@@ -254,6 +260,7 @@ export class BanksAccountsComponent implements OnInit {
           data ? field.key !== 'initial_balance' : field.key !== 'balance',
         ),
         initialData,
+        wide: true,
       }
     });
 

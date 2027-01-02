@@ -28,7 +28,10 @@ export type SearchableSelectEditorParams<T> = ICellEditorParams<T> & {
   styles: [`
     :host {
       display: block;
-      min-width: 16rem;
+      box-sizing: border-box;
+      width: min(20rem, calc(100vw - 1rem));
+      min-width: min(16rem, calc(100vw - 1rem));
+      max-width: calc(100vw - 1rem);
       padding: 0.35rem;
       border: 1px solid var(--app-border);
       border-radius: var(--radius-md);

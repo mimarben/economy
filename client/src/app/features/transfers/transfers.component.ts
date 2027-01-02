@@ -69,9 +69,14 @@ export class TransfersComponent implements OnInit {
   }
 
   openCreate(): void {
+    const accounts = this.accounts();
+    const reconciledAccounts = accounts.filter(account => account.balance_reconciled === true);
     const dialogRef = this.dialog.open(GenericDialogComponent, {
       data: {
         title: 'transfers.create',
+        description: accounts.some(account => account.balance_reconciled !== true)
+          ? 'transfers.reconciled_accounts_required'
+          : undefined,
         fields: [
           { key: 'date', label: 'labels.date', type: 'date', required: true, defaultValue: new Date() },
           {
@@ -79,14 +84,14 @@ export class TransfersComponent implements OnInit {
             label: 'transfers.from',
             type: 'select',
             required: true,
-            options: this.accounts().map(account => ({ value: account.id, label: account.name })),
+            options: reconciledAccounts.map(account => ({ value: account.id, label: account.name })),
           },
           {
             key: 'to_account_id',
             label: 'transfers.to',
             type: 'select',
             required: true,
-            options: this.accounts().map(account => ({ value: account.id, label: account.name })),
+            options: reconciledAccounts.map(account => ({ value: account.id, label: account.name })),
           },
           { key: 'amount', label: 'labels.amount', type: 'number', required: true, min: 0.01 },
           { key: 'description', label: 'labels.description', type: 'text' },

@@ -26,7 +26,7 @@ import { SearchableSelectComponent } from '@shared/searchable-select/searchable-
 })
 export class GenericFormComponent implements OnChanges, AfterViewInit, OnDestroy {
   @Input() fields: FormFieldConfig[] = [];
-  @Input() initialData: Record<string, any> = {};
+  @Input() initialData: Record<string, any> | undefined = {};
   @Input() twoColumnLayout = false;
   @Input() wide = false;
   @Output() formSubmit = new EventEmitter<Record<string, any>>();
@@ -109,7 +109,7 @@ export class GenericFormComponent implements OnChanges, AfterViewInit, OnDestroy
       .forEach(field => {
       if (field.key === 'id') {
         controls[field.key] = this.fb.control(
-          { value: this.initialData['id'], disabled: true }
+          { value: this.initialData?.['id'], disabled: true }
         );
       } else {
         controls[field.key] = this.createControl(field);
@@ -171,7 +171,7 @@ export class GenericFormComponent implements OnChanges, AfterViewInit, OnDestroy
    * @returns The initial value for the field.
    */
   private getInitialValue(field: FormFieldConfig): any {
-    const rawValue = this.initialData[field.key];
+    const rawValue = this.initialData?.[field.key];
     const value = (rawValue !== null && rawValue !== undefined)
       ? rawValue
       : (field.defaultValue ?? null);

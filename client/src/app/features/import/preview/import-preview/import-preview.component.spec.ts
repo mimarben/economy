@@ -1,5 +1,9 @@
 import { TestBed } from '@angular/core/testing';
-import { type ICellEditorParams, type ValueSetterParams } from 'ag-grid-community';
+import {
+  type GetRowIdParams,
+  type ICellEditorParams,
+  type ValueSetterParams,
+} from 'ag-grid-community';
 import { provideTranslateService } from '@ngx-translate/core';
 import { CurrencyEnum } from '@app/core/const/Currency.enum';
 import { SourceEnum } from '@app/core/const/Source.enum';
@@ -73,12 +77,63 @@ describe('ImportPreviewComponent grid editors', () => {
 
   it('enables one-click editing for searchable select columns', () => {
     const editableColumns = ['type', 'source', 'user', 'account', 'transfer', 'category'];
+    const transaction: ImportTransaction = {
+      date: '2026-01-01',
+      description: 'Expense',
+      amount: -10,
+      selected: true,
+    };
 
     for (const colId of editableColumns) {
       const column = component.columnDefs.find(def => def.colId === colId);
-      expect(column?.editable).toBeTrue();
+      const editable = typeof column?.editable === 'function'
+        ? column.editable({ data: transaction } as ICellEditorParams<ImportTransaction>)
+        : column?.editable;
+      expect(editable).toBeTrue();
       expect(column?.cellEditor).toBeDefined();
       expect(column?.cellClass).toBe('editable-select-cell');
+    }
+  });
+
+  it('limits category and source fields to the selected movement type', () => {
+    const transaction: ImportTransaction = {
+      date: '2026-01-01',
+      description: 'Movement',
+      amount: -10,
+      selected: true,
+    };
+    component.expenseCategories = [{ id: 1, name: 'Expense category' }];
+    component.incomeCategories = [{ id: 2, name: 'Income category' }];
+    component.sources = [
+      { id: 3, name: 'Expense source', type: SourceEnum.EXPENSE },
+      { id: 4, name: 'Income source', type: SourceEnum.INCOME },
+    ];
+    const categoryColumn = component.columnDefs.find(def => def.colId === 'category');
+    const sourceColumn = component.columnDefs.find(def => def.colId === 'source');
+    const editorParams = sourceColumn?.cellEditorParams;
+
+    expect(component.getCategories(transaction)).toEqual(component.expenseCategories);
+    expect(typeof editorParams).toBe('function');
+    if (typeof editorParams !== 'function') return;
+    expect(editorParams({ data: transaction } as ICellEditorParams<ImportTransaction>).options)
+      .toEqual([component.sources[0]]);
+
+    transaction.amount = 10;
+    expect(component.getCategories(transaction)).toEqual(component.incomeCategories);
+    expect(editorParams({ data: transaction } as ICellEditorParams<ImportTransaction>).options)
+      .toEqual([component.sources[1]]);
+
+    transaction.transfer_direction = 'out';
+    expect(categoryColumn?.editable).toEqual(jasmine.any(Function));
+    if (typeof categoryColumn?.editable === 'function') {
+      expect(categoryColumn.editable({
+        data: transaction,
+      } as ICellEditorParams<ImportTransaction>)).toBeFalse();
+    }
+    if (typeof sourceColumn?.editable === 'function') {
+      expect(sourceColumn.editable({
+        data: transaction,
+      } as ICellEditorParams<ImportTransaction>)).toBeFalse();
     }
   });
 
@@ -94,6 +149,8 @@ describe('ImportPreviewComponent grid editors', () => {
       description: 'Card purchase',
       amount: -10,
       selected: true,
+      card_id: 4,
+      source_id: 9,
       suggestedCategoryId: 3,
       suggestedCategoryName: 'Compras',
     };
@@ -110,8 +167,75 @@ describe('ImportPreviewComponent grid editors', () => {
     } as ValueSetterParams<ImportTransaction>);
 
     expect(transaction.amount).toBe(10);
+    expect(transaction.card_id).toBeNull();
+    expect(transaction.source_id).toBeNull();
     expect(transaction.suggestedCategoryId).toBeNull();
     expect(transaction.suggestedCategoryName).toBeNull();
+  });
+
+  it('switches directly between transfer, income and expense without stale type fields', () => {
+    const transaction: ImportTransaction = {
+      date: '2026-01-01',
+      description: 'Card purchase',
+      amount: -10,
+      selected: true,
+      account_id: 3,
+      card_id: 4,
+      source_id: 5,
+      suggestedCategoryId: 6,
+      suggestedCategoryName: 'Compras',
+      investment_id: 7,
+      transfer_counterparty_account_id: 8,
+    };
+    component.sources = [{ id: 5, name: 'Store', type: SourceEnum.EXPENSE }];
+    const typeSetter = component.columnDefs.find(def => def.colId === 'type')?.valueSetter;
+    expect(typeof typeSetter).toBe('function');
+    if (typeof typeSetter !== 'function') return;
+
+    typeSetter({ data: transaction, newValue: 'transfer' } as ValueSetterParams<ImportTransaction>);
+    expect(transaction).toEqual(jasmine.objectContaining({
+      amount: -10,
+      account_id: 3,
+      transfer_direction: 'out',
+      transfer_counterparty_account_id: null,
+      source_id: null,
+      card_id: null,
+      suggestedCategoryId: null,
+      suggestedCategoryName: null,
+      investment_id: null,
+      selected: false,
+    }));
+
+    typeSetter({ data: transaction, newValue: 'income' } as ValueSetterParams<ImportTransaction>);
+    expect(transaction.amount).toBe(10);
+    expect(transaction.transfer_direction).toBeNull();
+    expect(transaction.transfer_counterparty_account_id).toBeNull();
+    expect(transaction.selected).toBeTrue();
+
+    typeSetter({ data: transaction, newValue: 'expense' } as ValueSetterParams<ImportTransaction>);
+    expect(transaction.amount).toBe(-10);
+    expect(transaction.transfer_direction).toBeNull();
+    expect(transaction.selected).toBeTrue();
+    expect(transaction.suggestedCategoryId).toBeNull();
+  });
+
+  it('keeps a discarded row excluded when its type changes', () => {
+    const transaction: ImportTransaction = {
+      date: '2026-01-01',
+      description: 'Discarded',
+      amount: -10,
+      selected: false,
+      ignore_in_analysis: true,
+    };
+    const typeSetter = component.columnDefs.find(def => def.colId === 'type')?.valueSetter;
+
+    expect(typeof typeSetter).toBe('function');
+    if (typeof typeSetter !== 'function') return;
+
+    typeSetter({ data: transaction, newValue: 'transfer' } as ValueSetterParams<ImportTransaction>);
+
+    expect(transaction.ignore_in_analysis).toBeTrue();
+    expect(transaction.selected).toBeFalse();
   });
 
   it('marks a manually selected transfer and requires its destination separately', () => {
@@ -204,19 +328,45 @@ describe('ImportPreviewComponent grid editors', () => {
     expect(accountInterestRow.investment_id).toBeNull();
   });
 
-  it('publishes a new rowData array after mutating a row without active filters', () => {
+  it('keeps rowData and row identity stable after a localized edit', () => {
     const transaction: ImportTransaction = {
       date: '2026-01-01', description: 'AQUAVALL', amount: -10, selected: true,
     };
     component.transactions = [transaction];
     component.updateDataSource();
     const previousRows = component.dataSource.data;
+    const rowId = component.getRowId({ data: transaction } as GetRowIdParams<ImportTransaction>);
 
     transaction.suggestedCategoryId = 5;
-    component.updateDataSource();
+    component.updateDataSource([transaction]);
 
-    expect(component.dataSource.data).not.toBe(previousRows);
+    expect(component.dataSource.data).toBe(previousRows);
     expect(component.dataSource.data[0]).toBe(transaction);
+    expect(component.getRowId({ data: transaction } as GetRowIdParams<ImportTransaction>)).toBe(rowId);
+  });
+
+  it('keeps discarded rows visible but out of uncategorized and mismatch validation', () => {
+    const discarded: ImportTransaction = {
+      date: 'not-a-date',
+      description: 'Discarded',
+      amount: Number.NaN,
+      selected: false,
+      ignore_in_analysis: true,
+      balanceMismatch: true,
+    };
+    component.transactions = [discarded];
+
+    component.updateDataSource();
+    expect(component.dataSource.data).toEqual([discarded]);
+    expect(component.nocatCount).toBe(0);
+    expect(component.mismatchCount).toBe(0);
+    expect(component.selectedCount).toBe(0);
+
+    component.setStateFilter('nocat');
+    expect(component.dataSource.data).toEqual([]);
+
+    component.setStateFilter('ignored');
+    expect(component.dataSource.data).toEqual([discarded]);
   });
 });
 
@@ -356,6 +506,25 @@ describe('ImportPreviewComponent transfers', () => {
     expect(outflow.selected).toBeFalse();
     component.onAnalyzableChange(outflow, false);
     expect(outflow.ignore_in_analysis).toBeFalse();
+  });
+
+  it('allows discarding and restoring a transfer without clearing its discard state implicitly', () => {
+    const transfer = transaction(-75, {
+      transfer_direction: 'out',
+      transfer_counterparty_account_id: 2,
+      ignore_in_analysis: false,
+    });
+    component.transactions = [transfer];
+
+    component.onAnalyzableChange(transfer, false);
+    expect(transfer.ignore_in_analysis).toBeTrue();
+    expect(transfer.selected).toBeFalse();
+    component.updateDataSource();
+    expect(transfer.ignore_in_analysis).toBeTrue();
+
+    component.onAnalyzableChange(transfer, true);
+    expect(transfer.ignore_in_analysis).toBeFalse();
+    expect(transfer.selected).toBeFalse();
   });
 
   it('does not mark confirmed transfer pairs as ignored', () => {

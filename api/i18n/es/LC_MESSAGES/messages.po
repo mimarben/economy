@@ -515,6 +515,12 @@ msgstr "Transferencia no encontrada."
 msgid "TRANSFER_SAME_ACCOUNT"
 msgstr "El origen y el destino deben ser cuentas distintas."
 
+msgid "TRANSFER_ACCOUNTS_NOT_RECONCILED"
+msgstr "Concilia los saldos de ambas cuentas antes de registrar el traspaso."
+
+msgid "TRANSFER_DATE_BEFORE_CHECKPOINT"
+msgstr "La fecha del traspaso es anterior al último saldo conciliado de una cuenta. Usa una fecha igual o posterior a la última conciliación de ambas para actualizar los dos saldos."
+
 msgid "INSTRUMENT_HAS_MOVEMENTS"
 msgstr "Este instrumento tiene movimientos. No se puede cambiar ni eliminar mientras estén vinculados."
 
