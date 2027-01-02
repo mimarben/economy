@@ -7,7 +7,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { forkJoin } from 'rxjs';
 import { GenericDialogComponent } from '@shared/generic-dialog/generic-dialog.component';
 import { DataTableComponent } from '@shared/data-table/data-table.component';
-import { DataTableColumn } from '@shared/data-table/data-table.types';
+import { DataTableColumn, DataTableTreeConfig } from '@shared/data-table/data-table.types';
 import { DataTableCellDirective } from '@shared/data-table/data-table-cell.directive';
 import { ApiResponse } from '@app/models/core/APIResponse';
 import { FormFactoryService } from '@app/core/factories/form-factory.service';
@@ -102,6 +102,11 @@ export class InvestmentsComponent implements OnInit {
   readonly childrenOf = (row: Investment): Investment[] =>
     this.membersByParent.get(row.id as number) ?? [];
 
+  readonly treeConfig: DataTableTreeConfig<Investment> = {
+    getId: row => `investment:${row.id}`,
+    getChildren: row => this.childrenOf(row),
+  };
+
   private membersByParent = new Map<number, Investment[]>();
 
   constructor(
@@ -151,13 +156,28 @@ export class InvestmentsComponent implements OnInit {
         this.formFields = this.formFactory.enrichMetadataFields(meta.fields, relationOptions);
         const baseCols = this.buildColumns(this.formFields);
         this.columns.set([...baseCols.map((col) => {
-          if (col.field === 'account_id') return { ...col, formatter: (value: unknown) => this.accountMap[value as number] ?? String(value) };
-          if (col.field === 'category_id') return { ...col, formatter: (value: unknown) => this.categoryMap[value as number] ?? String(value) };
+          if (col.field === 'account_id') return {
+            ...col,
+            formatter: (value: unknown) => value == null || value === ''
+              ? ''
+              : this.accountMap[value as number] ?? String(value),
+          };
+          if (col.field === 'category_id') return {
+            ...col,
+            formatter: (value: unknown) => value == null || value === ''
+              ? ''
+              : this.categoryMap[value as number] ?? String(value),
+          };
           if (col.field === 'description') return {
             ...col,
-            formatter: (value: unknown) => `▶ ${value}`,
+            formatter: (value: unknown) => value == null || value === '' ? '' : `▶ ${value}`,
           };
-          if (col.field === 'date') return { ...col, formatter: (value: unknown) => this.utilsService.formatDateLong(value as string) };
+          if (col.field === 'date') return {
+            ...col,
+            formatter: (value: unknown) => value == null || value === ''
+              ? ''
+              : this.utilsService.formatDateLong(value as string),
+          };
           return col;
         }), {
           field: 'net_contributed',

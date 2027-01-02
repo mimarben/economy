@@ -201,7 +201,7 @@ export class DataTableComponent<T> {
       const rows = this.hasActiveFilters()
         ? this.treeMatchingRows()
         : flattenTreeRows(this.data(), tree.getId, tree.getChildren, this.openTreeIds(), tree.rowFields);
-      return reorderTreeRows(rows) as T[];
+      return reorderTreeRows(this.withTreeDetails(rows)) as T[];
     }
     const matches = this.data().filter(row =>
       this.customFilter()(row) && this.matchesColumnFilters(row),
@@ -739,6 +739,26 @@ export class DataTableComponent<T> {
     };
     for (const root of this.data()) visit(root);
     return ids;
+  }
+
+  private withTreeDetails(rows: readonly TreeRow<T>[]): TreeRow<T>[] {
+    const detailRow = this.detailRow();
+    if (!detailRow) return [...rows];
+
+    const result: TreeRow<T>[] = [];
+    for (const row of rows) {
+      result.push(row);
+      const detail = detailRow(row.source);
+      if (!detail) continue;
+      result.push({
+        ...(detail as unknown as Readonly<Record<string, unknown>>),
+        treeId: `${row.treeId}:detail`,
+        parentId: row.treeId,
+        level: row.level + 1,
+        source: detail,
+      });
+    }
+    return result;
   }
 
   private syncFiltered(): void {

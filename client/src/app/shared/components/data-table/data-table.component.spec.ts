@@ -108,6 +108,20 @@ describe(DataTableComponent.name, () => {
     expect((component.gridFilteredRows()[1] as unknown as { source: TestRow }).source).toBe(child);
   });
 
+  it('keeps a full-width detail row immediately after its tree parent', () => {
+    const detail: TestRow = { ...ROWS[0], id: 5, name: 'Instrument details' };
+    fixture.componentRef.setInput('tree', {
+      getId: (row: TestRow) => row.id,
+      getChildren: (row: TestRow) => row.id === 1 ? [ROWS[1]] : [],
+    });
+    fixture.componentRef.setInput('detailRow', (row: TestRow) => row.id === 1 ? detail : null);
+    fixture.detectChanges();
+
+    expect(component.gridFilteredRows().map(row => row.name)).toEqual([
+      'Café', 'Instrument details', 'Libro', 'Taxi',
+    ]);
+  });
+
   it('sorts text naturally in Spanish and numeric values by their raw values', () => {
     const definitions = component.gridColumnDefs();
     const textComparator = definitions[0].comparator;
